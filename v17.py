@@ -262,12 +262,13 @@ def install(app,g):
         for it in body.items:quantities[it.equipmentId]=quantities.get(it.equipmentId,0)+it.quantity
         total=Decimal(0);items=[];panels=0;models=[];inverters=[]
         for rid,q in quantities.items():
-            r=get(d,u.org_id,'equipment',rid);x=serial(r)
+            imported=rid.startswith('xls-')
+            x=g['sv272_excel_item'](d,u.org_id,rid) if imported else serial(get(d,u.org_id,'equipment',rid))
             try:
                 price=cent(x['price']);stock=Decimal(str(x['stock']))
                 if not price.is_finite() or not stock.is_finite() or price<0 or stock<q or q>10000:raise ValueError()
             except (ValueError,TypeError,KeyError,ArithmeticError):raise HTTPException(422,'Preço ou estoque insuficiente/indisponível: '+str(x.get('name','Equipamento'))[:100]) from None
-            total+=price*q;p=photo(d,u.org_id,rid);supplier='Catálogo próprio'
+            total+=price*q;p=None if imported else photo(d,u.org_id,rid);supplier='Planilha de fornecedor' if imported else 'Catálogo próprio'
             if x.get('supplierId'):
                 supplier=json.loads(get(d,u.org_id,'suppliers',x['supplierId']).body).get('name',supplier)
             item={'equipmentId':rid,'name':x.get('name',''),'quantity':q,'unitPrice':float(price),'supplier':supplier,'photo':p.data if p else None,'brand':x.get('brand',''),'model':x.get('model',''),'power':x.get('power'),'kind':x.get('kind','')};items.append(item)

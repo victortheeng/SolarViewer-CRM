@@ -263,7 +263,7 @@ RESOURCE_CONFIG = {
 NUMERIC_FIELDS={'value','price','amount','kwp','consumption','panels','tariff','hsp','losses','annualAdjustment','cost','discount','stock','power','progress','installments','rate','lastGenerationKwh','targetKwh','monthly','budget','leads','target','achieved'}
 DATE_FIELDS={'due','start','end','scheduled','submitted','approved','inspection','meterChange','signedAt','installedAt','maintenanceDue','nextDue','created_at','date','sentAt','next_contact','commissioning','deadline','firstMeeting','lastContactAt','lostAt'}
 SENSITIVE_KINDS={'transactions','commissions','financings','subscriptions','webhooks'}
-ROLES={'owner','admin','manager','seller','technician','viewer'}
+ROLES={'owner','admin','manager','seller','technician','viewer','administrative'}
 app=FastAPI(title='SolarViewer CRM API',version='1.0.0',docs_url=None if PRODUCTION_MODE else '/api/docs',openapi_url=None if PRODUCTION_MODE else '/api/openapi.json',redoc_url=None if PRODUCTION_MODE else '/redoc')
 
 @app.exception_handler(RequestValidationError)
@@ -307,6 +307,8 @@ def context(req:Request,d:Session=Depends(db)):
     user=d.get(User,session.user_id)
     if not user or user.active!='true': raise HTTPException(401,'Usuário inativo')
     enforce_csrf(req,session)
+    if user.role=='administrative' and req.url.path not in {'/api/auth/me','/api/auth/logout','/api/auth/change-password','/api/billing/plans'} and not req.url.path.startswith('/api/sv26/'):
+        raise HTTPException(403,'Perfil administrativo: acesso restrito à documentação e contratos.')
     if req.url.path not in BILLING_ONLY_PATHS and not paid_access(d,user.org_id):
         raise HTTPException(402,'Pagamento necessário. Escolha um plano e aguarde a confirmação para acessar o CRM.')
     return (d,user,session)
@@ -568,6 +570,10 @@ def list_records(kind:str,q:str='',limit:int=500,offset:int=0,leadFilter:str='',
     d,u,s=ctx;read_kind(kind,u)
     limit=min(1500,max(1,limit));offset=max(0,offset);q=q.strip().casefold()[:150]
     stmt=select(Record).where(Record.org_id==u.org_id,Record.kind==kind).order_by(Record.updated.desc(),Record.id.desc())
+    if kind=='proposals':
+        rows=[serialize(r) for r in d.scalars(stmt)];rows.sort(key=lambda x:x.get('status') in ('Aprovada','Vendida','Recusada','Cancelada'))
+        if q:rows=[x for x in rows if q in json.dumps(x,ensure_ascii=False).casefold()]
+        return rows[offset:offset+limit]
     tech=kind=='workorders' and u.role=='technician'
     if not q and not tech and not (kind=='leads' and (leadFilter or trafficOnly)) and not (kind=='transactions' and financeFilter):return [serialize(x) for x in d.scalars(stmt.offset(offset).limit(limit))]
     result=[];skipped=0
@@ -1170,6 +1176,8 @@ from v23 import install as install_v23
 install_v23(app,globals())
 from v26_admin import install as install_v26_admin
 install_v26_admin(app,globals())
+from v272_excel import install as install_v272_excel
+install_v272_excel(app,globals())
 
 @app.middleware('http')
 async def security_headers(request:Request,call_next):
@@ -1180,14 +1188,14 @@ async def security_headers(request:Request,call_next):
     if COOKIE_SECURE:response.headers['Strict-Transport-Security']='max-age=31536000'
     if request.url.path.startswith('/api/') or response.headers.get('content-type','').startswith('text/html'):
         response.headers['Cache-Control']='no-store, max-age=0'
-    elif request.url.path in ('/static/app.js','/static/v23.css','/static/proposal-frame-271.css'):
+    elif request.url.path in ('/static/app.js','/static/v23.css','/static/proposal-frame-272.css'):
         response.headers['Cache-Control']='no-cache, must-revalidate'
     elif request.url.path.startswith('/static/') and response.status_code in (200, 304):
         response.headers['Cache-Control']='public, max-age=300, must-revalidate'
     return response
 
 @app.get('/api/version')
-def app_version():return {'version':'271-minimal-fire'}
+def app_version():return {'version':'272-administrative-workflow'}
 
 @app.get('/api/health')
 def health():return {'status':'ok','app':'SolarViewer CRM','at':utc().isoformat()+'Z'}
