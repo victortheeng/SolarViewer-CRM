@@ -24,6 +24,12 @@ class Preferences(BaseModel):
 class QuoteRules(BaseModel):
     labor:float=Field(default=0,ge=0,le=1e8)
     expenses:float=Field(default=0,ge=0,le=1e8)
+    infraPct:float=Field(default=0,ge=0,le=100)
+    engineeringCost:float=Field(default=0,ge=0,le=1e8)
+    taxPct:float=Field(default=0,ge=0,le=90)
+    taxBase:str=Field(default='service',pattern='^(sale|service)$')
+    maxDiscountPct:float=Field(default=0,ge=0,le=90)
+    cardRates:dict[str,list[float]]=Field(default_factory=lambda:{'Visa':[3.35,3.78,4.22,4.74,5.48,6.08,6.79,7.67,8.41,8.85,9.78,10.63],'Mastercard':[3.35,3.78,4.22,4.74,5.48,6.08,6.79,7.67,8.41,8.85,9.78,10.63],'Elo':[3.90,4.43,4.87,5.39,6.13,6.73,7.44,8.32,9.06,9.50,10.43,11.28],'Amex':[3.85,4.38,4.82,5.34,6.08,6.68,7.39,8.27,9.01,9.45,10.38,11.23]})
     marginPct:float=Field(default=0,ge=0,le=90)
     cashDiscount:float=Field(default=0,ge=0,le=100)
     financeMonths:int=Field(default=60,ge=1,le=360)
@@ -33,10 +39,10 @@ class QuoteRules(BaseModel):
     tariff:float=Field(default=0,ge=0,le=100)
     hsp:float=Field(default=4.3,gt=0,le=10)
     losses:float=Field(default=.2,ge=0,le=.8)
-    moduleWatts:int=Field(default=550,ge=1,le=2000)
-    projectionYears:int=Field(default=25,ge=1,le=30)
+    moduleWatts:int=Field(default=620,ge=1,le=2000)
+    projectionYears:int=Field(default=30,ge=1,le=30)
     degradationPct:float=Field(default=.5,ge=0,le=5)
-    compensatedPercent:float=Field(default=80,ge=0,le=100)
+    compensatedPercent:float=Field(default=90,ge=0,le=100)
     annualMaintenance:float=Field(default=0,ge=0,le=1e7)
 class ProposalTiming(BaseModel):
     validityDays:int=Field(default=10,ge=1,le=365)
@@ -77,7 +83,12 @@ def install(app,g):
         d,u,_=c;role(u,commercial);return {**quote_rules(d,u.org_id).model_dump(),'configured':d.get(Pricing,u.org_id) is not None}
     @app.put('/api/v23/quote-rules')
     def save_rules(b:QuoteRules,c=Depends(ctx)):
-        d,u,_=c;role(u,managers);d.merge(Pricing(id=u.org_id,body=b.model_dump_json()));audit(d,u,u.org_id,'quote.rules',{});d.commit();return b
+        d,u,_=c;role(u,managers)
+        previous=quote_rules(d,u.org_id)
+        if u.role not in {'owner','admin'} and b.maxDiscountPct!=previous.maxDiscountPct:raise HTTPException(403,'Somente a direção pode alterar o teto de desconto.')
+        if b.marginPct+b.taxPct+prefs(d,u.org_id).commissionPct>=100:raise HTTPException(422,'Margem, imposto e comissão devem somar menos de 100%.')
+        if set(b.cardRates)!={'Visa','Mastercard','Elo','Amex'} or any(len(a)!=12 or any(not 0<=x<100 for x in a) for a in b.cardRates.values()):raise HTTPException(422,'Tabela de cartão inválida.')
+        d.merge(Pricing(id=u.org_id,body=b.model_dump_json()));audit(d,u,u.org_id,'quote.rules',{});d.commit();return b
     def prefs(d,oid):
         p=d.get(Pref,oid);return Preferences.model_validate_json(p.body) if p else Preferences()
     g['v23_prefs']=prefs
@@ -91,6 +102,8 @@ def install(app,g):
     def save_prefs(b:Preferences,c=Depends(ctx)):
         d,u,_=c;role(u,managers)
         if b.yellow>=b.red:raise HTTPException(422,'O prazo Atrasado deve ser maior que o prazo Atenção.')
+        rules=quote_rules(d,u.org_id)
+        if b.commissionPct+rules.marginPct+rules.taxPct>=100:raise HTTPException(422,'Margem, imposto e comissão devem somar menos de 100%.')
         d.merge(Pref(id=u.org_id,body=b.model_dump_json()));audit(d,u,u.org_id,'commercial.preferences',{});d.commit();return b
     def update_lead(d,u,rid,data,action):
         role(u,commercial);r=get(d,u.org_id,'leads',rid);old=json.loads(r.body);r.body=json.dumps({**old,**data},ensure_ascii=False);r.updated=utc();audit(d,u,u.org_id,action,{'id':rid});d.commit();return serial(r)
@@ -116,13 +129,19 @@ def install(app,g):
     def phase(x,delivered):
         if x.get('stage') in ('Fechado','Ganho','Venda fechada'):return 'sold'
         if x.get('stage')=='Perdido':return 'lost'
-        return x.get('pipelinePhase') or ('sent' if x['id'] in delivered else 'initial')
+        return x.get('pipelinePhase') if x.get('pipelinePhase') in ('finance-approved','finance-rejected') else 'sent' if x['id'] in delivered or x.get('pipelinePhase')=='sent' else 'initial'
     @app.get('/api/v23/pipeline')
     def pipeline(offset:int=0,c=Depends(ctx)):
         d,u,_=c;g['read_kind']('leads',u);offset=max(0,offset)
         delivered=g['v235_delivered_leads'](d,u.org_id)
         stmt=select(R).where(R.org_id==u.org_id,R.kind=='leads').order_by(R.updated.desc(),R.id.desc())
-        rows=[serial(r) for r in d.scalars(stmt.offset(offset).limit(501))]
+        rows=[];skipped=0
+        for r in d.scalars(stmt.execution_options(yield_per=250)):
+            x=serial(r)
+            if g['sv_traffic'](x) and x['id'] not in delivered and x.get('pipelinePhase') not in ('sent','finance-approved','finance-rejected') and x.get('stage') not in ('Fechado','Ganho','Venda fechada'):continue
+            if skipped<offset:skipped+=1;continue
+            rows.append(x)
+            if len(rows)>=501:break
         return {'rows':[{**x,'pipelineStage':phase(x,delivered)} for x in rows[:500]],'more':len(rows)>500}
     @app.get('/api/v23/pipeline/{rid}/proposals')
     def pipeline_proposals(rid:str,c=Depends(ctx)):

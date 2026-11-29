@@ -103,3 +103,17 @@ html[data-theme=dark] .sv-heat-unseen{--heat-bg:#242d3b;--heat-ink:#bac6d9}
 @keyframes sv-card-snow{0%,100%{transform:translateY(0) rotate(-12deg);opacity:.55}50%{transform:translateY(-6px) rotate(14deg);opacity:.95}}
 @keyframes sv-card-breeze{0%,100%{transform:translateX(-4px);opacity:.22}50%{transform:translateX(5px);opacity:.55}}
 @media(prefers-reduced-motion:reduce){.sv-weather-particle{animation:none!important;transform:none!important}}
+
+/* SolarViewer Nova: restrained depth, readable hierarchy, reactive commercial widgets. */
+.layout .content .page-head h1{font-weight:800;letter-spacing:-.045em}
+.layout .side .nav-item.selected{background:linear-gradient(105deg,color-mix(in srgb,var(--accent,#8055c7) 22%,transparent),transparent);box-shadow:inset 3px 0 var(--accent,#8055c7)}
+.layout .metric{position:relative;overflow:hidden;border-radius:18px;transition:transform .18s,box-shadow .18s}
+.layout .metric:after{content:"";position:absolute;right:-32px;top:-40px;width:120px;height:120px;border:1px solid color-mix(in srgb,var(--accent,#8055c7) 23%,transparent);border-radius:50%;box-shadow:0 0 0 18px color-mix(in srgb,var(--accent,#8055c7) 5%,transparent),0 0 0 36px color-mix(in srgb,var(--accent,#8055c7) 3%,transparent);pointer-events:none}
+.layout .metric:hover{transform:translateY(-3px);box-shadow:0 10px 22px #00000013}
+.v18-quote-steps{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+.sv-finance-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:10px;margin:14px 0}
+.sv-finance-grid .btn{display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:12px;text-align:left;border-radius:12px;white-space:normal}.sv-finance-grid .sv-selected{border-color:var(--accent,#8055c7);box-shadow:inset 0 0 0 1px var(--accent,#8055c7);background:color-mix(in srgb,var(--accent,#8055c7) 10%,transparent)}
+.sv-rate-table{overflow:auto;margin-top:12px}.sv-rate-table input{min-width:74px;width:100%;font-size:12px}
+.sv-solar-lab{min-width:0;grid-column:1/-1;position:relative;overflow:hidden}.sv-roof-canvas{width:100%;height:320px;display:block;touch-action:none;cursor:grab;border-radius:16px;background:radial-gradient(ellipse at 50% 45%,#819fbe30,transparent 72%);margin:12px 0}.sv-lab-results{margin:14px 0}.sv-capacity{height:16px;border-radius:100px;background:#8797aa30;overflow:hidden;margin-top:16px}.sv-capacity i{display:block;height:100%;border-radius:inherit;transition:width .25s}
+@media(max-width:600px){.sv-roof-canvas{height:230px}.v18-quote-steps button span{font-size:10px}.sv-finance-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){.layout .metric,.sv-capacity i{transition:none!important}}

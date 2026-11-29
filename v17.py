@@ -28,9 +28,18 @@ class Quote(BaseModel):
     discount:float=Field(default=0,ge=0,le=1e8)
     paymentTerms:str=Field(default='',max_length=500)
     notes:str=Field(default='',max_length=1000)
-    pricingMode:str|None=Field(default=None,pattern='^(cash|finance|custom)$')
+    pricingMode:str|None=Field(default=None,pattern='^(cash|finance|custom|card)$')
+    commercialVersion:int=Field(default=1,ge=1,le=2)
+    discountPct:float=Field(default=0,ge=0,le=90)
+    bank:str=Field(default='',max_length=80)
+    entry:float=Field(default=0,ge=0,le=1e9)
+    bankRate:float=Field(default=0,ge=0,le=20)
+    bankMonths:int=Field(default=60,ge=12,le=84)
+    cardBrand:str=Field(default='Visa',pattern='^(Visa|Mastercard|Elo|Amex)$')
+    cardMonths:int=Field(default=12,ge=1,le=12)
+    passCardFee:bool=True
     extraDiscount:float=Field(default=0,ge=0,le=1e8)
-    systemType:str=Field(default='On-grid',pattern='^(On-grid|Off-grid / Híbrido)$')
+    systemType:str=Field(default='On-grid',pattern='^(On-grid|Off-grid / Híbrido|Off-grid|Híbrido)$')
     sizingMode:str=Field(default='kwp',pattern='^(kwp|kwh)$')
     phases:str=Field(default='',pattern='^(|Monofásico|Bifásico|Trifásico|Monofásico 127 V|Monofásico 220 V|Bifásico 127/220 V|Bifásico 220/380 V|Trifásico 127/220 V|Trifásico 220/380 V|Trifásico 380/660 V)$')
     deliveryCity:str=Field(default='',max_length=160)
@@ -260,25 +269,59 @@ def install(app,g):
             kind=str(x.get('kind','')).lower()
             if 'módulo' in kind or 'modulo' in kind or 'painel' in kind:panels+=q;models.append(x.get('name',''))
             if 'inversor' in kind:inverters.append(x.get('name',''))
-        if body.pricingMode:
-            if not body.phases or not body.deliveryCity.strip() or not body.roofType:raise HTTPException(422,'Informe fases, cidade de entrega e estrutura.')
-            rules=g['v236_quote_rules'](d,u.org_id)
-            body.labor=rules.labor;body.expenses=rules.expenses;body.marginPct=rules.marginPct
-            base=cent((total+cent(body.labor)+cent(body.expenses))/(1-Decimal(str(body.marginPct))/100))
-            body.discount=float(cent(base*Decimal(str(rules.cashDiscount))/100 if body.pricingMode=='cash' else 0)+cent(body.extraDiscount))
-        cost=total+cent(body.labor)+cent(body.expenses);price=cent(cost/(1-Decimal(str(body.marginPct))/100)-cent(body.discount))
+        breakdown={}
+        if body.commercialVersion==2:
+            if not body.phases or not body.deliveryCity.strip() or not body.roofType or not body.pricingMode:raise HTTPException(422,'Complete dimensionamento e pagamento.')
+            rules=g['v236_quote_rules'](d,u.org_id);commission=g['v23_prefs'](d,u.org_id).commissionPct
+            if body.discountPct>rules.maxDiscountPct and u.role not in {'owner','admin'}:raise HTTPException(403,'Desconto acima do teto da direção.')
+            D=lambda x:Decimal(str(x))
+            infra=cent(total*D(rules.infraPct)/100);engineering=cent(rules.engineeringCost);body.labor=rules.labor
+            direct=total+infra+engineering+cent(body.labor)
+            tax=D(rules.taxPct)/100;com=D(commission)/100;margin=D(rules.marginPct)/100
+            if tax+com+margin>=1:raise HTTPException(422,'Revise os percentuais comerciais.')
+            base=cent((direct-(total*tax if rules.taxBase=='service' else 0))/(1-tax-com-margin))
+            price=cent(base*(1-D(body.discountPct)/100))
+            if price<=0:raise HTTPException(422,'Preço final inválido.')
+            tax_value=cent(max(Decimal(0),price-total if rules.taxBase=='service' else price)*tax)
+            commission_value=cent(price*com);cost=direct+tax_value+commission_value
+            body.expenses=float(infra+engineering+tax_value+commission_value);body.marginPct=rules.marginPct;body.discount=float(base-price)
+            watts=sum(D(i.get('power') or 0)*i['quantity'] for i in items if 'modulo' in str(i['kind']).lower() or 'módulo' in str(i['kind']).lower() or 'painel' in str(i['kind']).lower())
+            if watts>0:body.kwp=float(watts/1000)
+            breakdown={'material':float(total),'infrastructure':float(infra),'engineering':float(engineering),'tax':float(tax_value),'commission':float(commission_value),'basePrice':float(base),'netProfit':float(price-cost),'taxBase':rules.taxBase}
+            if body.pricingMode=='cash':body.paymentTerms=f'À vista: R$ {price:.2f} (desconto {body.discountPct:g}%).'
+            elif body.pricingMode=='finance':
+                if not body.bank.strip() or body.bankMonths not in (12,24,36,48,60,72,84) or body.entry>=float(price):raise HTTPException(422,'Confira banco, entrada e prazo.')
+                principal=float(price)-body.entry;rate=body.bankRate/100;n=body.bankMonths
+                part=principal/n if not rate else principal*rate/(1-(1+rate)**(-n))
+                body.paymentTerms=f'{body.bank} • Entrada R$ {body.entry:.2f} + {n}x de R$ {cent(part):.2f} • taxa {body.bankRate:g}% a.m. • total R$ {cent(body.entry+part*n):.2f}. Estimativa Price sem CET, IOF e tarifas, sujeita à aprovação.'
+            elif body.pricingMode=='card':
+                rate=D(rules.cardRates[body.cardBrand][body.cardMonths-1])/100
+                gross=cent(price/(1-rate)) if body.passCardFee else price
+                fee=cent(gross*rate);net=gross-fee
+                breakdown.update(cardGross=float(gross),cardFee=float(fee),cardNet=float(net),netProfit=float(net-cost))
+                body.paymentTerms=f'{body.cardBrand} • {body.cardMonths}x • total R$ {gross:.2f} (parcela média R$ {cent(gross/body.cardMonths):.2f}).'
+            else:raise HTTPException(422,'Forma de pagamento inválida.')
+        else:
+            if u.role=='seller':raise HTTPException(403,'Atualize a página para usar o novo construtor comercial.')
+            if body.pricingMode:
+                if not body.phases or not body.deliveryCity.strip() or not body.roofType:raise HTTPException(422,'Informe fases, cidade de entrega e estrutura.')
+                rules=g['v236_quote_rules'](d,u.org_id)
+                body.labor=rules.labor;body.expenses=rules.expenses;body.marginPct=rules.marginPct
+                base=cent((total+cent(body.labor)+cent(body.expenses))/(1-Decimal(str(body.marginPct))/100))
+                body.discount=float(cent(base*Decimal(str(rules.cashDiscount))/100 if body.pricingMode=='cash' else 0)+cent(body.extraDiscount))
+            cost=total+cent(body.labor)+cent(body.expenses);price=cent(cost/(1-Decimal(str(body.marginPct))/100)-cent(body.discount))
+            if price<=0 or price>Decimal('1000000000'):raise HTTPException(422,'Preço final inválido.')
+            if body.pricingMode=='cash':body.paymentTerms='À vista • desconto padrão de '+str(rules.cashDiscount)+'%'
+            if body.pricingMode=='finance':
+                entry=cent(price*Decimal(str(rules.financeEntry))/100);principal=float(price-entry);rate=rules.financeRate/100;n=rules.financeMonths
+                installment=principal/n if rate==0 else principal*rate/(1-(1+rate)**(-n))
+                body.paymentTerms=f'Entrada R$ {entry:.2f} + {n}x de R$ {cent(installment):.2f} (estimativa Price, juros {rules.financeRate}% a.m.; sem CET, IOF e tarifas). {rules.financeTerms}'
         if price<=0 or price>Decimal('1000000000'):raise HTTPException(422,'Preço final inválido.')
-        if body.pricingMode=='cash':body.paymentTerms='À vista • desconto padrão de '+str(rules.cashDiscount)+'%'
-        if body.pricingMode=='finance':
-            entry=cent(price*Decimal(str(rules.financeEntry))/100);principal=float(price-entry);rate=rules.financeRate/100;n=rules.financeMonths
-            installment=principal/n if rate==0 else principal*rate/(1-(1+rate)**(-n))
-            body.paymentTerms=f'Entrada R$ {entry:.2f} + {n}x de R$ {cent(installment):.2f} (estimativa Price, juros {rules.financeRate}% a.m.; sem CET, IOF e tarifas). {rules.financeTerms}'
         p={'leadId':body.leadId,'kwp':body.kwp,'consumption':body.consumption,'tariff':body.tariff,'hsp':body.hsp,'losses':body.losses,'price':float(price),'cost':float(cost),'status':'Rascunho','panels':panels,'moduleModel':', '.join(models)[:300],'inverter':', '.join(inverters)[:300],'paymentTerms':body.paymentTerms,'notes':body.notes}
         r=Record(org_id=u.org_id,kind='proposals',body=json.dumps(p,ensure_ascii=False));d.add(r);d.flush();init_validity(d,r)
-        s={**p,'id':r.id,'items':items,'equipmentTotal':float(total),'labor':body.labor,'expenses':body.expenses,'marginPct':body.marginPct,'discount':body.discount,'quotedAt':utc().isoformat()+'Z','revisesId':body.revisesId,**body.model_dump(include={'pricingMode','extraDiscount','systemType','sizingMode','phases','deliveryCity','roofType'})}
+        s={**p,'id':r.id,'items':items,'equipmentTotal':float(total),'labor':body.labor,'expenses':body.expenses,'marginPct':body.marginPct,'discount':body.discount,'quotedAt':utc().isoformat()+'Z','revisesId':body.revisesId,'costBreakdown':breakdown,**body.model_dump(include={'pricingMode','extraDiscount','systemType','sizingMode','phases','deliveryCity','roofType','commercialVersion','discountPct','bank','entry','bankRate','bankMonths','cardBrand','cardMonths','passCardFee'})}
         d.add(Snapshot(id=r.id,org_id=u.org_id,body=json.dumps(s,ensure_ascii=False)))
         if claim:claim.quote_id=r.id
-        g['mark_lead_converted'](d,u,body.leadId)
         audit(d,u,u.org_id,'quote.build',{'id':r.id});d.commit();return {**p,'id':r.id}
     @app.get('/api/v17/quotes/{rid}')
     def quote(rid:str,c=Depends(ctx)):
@@ -299,8 +342,9 @@ def install(app,g):
         
         pct=g['v23_prefs'](d,u.org_id).commissionPct if 'v23_prefs' in g else 0
         seller=lead.get('owner','');staff=d.scalar(select(g['User']).where(g['User'].org_id==u.org_id,g['User'].active=='true',g['User'].name==seller).limit(1)) if seller else None
-        if pct and staff:
-            comm=Record(org_id=u.org_id,kind='commissions',body=json.dumps({'name':'Comissão — '+name,'leadId':lid,'sellerId':staff.name,'amount':float(cent(Decimal(str(s['price']))*Decimal(str(pct))/100)),'status':'Pendente'},ensure_ascii=False));d.add(comm);d.flush();result['commissions']=comm.id
+        commission_amount=s.get('costBreakdown',{}).get('commission',float(cent(Decimal(str(s['price']))*Decimal(str(pct))/100)))
+        if commission_amount and staff:
+            comm=Record(org_id=u.org_id,kind='commissions',body=json.dumps({'name':'Comissão — '+name,'leadId':lid,'sellerId':staff.name,'amount':commission_amount,'status':'Pendente'},ensure_ascii=False));d.add(comm);d.flush();result['commissions']=comm.id
         claim.body=json.dumps(result);audit(d,u,u.org_id,'quote.handoff',{'id':rid,'records':result});d.commit();return result
     @app.post('/api/v23/proposals/{rid}/sold')
     def sold(rid:str,c=Depends(ctx)):
@@ -311,7 +355,7 @@ def install(app,g):
             raise HTTPException(409,'Venda já registrada.')
         if x.get('status')!='Aprovada' and a.expires<=utc():raise HTTPException(409,'Renove a proposta antes de registrar venda.')
         if x.get('status') not in {'Rascunho','Enviada','Pendente','Em negociação','Aprovada'}:raise HTTPException(409,'Proposta indisponível.')
-        pdf_bytes(d,p,True);x['status']='Aprovada';p.body=json.dumps(x,ensure_ascii=False);p.updated=utc();lead=get(d,u.org_id,'leads',s['leadId']);ld=json.loads(lead.body);ld['stage']='Fechado';ld['value']=s['price'];lead.body=json.dumps(ld,ensure_ascii=False);lead.updated=utc();d.flush();result=handoff(rid,c);d.commit();return result
+        pdf_bytes(d,p,True);x['status']='Aprovada';p.body=json.dumps(x,ensure_ascii=False);p.updated=utc();lead=get(d,u.org_id,'leads',s['leadId']);ld=json.loads(lead.body);ld['stage']='Fechado';ld['leadBoard']='converted';ld['value']=s['price'];lead.body=json.dumps(ld,ensure_ascii=False);lead.updated=utc();d.flush();result=handoff(rid,c);d.commit();return result
     @app.post('/api/v17/quotes/{rid}/share')
     def share(rid:str,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager','seller'});p,s=safe_quote(d,u,rid)

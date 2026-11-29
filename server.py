@@ -375,6 +375,10 @@ def clean(kind:str,body:dict, partial=False):
                 raise HTTPException(422,f'Campo obrigatório: {key}')
     return result
 
+def sv_traffic(x):
+    source=str(x.get('source') or '').strip().casefold()
+    return source in {'instagram','facebook','whatsapp','google ads','google','site','internet','tiktok','outros canais digitais'}
+
 def mark_lead_converted(d,u,lid):
     lead=get_record(d,u.org_id,'leads',lid);ld=json.loads(lead.body)
     if ld.get('stage')=='Perdido':
@@ -560,16 +564,17 @@ def resources(ctx=Depends(context)):
     return {k:list(v['fields']) for k,v in RESOURCE_CONFIG.items() if not(k in SENSITIVE_KINDS and u.role not in {'owner','admin','manager'})}
 
 @app.get('/api/r/{kind}')
-def list_records(kind:str,q:str='',limit:int=500,offset:int=0,leadFilter:str='',financeFilter:str='',ctx=Depends(context)):
+def list_records(kind:str,q:str='',limit:int=500,offset:int=0,leadFilter:str='',financeFilter:str='',trafficOnly:bool=False,ctx=Depends(context)):
     d,u,s=ctx;read_kind(kind,u)
     limit=min(1500,max(1,limit));offset=max(0,offset);q=q.strip().casefold()[:150]
     stmt=select(Record).where(Record.org_id==u.org_id,Record.kind==kind).order_by(Record.updated.desc(),Record.id.desc())
     tech=kind=='workorders' and u.role=='technician'
-    if not q and not tech and not (kind=='leads' and leadFilter) and not (kind=='transactions' and financeFilter):return [serialize(x) for x in d.scalars(stmt.offset(offset).limit(limit))]
+    if not q and not tech and not (kind=='leads' and (leadFilter or trafficOnly)) and not (kind=='transactions' and financeFilter):return [serialize(x) for x in d.scalars(stmt.offset(offset).limit(limit))]
     result=[];skipped=0
     # Apply the filters before paging; stream to bound memory and preserve Unicode search.
     for row in d.scalars(stmt.execution_options(yield_per=250)):
         x=serialize(row)
+        if kind=='leads' and trafficOnly and not sv_traffic(x):continue
         if kind=='leads' and leadFilter:
             state='lost' if x.get('stage')=='Perdido' else 'won' if x.get('stage') in ('Fechado','Ganho','Venda fechada') or x.get('leadBoard')=='converted' else 'scheduled' if x.get('leadBoard')=='scheduled' else 'active'
             if state!=leadFilter:continue
@@ -600,7 +605,7 @@ def create_record(kind:str,body:DataBody,ctx=Depends(context)):
     if kind=='leads':
         if 'address' not in data: sync_lead_address(data)
         else: sync_free_address(data)
-    if kind=='proposals' and data.get('leadId'):mark_lead_converted(d,u,data['leadId'])
+    if kind=='proposals' and u.role=='seller':raise HTTPException(403,'Utilize o construtor de propostas para aplicar as regras comerciais.')
     if kind=='notes': data['author']=u.name;data['date']=business_day()
     validate_links(d,u,kind,data)
     row=Record(org_id=u.org_id,kind=kind,body=json.dumps(data,ensure_ascii=False))
@@ -628,12 +633,15 @@ def edit_record(kind:str,rid:str,body:DataBody,ctx=Depends(context)):
     old=json.loads(row.body)
     incoming=clean(kind,body.data,partial=True)
     if kind=='proposals':
+        if u.role=='seller' and set(incoming)-{'status'}:raise HTTPException(403,'Utilize uma revisão pelo construtor.')
         v238_editable(d,row)
         if incoming.get('status') in ('Aprovada','Vendida'):
             req_role(u,{'owner','admin','manager'})
             if set(incoming)-{'status'}:raise HTTPException(409,'Salve as alterações antes de aprovar.')
             if incoming.get('status')=='Vendida':raise HTTPException(409,'Use o registro de venda da proposta.')
             v238_pdf_bytes(d,row,True)
+            if old.get('leadId'):
+                mark_lead_converted(d,u,old['leadId']);lead=get_record(d,u.org_id,'leads',old['leadId']);ld=json.loads(lead.body);ld['pipelinePhase']='sent';lead.body=json.dumps(ld,ensure_ascii=False)
     if kind=='notes': incoming.pop('author',None);incoming.pop('date',None)
     if kind=='proposals' and v17_snapshot(d,u.org_id,rid) and set(incoming)-{'status'}:raise HTTPException(409,'Proposta V17 congelada. Crie outra versão pelo construtor.')
     data={**old,**incoming};clean(kind,data);validate_links(d,u,kind,data)
