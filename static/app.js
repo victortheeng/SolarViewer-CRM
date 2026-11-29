@@ -143,90 +143,70 @@ const svCelebrate=(()=>{
     try{
       if(!audio||audio.state!=='running')return;
       const t=audio.currentTime;
-      // Short synthesized party-popper sound, followed by the existing success chime.
-      const buffer=audio.createBuffer(1,Math.floor(audio.sampleRate*.14),audio.sampleRate);
-      const samples=buffer.getChannelData(0);
-      for(let i=0;i<samples.length;i++)samples[i]=(Math.random()*2-1)*Math.pow(1-i/samples.length,4);
-      const pop=audio.createBufferSource(),volume=audio.createGain();
-      pop.buffer=buffer;volume.gain.value=.14;pop.connect(volume);volume.connect(audio.destination);
-      pop.onended=()=>{pop.disconnect();volume.disconnect()};
-      pop.start(t);
-      const notes=sale?[523.25,659.25,783.99,1046.5]:[659.25,880];
+      const notes=[659.25,987.77];
       notes.forEach((hz,i)=>{
-        const osc=audio.createOscillator(),gain=audio.createGain(),at=t+i*.075;
+        const osc=audio.createOscillator(),gain=audio.createGain(),at=t+i*.085;
         osc.type='sine';osc.frequency.value=hz;
         gain.gain.setValueAtTime(.001,at);
-        gain.gain.exponentialRampToValueAtTime(.045,at+.018);
-        gain.gain.exponentialRampToValueAtTime(.001,at+.17);
+        gain.gain.exponentialRampToValueAtTime(.065,at+.025);
+        gain.gain.exponentialRampToValueAtTime(.001,at+.20);
         osc.connect(gain);gain.connect(audio.destination);
         osc.onended=()=>{osc.disconnect();gain.disconnect()};
-        osc.start(at);osc.stop(at+.19);
+        osc.start(at);osc.stop(at+.22);
       });
     }catch{}
   }
-  function burst(sale){
-    if(document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  function burst(sale,preview=false){
+    if(document.hidden)return;
+    let optedIn=false;
+    try{optedIn=localStorage.getItem('sv-confetti-motion')==='on'}catch{}
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches&&!preview&&!optedIn;
     layer?.remove();
-    const canvas=document.createElement('canvas');
-    const ctx=canvas.getContext('2d');
-    if(!ctx)return;
-    layer=canvas;
-    canvas.setAttribute('aria-hidden','true');
-    canvas.style.cssText='position:fixed;inset:0;width:100%;height:100%;z-index:2147483000;pointer-events:none;';
-    document.body.appendChild(canvas);
-    const w=innerWidth,h=innerHeight,dpr=Math.min(devicePixelRatio||1,1.5);
-    canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
-    ctx.scale(dpr,dpr);
-    const colors=['#f03273','#ffba08','#19b9f0','#6d4bd8','#21bd83','#ff7b24','#fce55c','#367af5'];
-    const pieces=[],count=sale?144:100;
-    const scale=Math.max(.65,Math.min(1.35,h/720));
+    const el=document.createElement('div');
+    layer=el;
+    el.setAttribute('aria-hidden','true');
+    el.style.cssText='position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;z-index:2147483647!important;pointer-events:none!important;overflow:hidden!important;display:block!important;background:transparent!important;';
+    document.body.appendChild(el);
+    const colors=['#ec2870','#ffb000','#069ce9','#7544e3','#10b981','#f97316','#efd328','#2465e9'];
+    const w=innerWidth,h=innerHeight,scale=Math.max(.65,Math.min(1.35,h/720));
     const random=(min,max)=>min+Math.random()*(max-min);
-    for(let i=0;i<count;i++){
-      const left=i%2===0;
-      const angle=left?random(-1.27,-.48):random(-2.66,-1.87);
-      const speed=random(570,1030)*scale;
-      pieces.push({
-        x:w*(left?.06:.94),y:h*.88,
-        vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,
-        width:random(5,11),height:random(9,19),
-        color:colors[i%colors.length],rotation:random(0,Math.PI*2),
-        spin:random(-7,7),flip:random(2,6),phase:random(0,6.28),
-        delay:sale&&i>=96?.16:random(0,.07),
-        round:i%7===0
-      });
+    const pieces=[];
+    for(let i=0;i<(reduced?36:sale?128:90);i++){
+      const left=i%2===0, angle=left?random(-1.35,-.40):random(-2.74,-1.79);
+      const speed=random(620,1120)*scale;
+      const p=document.createElement('span');
+      p.style.cssText='position:absolute!important;display:block!important;left:0;top:0;width:'+random(6,12)+'px;height:'+random(8,19)+'px;background:'+colors[i%colors.length]+'!important;border-radius:'+(i%7===0?'50%':'1px')+';pointer-events:none!important;will-change:transform,opacity;';
+      el.appendChild(p);
+      pieces.push({el:p,x:w*(left?.12:.88),y:h*.80,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,rotation:random(0,360),spin:random(-500,500),phase:random(0,6.28)});
     }
-    const duration=2.55,begun=performance.now();
-    function finish(){canvas.remove();if(layer===canvas)layer=null}
-    setTimeout(finish,2800);
+    const finish=()=>{el.remove();if(layer===el)layer=null};
+    if(reduced){
+      // Static confetti for people who prefer reduced movement.
+      pieces.forEach((p,i)=>{p.el.style.transform='translate('+random(w*.08,w*.92)+'px,'+random(h*.08,h*.45)+'px) rotate('+p.rotation+'deg)';});
+      setTimeout(finish,850);return;
+    }
+    const begun=performance.now(),duration=2.4;
+    setTimeout(finish,2700);
     function draw(now){
-      if(layer!==canvas||!canvas.isConnected)return;
-      if(document.hidden){finish();return}
-      const time=(now-begun)/1000;
-      if(time>=duration){finish();return}
-      ctx.clearRect(0,0,w,h);
+      if(layer!==el||!el.isConnected)return;
+      const t=(now-begun)/1000;
+      if(t>=duration||document.hidden){finish();return}
+      const drag=(1-Math.exp(-.75*t))/.75;
       for(const p of pieces){
-        const t=time-p.delay;if(t<0)continue;
-        const drag=(1-Math.exp(-.65*t))/.65;
-        const x=p.x+p.vx*drag+Math.sin(t*5+p.phase)*18*t;
-        const y=p.y+p.vy*drag+330*scale*t*t;
-        ctx.save();
-        ctx.globalAlpha=Math.min(1,Math.max(0,(duration-time)/.42));
-        ctx.translate(x,y);ctx.rotate(p.rotation+p.spin*t);
-        ctx.scale(Math.cos(t*p.flip+p.phase)*.82+.18,1);
-        ctx.fillStyle=p.color;
-        if(p.round){ctx.beginPath();ctx.arc(0,0,p.width/2,0,Math.PI*2);ctx.fill()}
-        else ctx.fillRect(-p.width/2,-p.height/2,p.width,p.height);
-        ctx.restore();
+        const x=p.x+p.vx*drag+Math.sin(t*5+p.phase)*16*t;
+        const y=p.y+p.vy*drag+225*scale*t*t;
+        p.el.style.transform='translate3d('+x+'px,'+y+'px,0) rotate('+(p.rotation+p.spin*t)+'deg) scaleX('+(Math.cos(t*7+p.phase)*.75+.25)+')';
+        p.el.style.opacity=String(Math.min(1,Math.max(0,(duration-t)/.45)));
       }
       requestAnimationFrame(draw);
     }
-    requestAnimationFrame(draw);
+    draw(begun);
   }
   return (path,method,result)=>{
     try{
       if(method!=='POST'||!session||document.hidden)return;
       const sale=/^\/api\/v23\/proposals\/[^/]+\/sold$/.test(path);
-      if(path==='__sv_celebration_test__'){unlock();play(false);burst(false);return;}
+      if(path==='__sv_celebration_test__'){try{localStorage.setItem('sv-confetti-motion','on')}catch{}unlock();play(false);burst(false,true);return;}
       const create=/^\/api\/r\/(leads|proposals|appointments|contracts|installations|workorders|tasks)$/.test(path)||path==='/api/v17/quotes';
       if(!sale&&!create)return;
       const id=sale?path:result?.id?path+':'+result.id:'';
@@ -351,7 +331,7 @@ function clientPortalPage(){return `${head('Portal do cliente','Compartilhe some
 function resetPage(r){const token=new URLSearchParams(location.hash.split('?')[1]||'').get('token')||'';return `<div class="checkout-layout"><header class="checkout-header">${brand()}<a href="#/entrar" class="btn outline">Voltar ao login</a></header><main class="checkout-main"><section class="panel pad"><h2>${r==='esqueci'?'Recuperar senha':'Criar nova senha'}</h2><form class="form" id="${r==='esqueci'?'reset-request':'reset-confirm'}">${r==='esqueci'?'<label>E-mail<input name="email" type="email" required></label><label>Empresa (se houver mais de uma conta)<input name="company"></label>':`<input type="hidden" name="token" value="${esc(token)}"><label>Nova senha (mínimo 12 caracteres)<input name="password" type="password" minlength="12" maxlength="128" required></label>`}<button class="btn primary" type="submit">${r==='esqueci'?'Enviar instruções':'Alterar senha'}</button></form></section></main></div>`}
 function assistantPage(){return `${head('Assistente IA','Crie rascunhos comerciais, sempre revisados por você antes de usar.')}<section class="panel pad"><h2>Gerar texto com inteligência artificial</h2><p class="sub">O CRM não envia mensagens automaticamente. A IA requer GROQ_API_KEY configurada no servidor e tem limite de uso por empresa.</p><form id="ai-form" class="form"><label>O que deseja criar?<select name="task"><option value="followup">Mensagem de follow-up</option><option value="proposal">Apresentação de proposta</option><option value="summary">Resumo e próximos passos</option><option value="sales">Analisar vendas</option><option value="finance">Analisar financeiro (gestores)</option><option value="tasks">Organizar prioridades</option><option value="chat">Pergunta livre</option></select></label><label>Lead (opcional)<select name="leadId"><option value="">Sem lead</option>${(staged.leads||[]).map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label><label>Orientações adicionais<textarea name="note" rows="4" placeholder="Ex.: texto curto, tom profissional, convidar para reunião..."></textarea></label><label class="ai-consent"><input type="checkbox" name="includeLeadData"> Autorizo o envio de etapa comercial, potência e consumo do lead (sem nome, contato ou notas).</label><label class="ai-consent"><input type="checkbox" name="includeMetrics"> Autorizo enviar indicadores agregados da empresa ao provedor, conforme meu acesso.</label><div class="notice">Não são enviados automaticamente nomes, contatos ou notas de clientes. Evite inserir CPF, endereço completo e outros dados sensíveis nas orientações.</div><button class="btn primary" type="submit">✦ Gerar rascunho</button></form><div id="ai-output" class="ai-output" hidden></div></section>`}
 function monitoringPage(){return `${head('Leituras de geração','Acompanhe dados registrados e alertas. As leituras são manuais até a conexão oficial dos inversores.')}<section class="panel pad"><h2>Registrar produção diária</h2><p class="sub">Adicione uma leitura da usina. Se a geração ficar abaixo de 70% do esperado, será criado um alerta automaticamente.</p><form id="monitor-form" class="form"><label>Usina<select name="plantId" required><option value="">Selecione a usina</option>${(staged.plants||[]).map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label><label>Data<input name="day" type="date" value="${isoDate()}" required></label><label>Geração medida (kWh)<input name="generatedKwh" type="number" min="0" step="0.01" required></label><label>Geração esperada (kWh)<input name="expectedKwh" type="number" min="0.01" step="0.01" required></label><button type="submit" class="btn primary">Salvar leitura</button></form><hr><button class="btn outline" data-act="monitor-readings">Consultar últimas leituras da usina</button><div id="monitor-output" class="monitor-output"></div></section><section class="panel pad v15-spaced"><h2>Importar leituras do fabricante (CSV)</h2><p class="sub">Exporte os dados do portal autorizado do inversor e adapte as colunas: data,geracao_kwh,esperado_kwh. Não é sincronização automática.</p><form id="readings-csv-form" class="form"><label>Usina<select name="plantId" required>${(staged.plants||[]).map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></label><label>Origem<select name="source">${['Deye','Growatt','Solis','Huawei','Outro'].map(p=>`<option>${p}</option>`).join('')}</select></label><label>Arquivo CSV<input type="file" name="csv" accept=".csv" required></label><button type="submit" class="btn primary">Importar leituras</button></form></section>`}
-function settingsPage(){return `${head('Configurações','Personalize a empresa e configure as integrações disponíveis.')}<div class="settings-grid"><section class="panel pad appearance-settings"><div class="panel-head"><div><h2>Aparência do SolarViewer</h2><p>Escolha o visual que combina com sua empresa</p></div></div>${appearanceControls()}<div style="margin-top:16px"><button type="button" class="btn outline" data-sv-celebration-test>Testar comemoração 🎉</button></div></section><section class="panel pad"><div class="panel-head"><div><h2>Minha empresa</h2><p>Identidade da sua operação</p></div></div><form id="org-form" class="form"><label>Nome da empresa<input name="name" value="${esc(org?.name||session.org?.name)}" required /></label><label>Identificador único<input value="${esc(org?.slug||'')}" readonly /></label><label>Plano atual<input value="${esc(org?.plan||'trial')}" readonly /></label><button class="btn primary" type="submit">Salvar empresa</button></form></section><section class="panel pad"><div class="panel-head"><div><h2>Integrações oficiais</h2><p>Credenciais por empresa, criptografadas no servidor</p></div></div><div class="result-list">${[['WhatsApp Cloud API',staged.integrationStatus?.whatsapp],['IA — '+(staged.integrationStatus?.aiProvider||'groq'),staged.integrationStatus?.openai],['Importação de catálogos',staged.integrationStatus?.supplierCatalog],['Leituras manuais de usinas',staged.integrationStatus?.monitoringReadings],['Servidor SMTP',staged.integrationStatus?.email],['Criptografia de credenciais',staged.integrationStatus?.encryptionConfigured]].map(([name,on])=>`<div><span>${name}</span>${badge(on?'Conectado':'Pendente')}</div>`).join('')}</div><button class="btn outline" style="margin-top:22px" data-act="integration">Configurar credenciais</button><p class="fine">Não armazene chaves sem a variável APP_ENCRYPTION_KEY. Para WhatsApp, é necessário número e conta autorizados pela Meta.</p></section><section class="panel pad"><h2>Dados e privacidade</h2><p class="sub">Os registros ficam no servidor, separados por empresa.</p><div class="notice">Para usar comercialmente: configurar HTTPS, infraestrutura com backup, políticas de privacidade, adequação à LGPD e monitoramento de segurança.</div><a href="/api/docs" class="btn outline" target="_blank" rel="noopener noreferrer">Documentação da API ↗</a> <button class="btn outline" data-act="backup">Baixar dados da empresa ↓</button><button class="btn outline" data-act="change-password">Trocar minha senha</button></section><section class="panel pad"><h2>Assinatura SolarViewer CRM</h2><p class="sub">Plano atual: <b>${esc(staged.billing?.current||'pending')}</b>. Validade: <b>${fmtDate(staged.billing?.subscription?.validUntil)}</b>.</p><p>Para renovar ou alterar seu plano, fale com a administração.</p>${contactButtons()}</section><section class="panel pad"><h2>Atendimento WhatsApp</h2><p class="sub">Envie mensagens pela API oficial após conectar as credenciais.</p><button class="btn primary" data-act="send-whatsapp">Enviar WhatsApp</button> <button class="btn outline" data-act="send-email">Enviar e-mail</button><p class="fine">A conta precisa ter permissão para enviar o tipo de mensagem escolhido e cumprir as políticas da Meta.</p></section></div>`}
+function settingsPage(){return `${head('Configurações','Personalize a empresa e configure as integrações disponíveis.')}<div class="settings-grid"><section class="panel pad appearance-settings"><div class="panel-head"><div><h2>Aparência do SolarViewer</h2><p>Escolha o visual que combina com sua empresa</p></div></div>${appearanceControls()}<div style="margin-top:16px"><button type="button" class="btn outline" data-sv-celebration-test>Testar e ativar confetes 🎉</button></div></section><section class="panel pad"><div class="panel-head"><div><h2>Minha empresa</h2><p>Identidade da sua operação</p></div></div><form id="org-form" class="form"><label>Nome da empresa<input name="name" value="${esc(org?.name||session.org?.name)}" required /></label><label>Identificador único<input value="${esc(org?.slug||'')}" readonly /></label><label>Plano atual<input value="${esc(org?.plan||'trial')}" readonly /></label><button class="btn primary" type="submit">Salvar empresa</button></form></section><section class="panel pad"><div class="panel-head"><div><h2>Integrações oficiais</h2><p>Credenciais por empresa, criptografadas no servidor</p></div></div><div class="result-list">${[['WhatsApp Cloud API',staged.integrationStatus?.whatsapp],['IA — '+(staged.integrationStatus?.aiProvider||'groq'),staged.integrationStatus?.openai],['Importação de catálogos',staged.integrationStatus?.supplierCatalog],['Leituras manuais de usinas',staged.integrationStatus?.monitoringReadings],['Servidor SMTP',staged.integrationStatus?.email],['Criptografia de credenciais',staged.integrationStatus?.encryptionConfigured]].map(([name,on])=>`<div><span>${name}</span>${badge(on?'Conectado':'Pendente')}</div>`).join('')}</div><button class="btn outline" style="margin-top:22px" data-act="integration">Configurar credenciais</button><p class="fine">Não armazene chaves sem a variável APP_ENCRYPTION_KEY. Para WhatsApp, é necessário número e conta autorizados pela Meta.</p></section><section class="panel pad"><h2>Dados e privacidade</h2><p class="sub">Os registros ficam no servidor, separados por empresa.</p><div class="notice">Para usar comercialmente: configurar HTTPS, infraestrutura com backup, políticas de privacidade, adequação à LGPD e monitoramento de segurança.</div><a href="/api/docs" class="btn outline" target="_blank" rel="noopener noreferrer">Documentação da API ↗</a> <button class="btn outline" data-act="backup">Baixar dados da empresa ↓</button><button class="btn outline" data-act="change-password">Trocar minha senha</button></section><section class="panel pad"><h2>Assinatura SolarViewer CRM</h2><p class="sub">Plano atual: <b>${esc(staged.billing?.current||'pending')}</b>. Validade: <b>${fmtDate(staged.billing?.subscription?.validUntil)}</b>.</p><p>Para renovar ou alterar seu plano, fale com a administração.</p>${contactButtons()}</section><section class="panel pad"><h2>Atendimento WhatsApp</h2><p class="sub">Envie mensagens pela API oficial após conectar as credenciais.</p><button class="btn primary" data-act="send-whatsapp">Enviar WhatsApp</button> <button class="btn outline" data-act="send-email">Enviar e-mail</button><p class="fine">A conta precisa ter permissão para enviar o tipo de mensagem escolhido e cumprir as políticas da Meta.</p></section></div>`}
 function auditPage(){const list=staged.audit||[];return `${head('Auditoria','Histórico dos principais eventos feitos na sua empresa.')}<section class="panel module-panel">${list.length?`<div class="table-scroll"><table class="data-table"><thead><tr><th>Data</th><th>Evento</th><th>Detalhes</th></tr></thead><tbody>${list.map(a=>`<tr><td>${new Date(a.at).toLocaleString('pt-BR')}</td><td class="boldcell">${esc(a.action)}</td><td class="code-small">${esc(JSON.stringify(a.detail))}</td></tr>`).join('')}</tbody></table></div>`:empty('Ainda não houve movimentações registradas.')}</section>`}
 function appearanceControls(){return `<div class="appearance-section"><p class="setting-caption">TEMA</p><div class="theme-options"><button type="button" data-act="set-theme" data-value="dark" class="theme-option ${themeChoice==='dark'?'is-active':''}">☾ <b>Escuro</b><small>Ideal para o painel</small></button><button type="button" data-act="set-theme" data-value="light" class="theme-option ${themeChoice==='light'?'is-active':''}">☀ <b>Claro</b><small>Visual mais iluminado</small></button></div><p class="setting-caption">COR DE DESTAQUE</p><div class="accent-options">${Object.entries(accentNames).map(([id,name])=>`<button class="accent-option ${accentChoice===id?'is-active':''}" data-act="set-accent" data-value="${id}" type="button"><i class="tone-${id}"></i>${name}${accentChoice===id?' ✓':''}</button>`).join('')}</div><p class="fine">${session?.brand?.useBrandColor?'A cor institucional está ativa. O tema claro/escuro continua pessoal; a cor pessoal volta quando a empresa desativa sua cor.':'Sua escolha é lembrada neste navegador e não altera os dados da empresa.'}</p></div>`}
 function appearanceModal(){modal(appearanceControls(),'Aparência e cores');}
