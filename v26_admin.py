@@ -1,11 +1,15 @@
 """Private project documentation: company-scoped staff access and expiring upload links."""
 import hashlib, json, secrets, io, warnings, re, subprocess, sys, tempfile, unicodedata
+import httpx
+from urllib.parse import urlparse, quote
 from pathlib import Path
 from datetime import timedelta
 from fastapi import Depends, HTTPException, Request, UploadFile, File
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import Column, String, DateTime, Text, LargeBinary, select, func
+from sqlalchemy.orm import defer
+from sqlalchemy.exc import IntegrityError
 from PIL import Image, ImageOps
 
 class Unit(BaseModel):
@@ -45,6 +49,11 @@ def install(app,g):
         id=Column(String,primary_key=True);org_id=Column(String,index=True,nullable=False)
         profile=Column(LargeBinary,nullable=True);submitted=Column(DateTime,nullable=True);called=Column(DateTime,nullable=True)
         call_by=Column(String,nullable=True)
+    class ClickJob(Base):
+        __tablename__='sv273_clicksign_jobs'
+        id=Column(String,primary_key=True);org_id=Column(String,index=True,nullable=False)
+        mode=Column(String,nullable=False);envelope=Column(String,nullable=True);document=Column(String,nullable=True)
+        phase=Column(String,nullable=False,default='creating')
     Base.metadata.create_all(g['engine'])
     def crypto():
         key=g.get('FERNET')
@@ -81,7 +90,7 @@ def install(app,g):
         lead=g['serialize'](g['get_record'](d,x.org_id,'leads',x.lead_id))
         return Profile(name=lead.get('name') or '',email=lead.get('email') or '',phone=lead.get('phone') or '')
     def docs(d,x):
-        return list(d.scalars(select(Doc).where(Doc.org_id==x.org_id,Doc.case_id==x.id).order_by(Doc.created)))
+        return list(d.scalars(select(Doc).options(defer(Doc.data)).where(Doc.org_id==x.org_id,Doc.case_id==x.id).order_by(Doc.created)))
     def checklist(x):
         u=units(x)
         return {'rg_front':'RG — frente','rg_back':'RG — verso','generator':'Conta de energia geradora','meter':'Foto do relógio de energia','roof':'Foto do telhado',**{'beneficiary_'+str(i+1):'Conta da beneficiária '+str(i+1) for i in range(len(u.beneficiaries))},'contract':'Contrato assinado','material_invoice':'Nota fiscal dos materiais','customer_invoice':'Nota fiscal do cliente'}
@@ -112,7 +121,7 @@ def install(app,g):
         for z in rows:
             if z.kind not in names:names[z.kind]=legacy.get(z.kind,'Documento anterior')
         contract=g['serialize'](g['get_record'](d,x.org_id,'contracts',x.id))
-        return {'id':x.id,'name':contract.get('name','Contrato'),'value':contract.get('value',0),'proposalId':contract.get('proposalId',''),'profile':pr.model_dump(),'units':units(x).model_dump(),'signature':x.signature,'signatureRef':x.signature_ref,'released':bool(x.released),'submitted':bool(m.submitted),'called':bool(m.called),'intakeMissing':intake,'pending':todo,'checklist':[{'kind':k,'name':n,'status':next((z.status for z in rows if z.kind==k),'missing'),'required':k in checklist(x)} for k,n in names.items()]}
+        return {'id':x.id,'name':contract.get('name','Contrato'),'value':contract.get('value',0),'proposalId':contract.get('proposalId',''),'profile':pr.model_dump(),'units':units(x).model_dump(),'signature':x.signature,'signatureRef':x.signature_ref,'released':bool(x.released),'legacyCompleted':bool(x.released and not m.called),'submitted':bool(m.submitted),'called':bool(m.called),'intakeMissing':intake,'pending':todo,'checklist':[{'kind':k,'name':n,'status':next((z.status for z in rows if z.kind==k),'missing'),'required':k in checklist(x)} for k,n in names.items()]}
     def summaries(d,oid):
         out=[]
         for contract in d.scalars(select(R).where(R.org_id==oid,R.kind=='contracts').order_by(R.updated.desc()).limit(1500)):
@@ -121,14 +130,12 @@ def install(app,g):
             x=d.get(Case,contract.id)
             if not x:continue
             m=meta(d,x);intake,todo=pending(d,x)
-            out.append({'id':x.id,'leadId':lid,'name':body.get('name','Contrato'),'value':body.get('value',0),'signature':x.signature,'released':bool(x.released),'submitted':bool(m.submitted),'intakeMissing':intake,'pending':todo,'proposalId':body.get('proposalId','')})
+            out.append({'id':x.id,'leadId':lid,'name':body.get('name','Contrato'),'value':body.get('value',0),'signature':x.signature,'released':bool(x.released),'legacyCompleted':bool(x.released and not m.called),'submitted':bool(m.submitted),'intakeMissing':intake,'pending':todo,'proposalId':body.get('proposalId','')})
         return out
     def pipeline_flags(d,oid):
-        out={}
-        for x in summaries(d,oid):
-            if not x['submitted'] and not x['released']:out[x['leadId']]=True
-        return out
+        return {x.lead_id:True for x in d.scalars(select(Case).outerjoin(Workflow,Workflow.id==Case.id).where(Case.org_id==oid,Case.released.is_(None),Workflow.submitted.is_(None)))}
     g['sv272_pipeline_flags']=pipeline_flags
+    g['sv273_has_case']=lambda d,oid,kind,rid: bool(d.scalar(select(Case.id).where(Case.org_id==oid,(Case.id if kind=='contracts' else Case.lead_id)==rid).limit(1)))
     @app.get('/api/sv26/admin')
     def list_cases(c=Depends(ctx)):
         d,u,_=c;role(u,managers);out=summaries(d,u.org_id);d.commit();return [x for x in out if x['submitted'] or x['released']]
@@ -150,6 +157,7 @@ def install(app,g):
     def get_case(rid:str,c=Depends(ctx)):
         d,u,_=c;x=staff_case(d,u,rid);result=detail(d,x)
         if u.role=='seller':
+            result['pending']=[]
             result['profile']={k:result['profile'][k] for k in ('name','email','phone')}
             result['checklist']=[z for z in result['checklist'] if z['kind'] in required_intake(x)]
         d.commit();return result
@@ -160,7 +168,8 @@ def install(app,g):
         if u.role=='seller':
             old=profile(d,x);old.email=b.email;pr=old
         else:pr=b
-        m.profile=crypto().encrypt(pr.model_dump_json().encode());m.called=None
+        if profile(d,x)!=pr:
+            m.profile=crypto().encrypt(pr.model_dump_json().encode());m.called=None
         audit(d,u,u.org_id,'admin.profile',{'id':rid});d.commit();return {'ok':True}
     @app.put('/api/sv26/admin/{rid}/units')
     def save_units(rid:str,b:Units,c=Depends(ctx)):
@@ -170,7 +179,11 @@ def install(app,g):
         if len(b.beneficiaries)<len(old.beneficiaries) and any(z.kind.startswith('beneficiary_') and int(z.kind.split('_')[-1])>len(b.beneficiaries) for z in docs(d,x)):
             raise HTTPException(409,'Exclua primeiro os anexos das últimas beneficiárias removidas.')
         if len(b.beneficiaries)<len(old.beneficiaries) and b.beneficiaries!=old.beneficiaries[:len(b.beneficiaries)]:raise HTTPException(409,'Remova beneficiárias a partir da última para preservar os anexos.')
-        x.units=crypto().encrypt(b.model_dump_json().encode());meta(d,x).called=None
+        if old!=b:
+            for z in docs(d,x):
+                if z.kind=='generator' and old.generator!=b.generator or z.kind.startswith('beneficiary_') and old.beneficiaries!=b.beneficiaries:
+                    if z.status=='approved':z.status='pending'
+            x.units=crypto().encrypt(b.model_dump_json().encode());meta(d,x).called=None
         audit(d,u,u.org_id,'admin.units',{'id':rid});d.commit();return {'ok':True}
     @app.post('/api/sv26/admin/{rid}/submit')
     def submit(rid:str,c=Depends(ctx)):
@@ -236,7 +249,9 @@ def install(app,g):
         result=await store(d,x,kind,file);audit(d,u,u.org_id,'admin.upload',{'id':rid,'kind':kind});d.commit();return result
     @app.get('/api/sv26/admin/{rid}/docs/{kind}')
     def download(rid:str,kind:str,view:bool=False,c=Depends(ctx)):
-        d,u,_=c;x=staff_case(d,u,rid);z=d.get(Doc,x.id+':'+kind)
+        d,u,_=c;x=staff_case(d,u,rid)
+        if u.role=='seller' and kind not in required_intake(x):raise HTTPException(403,'Documento administrativo.')
+        z=d.get(Doc,x.id+':'+kind)
         if not z or z.org_id!=u.org_id:raise HTTPException(404,'Arquivo não encontrado.')
         audit(d,u,u.org_id,'admin.download',{'id':rid,'kind':kind});d.commit()
         extension='pdf' if z.mime=='application/pdf' else 'jpg'
@@ -248,8 +263,11 @@ def install(app,g):
         z.status=b.status;meta(d,x).called=None;audit(d,u,u.org_id,'admin.review',{'id':rid,'kind':kind,'status':b.status});d.commit();return detail(d,x)
     @app.delete('/api/sv26/admin/{rid}/docs/{kind}')
     def remove(rid:str,kind:str,c=Depends(ctx)):
-        d,u,_=c;x=staff_case(d,u,rid,True);z=d.get(Doc,x.id+':'+kind)
+        d,u,_=c;x=staff_case(d,u,rid,True)
+        if u.role=='seller' and kind not in required_intake(x):raise HTTPException(403,'Documento administrativo.')
+        z=d.get(Doc,x.id+':'+kind)
         if not z or z.org_id!=u.org_id:raise HTTPException(404,'Arquivo não encontrado.')
+        if u.role=='seller' and z.status=='approved':raise HTTPException(403,'Documento aprovado.')
         d.delete(z);meta(d,x).called=None;audit(d,u,u.org_id,'admin.remove',{'id':rid,'kind':kind});d.commit();return detail(d,x)
     @app.put('/api/sv26/admin/{rid}/signature')
     def signature(rid:str,b:Signature,c=Depends(ctx)):
@@ -271,5 +289,124 @@ def install(app,g):
         audit(d,u,u.org_id,'admin.release',{'id':rid});d.commit();return {'ok':True}
     @app.post('/api/sv26/admin/{rid}/reopen')
     def reopen(rid:str,c=Depends(ctx)):
-        d,u,_=c;role(u,{'owner','admin','manager'});x=staff_case(d,u,rid);x.released=None;meta(d,x).called=None
+        d,u,_=c;role(u,{'owner','admin','manager'});x=staff_case(d,u,rid);x.released=None;m=meta(d,x);m.called=None;m.submitted=m.submitted or utc()
         audit(d,u,u.org_id,'admin.reopen',{'id':rid});d.commit();return {'ok':True}
+
+    class ClickConfig(BaseModel):
+        token:str=Field(default='',max_length=2000)
+        template:str=Field(min_length=8,max_length=80)
+        company_name:str=Field(min_length=2,max_length=160)
+        company_email:str=Field(min_length=5,max_length=160)
+        mode:str=Field(default='sandbox',pattern='^(sandbox|production)$')
+    def click_config(d,oid):
+        return {k:g['read_secret'](d,oid,'clicksign_'+k) for k in ('token','template','company_name','company_email','mode')}
+    def configured(cfg):
+        return all(cfg.values()) and cfg['mode'] in ('sandbox','production')
+    @app.get('/api/sv26/clicksign-config')
+    def get_click_config(c=Depends(ctx)):
+        d,u,_=c;role(u,managers);cfg=click_config(d,u.org_id)
+        return {**{k:v for k,v in cfg.items() if k!='token'},'configured':configured(cfg),'tokenSaved':bool(cfg['token'])}
+    @app.put('/api/sv26/clicksign-config')
+    def set_click_config(b:ClickConfig,c=Depends(ctx)):
+        d,u,_=c;role(u,{'owner','admin'})
+        if not valid_email(b.company_email):raise HTTPException(422,'E-mail do representante inválido.')
+        if not re.fullmatch(r'[a-zA-Z0-9-]{8,80}',b.template):raise HTTPException(422,'Chave do modelo inválida.')
+        prior=click_config(d,u.org_id)
+        vals=b.model_dump();vals['token']=b.token.strip() or prior['token']
+        if not vals['token']:raise HTTPException(422,'Informe o token Clicksign.')
+        Secret=g['SecretSetting']
+        for k,val in vals.items():
+            key='clicksign_'+k;row=d.scalar(select(Secret).where(Secret.org_id==u.org_id,Secret.key==key));enc=crypto().encrypt(val.encode()).decode()
+            if row:row.encrypted_value=enc
+            else:d.add(Secret(org_id=u.org_id,key=key,encrypted_value=enc))
+        audit(d,u,u.org_id,'clicksign.configure',{});d.commit();return {'ok':True}
+    def cs_request(cfg,method,path,payload=None):
+        host='https://sandbox.clicksign.com' if cfg['mode']=='sandbox' else 'https://app.clicksign.com'
+        try:
+            with httpx.Client(timeout=20,follow_redirects=False) as client:
+                r=client.request(method,host+'/api/v3'+path,headers={'Authorization':cfg['token'],'Content-Type':'application/vnd.api+json','Accept':'application/vnd.api+json'},json=payload)
+                r.raise_for_status()
+                return r.json() if r.content else {}
+        except (httpx.HTTPError,ValueError):
+            raise HTTPException(502,'Clicksign não confirmou a operação. Confira o painel da Clicksign antes de repetir.') from None
+    def cs_payload(typ,attrs,relationships=None):
+        return {'data':{'type':typ,'attributes':attrs,**({'relationships':relationships} if relationships else {})}}
+    def cs_id(result):
+        val=result.get('data',{}).get('id')
+        if not isinstance(val,str) or not re.fullmatch(r'[A-Za-z0-9-]{8,80}',val):raise HTTPException(502,'Clicksign não devolveu um identificador válido.')
+        return val
+    def cs_path(job):
+        if not job.envelope:raise HTTPException(409,'Envelope ainda não confirmado. Confira o painel Clicksign.')
+        return '/envelopes/'+quote(job.envelope,safe='')
+    @app.post('/api/sv26/admin/{rid}/clicksign-send')
+    def send_clicksign(rid:str,c=Depends(ctx)):
+        d,u,_=c;role(u,managers);x=staff_case(d,u,rid,True);m=meta(d,x)
+        cfg=click_config(d,u.org_id)
+        if not configured(cfg):raise HTTPException(409,'Configure a Clicksign e o modelo de contrato em Administrativo.')
+        pr=profile(d,x);ud=units(x);approved={z.kind for z in docs(d,x) if z.status=='approved'}
+        if not m.submitted or not required_intake(x)<=approved or not pr.name.strip() or not cpf_valid(pr.cpf) or not pr.rg.strip() or not valid_email(pr.email) or not ud.generator.number.strip() or any(not b.number.strip() for b in ud.beneficiaries):
+            raise HTTPException(409,'Confira os dados pessoais, unidades e documentos obrigatórios antes de enviar.')
+        if d.get(ClickJob,rid):raise HTTPException(409,'Já existe um envio iniciado. Use sincronizar ou confira o painel da Clicksign.')
+        if x.signature=='signed':raise HTTPException(409,'Contrato já assinado.')
+        rec=g['serialize'](g['get_record'](d,u.org_id,'contracts',rid))
+        if not rec.get('proposalId'):raise HTTPException(422,'Contrato sem proposta vinculada.')
+        prop=g['serialize'](g['get_record'](d,u.org_id,'proposals',rec['proposalId']))
+        if prop.get('leadId')!=x.lead_id:raise HTTPException(409,'Vínculo comercial inconsistente.')
+        org=d.get(g['Org'],u.org_id)
+        fields={'nome':pr.name,'cpf':pr.cpf,'rg':pr.rg,'email':pr.email,'telefone':pr.phone,'endereco':ud.generator.address,'unidade_geradora':ud.generator.number,'beneficiarias':'; '.join(b.number+' / '+b.holder for b in ud.beneficiaries),'valor':('%.2f'%float(rec.get('value') or 0)).replace('.',','),'condicoes_pagamento':prop.get('paymentTerms') or '', 'potencia_kwp':str(prop.get('kwp') or ''),'empresa':org.name,'proposta':rec['proposalId']}
+        job=ClickJob(id=rid,org_id=u.org_id,mode=cfg['mode'],phase='creating');d.add(job)
+        try:d.commit()
+        except IntegrityError:d.rollback();raise HTTPException(409,'Envio já iniciado.') from None
+        try:
+            job.envelope=cs_id(cs_request(cfg,'POST','/envelopes',cs_payload('envelopes',{'name':'Contrato SolarViewer '+rid,'auto_close':True})));d.commit()
+            path=cs_path(job)
+            job.document=cs_id(cs_request(cfg,'POST',path+'/documents',cs_payload('documents',{'filename':'Contrato.docx','template':{'key':cfg['template'],'data':fields}})));d.commit()
+            for name,email in [(pr.name,pr.email),(cfg['company_name'],cfg['company_email'])]:
+                signer=cs_id(cs_request(cfg,'POST',path+'/signers',cs_payload('signers',{'name':name,'email':email})))
+                rel={'document':{'data':{'type':'documents','id':job.document}},'signer':{'data':{'type':'signers','id':signer}}}
+                cs_request(cfg,'POST',path+'/requirements',cs_payload('requirements',{'action':'agree','role':'sign'},rel))
+                cs_request(cfg,'POST',path+'/requirements',cs_payload('requirements',{'action':'provide_evidence','auth':'email'},rel))
+            cs_request(cfg,'PATCH',path,{'data':{'id':job.envelope,'type':'envelopes','attributes':{'status':'running'}}})
+            job.phase='active';d.commit()
+            cs_request(cfg,'POST',path+'/notifications',cs_payload('notifications',{}))
+            job.phase='sent'
+            if job.mode=='production':x.signature='sent';x.signature_ref=job.envelope
+            audit(d,u,u.org_id,'clicksign.sent',{'id':rid,'mode':job.mode});d.commit()
+            return {'ok':True,'mode':job.mode}
+        except HTTPException:
+            if job.phase!='active':job.phase='check'
+            d.commit();raise
+    @app.get('/api/sv26/admin/{rid}/clicksign-status')
+    def clicksign_status(rid:str,c=Depends(ctx)):
+        d,u,_=c;role(u,managers);x=staff_case(d,u,rid);job=d.get(ClickJob,rid)
+        return {'phase':job.phase if job else '', 'mode':job.mode if job else '', 'configured':configured(click_config(d,u.org_id))}
+    @app.post('/api/sv26/admin/{rid}/clicksign-sync')
+    def sync_clicksign(rid:str,c=Depends(ctx)):
+        d,u,_=c;role(u,managers);x=staff_case(d,u,rid,True);job=d.get(ClickJob,rid);cfg=click_config(d,u.org_id)
+        if not job or not job.document or job.phase not in ('active','sent','signed','test_signed'):raise HTTPException(409,'Nenhum envio confirmado para sincronizar.')
+        if cfg['mode']!=job.mode or not configured(cfg):raise HTTPException(409,'Confira a configuração e ambiente da Clicksign.')
+        result=cs_request(cfg,'GET',cs_path(job)+'/documents/'+quote(job.document,safe='')).get('data',{})
+        status=result.get('attributes',{}).get('status')
+        signed_url=result.get('links',{}).get('files',{}).get('signed')
+        if status=='canceled':
+            job.phase='canceled'
+            if job.mode=='production':x.signature='cancelled'
+            d.commit();return {'status':'Cancelado'}
+        if status!='closed' or not signed_url:return {'status':'Aguardando documento assinado'}
+        if job.mode=='sandbox':
+            job.phase='test_signed';d.commit();return {'status':'Teste concluído; nenhum contrato real foi alterado'}
+        old=d.get(Doc,rid+':contract')
+        if not old:
+            url=urlparse(signed_url);host=url.hostname or ''
+            if url.scheme!='https' or url.username or url.password or url.port not in (None,443) or not (host.endswith('.amazonaws.com') or host.endswith('.clicksign.com')):raise HTTPException(502,'Endereço de download não reconhecido. Anexe o PDF manualmente.')
+            try:
+                with httpx.Client(timeout=20,follow_redirects=False) as client,client.stream('GET',signed_url) as response:
+                    response.raise_for_status();raw=bytearray()
+                    for chunk in response.iter_bytes():
+                        raw.extend(chunk)
+                        if len(raw)>5*1024*1024:raise HTTPException(413,'Contrato assinado acima de 5 MB; anexe manualmente.')
+            except httpx.HTTPError:raise HTTPException(502,'Não foi possível baixar o PDF assinado.') from None
+            if not raw.startswith(b'%PDF-'):raise HTTPException(502,'Documento assinado não retornou PDF.')
+            d.add(Doc(id=rid+':contract',org_id=u.org_id,case_id=rid,kind='contract',mime='application/pdf',data=crypto().encrypt(bytes(raw)),status='pending',created=utc()))
+        job.phase='signed';x.signature='signed';x.signature_ref=job.envelope
+        audit(d,u,u.org_id,'clicksign.signed_sync',{'id':rid});d.commit();return {'status':'Assinado — conferir documento'}

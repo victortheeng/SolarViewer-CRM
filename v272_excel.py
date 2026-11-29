@@ -47,7 +47,7 @@ def parse(raw):
             if not header or not items:raise ValueError('Nenhum material encontrado.')
             return items
         finally:wb.close()
-    except (ValueError,InvalidOperation,ZeroDivisionError,TypeError,zipfile.BadZipFile,KeyError,OSError) as e:raise HTTPException(422,str(e)[:200] if isinstance(e,ValueError) and str(e) else 'Planilha inválida. Use o modelo XLSX.') from None
+    except (ValueError,InvalidOperation,ZeroDivisionError,TypeError,zipfile.BadZipFile,KeyError,OSError,OverflowError) as e:raise HTTPException(422,str(e)[:200] if isinstance(e,ValueError) and str(e) else 'Planilha inválida. Use o modelo XLSX.') from None
 def install(app,g):
     class Imported(g['Base']):
         __tablename__='sv272_quote_excel_items'
@@ -61,7 +61,7 @@ def install(app,g):
     g['sv272_excel_item']=item
     @app.get('/api/sv272/excel/template')
     def template(c=Depends(ctx)):
-        g['req_role'](c[1],allowed);wb=Workbook();ws=wb.active;ws.append(['Produto','Quantidade','Preço unitário','Tipo','Potência W','Marca','Modelo']);ws.append(['Módulo exemplo',10,500,'Módulo',620,'Exemplo','620W']);ws.append(['Inversor exemplo',1,3000,'Inversor',5000,'Exemplo','5kW']);out=io.BytesIO();wb.save(out);wb.close();return Response(out.getvalue(),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="modelo-materiais.xlsx"'})
+        g['req_role'](c[1],allowed);wb=Workbook();ws=wb.active;ws.append(['Produto','Quantidade','Preço unitário','Tipo','Potência W','Marca','Modelo']);out=io.BytesIO();wb.save(out);wb.close();return Response(out.getvalue(),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="modelo-materiais.xlsx"'})
     @app.post('/api/sv272/excel')
     async def upload(file:UploadFile=File(...),c=Depends(ctx)):
         d,u,_=c;g['req_role'](u,allowed);raw=await file.read(2_000_001)

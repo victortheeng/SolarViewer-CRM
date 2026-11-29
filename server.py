@@ -636,6 +636,7 @@ def one_record(kind:str,rid:str,ctx=Depends(context)):
 def edit_record(kind:str,rid:str,body:DataBody,ctx=Depends(context)):
     d,u,s=ctx;write_kind(kind,u)
     row=get_record(d,u.org_id,kind,rid)
+    if kind=='contracts' and sv273_has_case(d,u.org_id,kind,rid):raise HTTPException(409,'Use o processo administrativo para alterar o contrato vinculado.')
     old=json.loads(row.body)
     incoming=clean(kind,body.data,partial=True)
     if kind=='proposals':
@@ -665,6 +666,7 @@ def delete_record(kind:str,rid:str,ctx=Depends(context)):
     d,u,s=ctx;write_kind(kind,u)
     if u.role=='seller' and kind not in {'leads','contacts','tasks','notes'}: raise HTTPException(403,'Exclusão restrita')
     row=get_record(d,u.org_id,kind,rid)
+    if kind in {'contracts','leads'} and sv273_has_case(d,u.org_id,kind,rid):raise HTTPException(409,'Registro vinculado a processo administrativo.')
     if kind=='proposals':v238_editable(d,row)
     d.add(TrashV16(id=row.id,org_id=u.org_id,kind=kind,body=row.body,created=row.created));d.delete(row);add_audit(d,u,u.org_id,f'{kind}.delete',{'id':rid});d.commit();return {'ok':True}
 
@@ -1188,14 +1190,14 @@ async def security_headers(request:Request,call_next):
     if COOKIE_SECURE:response.headers['Strict-Transport-Security']='max-age=31536000'
     if request.url.path.startswith('/api/') or response.headers.get('content-type','').startswith('text/html'):
         response.headers['Cache-Control']='no-store, max-age=0'
-    elif request.url.path in ('/static/app.js','/static/v23.css','/static/proposal-frame-272.css'):
+    elif request.url.path in ('/static/app.js','/static/v23.css','/static/proposal-frame-273.css'):
         response.headers['Cache-Control']='no-cache, must-revalidate'
     elif request.url.path.startswith('/static/') and response.status_code in (200, 304):
         response.headers['Cache-Control']='public, max-age=300, must-revalidate'
     return response
 
 @app.get('/api/version')
-def app_version():return {'version':'272-administrative-workflow'}
+def app_version():return {'version':'273-clicksign-admin'}
 
 @app.get('/api/health')
 def health():return {'status':'ok','app':'SolarViewer CRM','at':utc().isoformat()+'Z'}
