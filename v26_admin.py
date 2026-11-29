@@ -4,7 +4,7 @@ from datetime import timedelta
 from fastapi import Depends, HTTPException, Request, UploadFile, File
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import Column, String, DateTime, Text, LargeBinary, select
+from sqlalchemy import Column, String, DateTime, Text, LargeBinary, select, func
 from PIL import Image, ImageOps
 
 class Unit(BaseModel):
@@ -67,7 +67,8 @@ def install(app,g):
             body=json.loads(contract.body)
             if not body.get('leadId'):continue
             x=d.get(Case,contract.id)
-            out.append({'id':contract.id,'name':body.get('name','Contrato'),'value':body.get('value',0),'signature':x.signature if x else 'pending','released':bool(x and x.released)})
+            approved=d.scalar(select(func.count()).select_from(Doc).where(Doc.org_id==u.org_id,Doc.case_id==contract.id,Doc.status=='approved')) if x else 0
+            out.append({'id':contract.id,'name':body.get('name','Contrato'),'value':body.get('value',0),'signature':x.signature if x else 'pending','released':bool(x and x.released),'approvedDocs':approved,'proposalId':body.get('proposalId','')})
         return out
     @app.get('/api/sv26/admin/{rid}')
     def get_case(rid:str,c=Depends(ctx)):

@@ -300,7 +300,8 @@ def install(app,g):
                 body.paymentTerms=f'{body.bank} • Entrada R$ {body.entry:.2f} + {n}x de R$ {cent(part):.2f} • taxa {body.bankRate:g}% a.m. • total R$ {cent(body.entry+part*n):.2f}. Estimativa Price sem CET, IOF e tarifas, sujeita à aprovação.'
             elif body.pricingMode=='card':
                 rate=D(rules.cardRates[body.cardBrand][body.cardMonths-1])/100
-                gross=cent(price/(1-rate)) if body.passCardFee else price
+                body.passCardFee=True
+                gross=cent(price/(1-rate))
                 fee=cent(gross*rate);net=gross-fee
                 breakdown.update(cardGross=float(gross),cardFee=float(fee),cardNet=float(net),netProfit=float(net-cost))
                 body.paymentTerms=f'{body.cardBrand} • {body.cardMonths}x • total R$ {gross:.2f} (parcela média R$ {cent(gross/body.cardMonths):.2f}).'
