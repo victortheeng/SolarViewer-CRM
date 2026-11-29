@@ -11,7 +11,7 @@
 
 ## Sobre o projeto
 
-Desenvolvi o SolarViewer CRM em parceria com Davi Heleno, com o objetivo de centralizar processos comerciais e técnicos de empresas de energia solar em uma única plataforma.
+Desenvolvemos o SolarViewer CRM, com o objetivo de centralizar processos comerciais e técnicos de empresas de energia solar em uma única plataforma.
 
 Nossa proposta foi ir além de um CRM convencional: reunir o acompanhamento de oportunidades, a elaboração de propostas comerciais e a estimativa de geração e retorno financeiro de sistemas fotovoltaicos. Buscamos reduzir a dependência de planilhas isoladas e facilitar o acesso às informações necessárias para a tomada de decisões.
 
