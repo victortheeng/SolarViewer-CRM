@@ -36,23 +36,23 @@
 .v240-main{display:grid;gap:16px;min-width:0}.v240-main>section{min-width:0}.v240-calc .v240-nasa{align-self:start}.v240-calc .v240-inputs{align-self:start}
 
 
-/* Experimental glass cards: dashboard indicators only. */
+/* Experimental glass cards: lead summary indicators only. */
 /* Simulated refractive edge and colored highlights; no animated blur. */
-html[data-theme=light] .content.v18-dashboard .metrics > .metric {
+html[data-theme=light] .module-summary.module-summary-leads .module-stat {
   background: radial-gradient(ellipse at 0% 0%,rgba(255,255,255,.98),transparent 54%),radial-gradient(ellipse at 100% 100%,rgba(var(--accent-rgb),.19),transparent 68%),linear-gradient(135deg,rgba(255,255,255,.44),rgba(220,231,255,.19)) !important;
   border: 1px solid rgba(255,255,255,.96);
   border-radius: 20px;
   box-shadow: inset 0 2px 2px rgba(255,255,255,.96), inset 0 -2px 3px rgba(var(--accent-rgb),.10), 0 0 0 1px rgba(var(--accent-rgb),.13), 0 8px 20px rgba(50,45,90,.12);
 }
-html[data-theme=dark] .content.v18-dashboard .metrics > .metric {
+html[data-theme=dark] .module-summary.module-summary-leads .module-stat {
   background: radial-gradient(ellipse at 0% 0%,rgba(255,255,255,.14),transparent 56%),radial-gradient(ellipse at 100% 100%,rgba(var(--accent-rgb),.23),transparent 72%),linear-gradient(135deg,rgba(255,255,255,.055),rgba(255,255,255,.018)) !important;
   border: 1px solid rgba(255,255,255,.24);
   border-radius: 20px;
   box-shadow: inset 0 2px 2px rgba(255,255,255,.20), inset 0 -2px 3px rgba(0,0,0,.17), 0 8px 20px rgba(0,0,0,.22);
 }
 @supports (backdrop-filter: blur(8px)) {
-  .content.v18-dashboard .metrics > .metric { backdrop-filter: blur(8px) saturate(135%); }
+  .module-summary.module-summary-leads .module-stat { backdrop-filter: blur(8px) saturate(135%); }
 }
 @media (prefers-reduced-transparency: reduce) {
-  html[data-theme] .content.v18-dashboard .metrics > .metric { background: var(--sv-panel) !important; backdrop-filter: none; }
+  html[data-theme] .module-summary.module-summary-leads .module-stat { background: var(--sv-panel) !important; backdrop-filter: none; }
 }
