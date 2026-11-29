@@ -125,7 +125,86 @@ const leadName=id=>{const l=staged.leads?.find(x=>x.id===id);return l?.name||Str
 async function api(path,options={}){const init={...options,credentials:'same-origin',headers:{...(options.body?{'Content-Type':'application/json'}:{}),...(session?.csrf?{'x-csrf-token':session.csrf}:{}),...(options.headers||{})}};
  const resp=await fetch(path,init);if(!resp.ok){let msg;try{const e=await resp.json();msg=typeof e.detail==='string'?e.detail:JSON.stringify(e.detail)}catch{};if(resp.status===401&&path!=='/api/auth/me'){session=null;location.hash='/entrar';renderPublic()}if(resp.status===402&&session){session.accessGranted=false;location.hash='/assinatura'}throw Object.assign(Error(msg||`Erro HTTP ${resp.status}`),{status:resp.status})};
  if(options.binary)return resp.blob();return resp.json()}
-const request=(path,data,method='POST')=>api(path,{method,body:JSON.stringify(data)});
+/* Small, local-only celebration for successful commercial milestones. */
+const svCelebrate=(()=>{
+  let audio, last=0, layer=null;
+  const seen=new Set();
+  const unlock=()=>{
+    try {
+      const Audio=window.AudioContext||window.webkitAudioContext;
+      if(!Audio)return;
+      audio ||= new Audio();
+      if(audio.state==='suspended')audio.resume().catch(()=>{});
+    }catch{}
+  };
+  document.addEventListener('pointerdown',unlock,{passive:true});
+  document.addEventListener('keydown',unlock);
+  function play(sale){
+    try{
+      if(!audio||audio.state!=='running')return;
+      const t=audio.currentTime;
+      const notes=sale?[523.25,659.25,783.99,1046.5]:[659.25,880];
+      notes.forEach((hz,i)=>{
+        const osc=audio.createOscillator(),gain=audio.createGain(),at=t+i*.075;
+        osc.type='sine';osc.frequency.value=hz;
+        gain.gain.setValueAtTime(.001,at);
+        gain.gain.exponentialRampToValueAtTime(.045,at+.018);
+        gain.gain.exponentialRampToValueAtTime(.001,at+.17);
+        osc.connect(gain);gain.connect(audio.destination);
+        osc.onended=()=>{osc.disconnect();gain.disconnect()};
+        osc.start(at);osc.stop(at+.19);
+      });
+    }catch{}
+  }
+  function burst(sale){
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches||document.hidden)return;
+    if(!Element.prototype.animate)return;
+    layer?.remove();
+    const el=document.createElement('div');layer=el;
+    el.setAttribute('aria-hidden','true');
+    el.style.cssText='position:fixed;inset:0;z-index:2147483000;pointer-events:none;overflow:hidden;';
+    document.body.appendChild(el);
+    const colors=['#8656df','#4e9bff','#43c99a','#f2bb49','#f18ab5'];
+    const origins=sale?[.24,.76]:[.5];
+    for(const origin of origins){
+      const n=sale?24:22;
+      for(let i=0;i<n;i++){
+        const p=document.createElement('i'),angle=(i/n)*Math.PI*2+Math.random()*.18;
+        const distance=55+Math.random()*105;
+        const dx=Math.cos(angle)*distance,dy=Math.sin(angle)*distance;
+        p.style.cssText='position:absolute;left:'+origin*100+'%;top:26%;width:5px;height:5px;border-radius:50%;background:'+colors[i%colors.length]+';';
+        el.appendChild(p);
+        p.animate([
+          {transform:'translate(0,0) scale(.5)',opacity:0},
+          {transform:'translate('+dx*.24+'px,'+dy*.24+'px) scale(1)',opacity:1,offset:.15},
+          {transform:'translate('+dx+'px,'+(dy+44)+'px) scale(.65)',opacity:.85,offset:.65},
+          {transform:'translate('+dx*1.16+'px,'+(dy+100)+'px) scale(.15)',opacity:0}
+        ],{duration:750+Math.random()*220,easing:'cubic-bezier(.12,.6,.38,1)',fill:'forwards'});
+      }
+    }
+    setTimeout(()=>{el.remove();if(layer===el)layer=null},1100);
+  }
+  return (path,method,result)=>{
+    try{
+      if(method!=='POST'||!session||document.hidden)return;
+      const sale=/^\/api\/v23\/proposals\/[^/]+\/sold$/.test(path);
+      const create=/^\/api\/r\/(leads|proposals|appointments|contracts|installations|workorders|tasks)$/.test(path)||path==='/api/v17/quotes';
+      if(!sale&&!create)return;
+      const id=sale?path:result?.id?path+':'+result.id:'';
+      const key=id?(session.org?.id||'')+':'+id:'';
+      if(key&&seen.has(key))return;
+      if(key){if(seen.size>=250)seen.clear();seen.add(key)}
+      const now=performance.now();
+      if(now-last<350&&last!==0)return;
+      last=now;play(sale);burst(sale);
+    }catch{} // Effects must never change the result of a successful CRM action.
+  };
+})();
+const request=async(path,data,method='POST')=>{
+  const result=await api(path,{method,body:JSON.stringify(data)});
+  svCelebrate(path,method,result);
+  return result;
+};
 function toast(text,bad=false){const el=$('#toast');el.textContent=text;el.className=bad?'show bad':'show';clearTimeout(toast.timeout);toast.timeout=setTimeout(()=>el.className='',4200)}
 function nav(path){location.hash='/'+path;route=path;search='';refresh()}
 function brand(){return `<div class="brand"><div class="sun-icon">${uiIcon('installations',22)}</div><div><strong>Solar<span>Viewer</span></strong><small>CRM</small></div></div>`}
