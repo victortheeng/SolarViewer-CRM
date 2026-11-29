@@ -1,5 +1,0 @@
-Base opcional de municípios, não incluída por falta de acesso à rede neste ambiente.
-Execute baixar_municipios.bat depois de iniciar o CRM pela primeira vez, ou python municipios_v21.py.
-Fonte: https://github.com/kelvins/municipios-brasileiros (MIT, Copyright 2016 Kelvin S. do Prado).
-Arquivo esperado: municipios.csv. Coordenadas do município são aproximações, não geolocalização do imóvel.
-Licença: https://raw.githubusercontent.com/kelvins/municipios-brasileiros/main/LICENSE
