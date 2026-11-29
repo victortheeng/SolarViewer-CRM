@@ -55,3 +55,28 @@ html[data-theme=light] .layout .content .search {
   border-color: #aab9cc;
 }
 /* Lead and proposal status outlines retain their original semantic colors. */
+
+/* Proposal engagement: original flame / frost illustrations. */
+.sv-heat{display:flex;align-items:center;gap:12px;min-height:62px;padding:9px 12px;margin:10px 0;border:1px solid var(--heat-edge);border-radius:12px;background:var(--heat-bg);color:var(--heat-ink);text-align:left}
+.sv-heat-hot{--heat-edge:#f6a15a;--heat-bg:#ffedd5;--heat-ink:#a94108;--heat-icon:#f36b13}
+.sv-heat-warm{--heat-edge:#e6ba61;--heat-bg:#fff4d6;--heat-ink:#89520a;--heat-icon:#e9a125}
+.sv-heat-cold{--heat-edge:#8dc6e9;--heat-bg:#e8f5ff;--heat-ink:#185c93;--heat-icon:#388cc5}
+.sv-heat-frozen{--heat-edge:#75a9e7;--heat-bg:#dcecff;--heat-ink:#244d99;--heat-icon:#347ad1;background-image:linear-gradient(140deg,#ffffff9c,transparent 55%)}
+.sv-heat-unseen{--heat-edge:#aab9cc;--heat-bg:#eef1f6;--heat-ink:#5c6678;--heat-icon:#8390a4}
+html[data-theme=dark] .sv-heat-hot{--heat-bg:#422619;--heat-ink:#ffc48a}
+html[data-theme=dark] .sv-heat-warm{--heat-bg:#382e1b;--heat-ink:#ffdb83}
+html[data-theme=dark] .sv-heat-cold{--heat-bg:#1b3248;--heat-ink:#a7dbff}
+html[data-theme=dark] .sv-heat-frozen{--heat-bg:#1a2d50;--heat-ink:#b3d5ff;background-image:none}
+html[data-theme=dark] .sv-heat-unseen{--heat-bg:#242d3b;--heat-ink:#bac6d9}
+.sv-heat-icon{width:43px;height:43px;flex:0 0 43px;position:relative;display:grid;place-items:center;color:var(--heat-icon)}
+.sv-heat-icon svg{width:39px;height:39px;overflow:visible}
+.sv-heat-hot .sv-heat-icon svg{filter:drop-shadow(0 2px 4px #f78b4b88);transform-origin:center bottom;animation:sv-heat-flame 1.8s ease-in-out infinite}
+.sv-heat-warm .sv-heat-icon svg{width:30px;height:30px}
+.sv-heat-hot .sv-heat-icon i{position:absolute;width:4px;height:6px;border-radius:55%;background:#ffa52e;top:12px;left:10px;opacity:0;animation:sv-heat-spark 1.7s ease-out infinite}
+.sv-heat-hot .sv-heat-icon i:nth-of-type(2){left:30px;animation-delay:.55s}.sv-heat-hot .sv-heat-icon i:nth-of-type(3){left:22px;animation-delay:1.1s}
+.sv-heat-frozen .sv-heat-icon svg{filter:drop-shadow(0 0 5px #6fbcff99)}
+.sv-heat-text{min-width:0;display:grid;gap:3px}.sv-heat-text b{font-size:14px;color:var(--heat-ink)}.sv-heat-text small{font-size:11px;color:var(--heat-ink);opacity:.9}
+.sv-timing-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(100px,1fr);gap:12px;margin:10px 0}
+@keyframes sv-heat-flame{0%,100%{transform:scale(1)}50%{transform:scale(.94,1.07)}}
+@keyframes sv-heat-spark{0%{opacity:0;transform:translateY(0) scale(.6)}25%{opacity:.9}100%{opacity:0;transform:translateY(-20px) scale(.25)}}
+@media(prefers-reduced-motion:reduce){.sv-heat-icon svg,.sv-heat-icon i{animation:none!important}}

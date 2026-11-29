@@ -64,6 +64,8 @@ def install(app,g):
         __tablename__='v17_quote_links';digest=Column(String,primary_key=True);org_id=Column(String,index=True);quote_id=Column(String,index=True);expires=Column(DateTime);used=Column(Integer,default=0,nullable=False);revoked=Column(Integer,default=0,nullable=False);accepted=Column(Text,default='')
     class Activity(Base):
         __tablename__="v23_quote_activity";id=Column(String,primary_key=True);org_id=Column(String,index=True,nullable=False);expires=Column(DateTime,nullable=False);shared=Column(DateTime);delivered=Column(DateTime);last_view=Column(DateTime);last_active=Column(DateTime);views=Column(Integer,default=0,nullable=False)
+    class ValidityWindow(Base):
+        __tablename__='v250_quote_validity';id=Column(String,primary_key=True);org_id=Column(String,index=True,nullable=False);days=Column(Integer,nullable=False)
     class IssuedPDF(Base):
         __tablename__="v238_issued_pdfs";id=Column(String,primary_key=True);org_id=Column(String,index=True,nullable=False);content=Column(LargeBinary,nullable=False)
     class WorkPhoto(Base):
@@ -98,21 +100,33 @@ def install(app,g):
             d.add(IssuedPDF(id=p.id,org_id=p.org_id,content=raw));d.flush()
         return raw
     g['v238_pdf_bytes']=pdf_bytes
+    def validity_days(d,oid):
+        return g['v250_proposal_timing'](d,oid).validityDays
+    def init_validity(d,p):
+        days=validity_days(d,p.org_id)
+        a=Activity(id=p.id,org_id=p.org_id,expires=p.created+timedelta(days=days),views=0);d.add(a)
+        d.add(ValidityWindow(id=p.id,org_id=p.org_id,days=days));d.flush()
+    g['v250_init_validity']=init_validity
     def activity(d,p):
         a=d.get(Activity,p.id)
         if not a:
             a=Activity(id=p.id,org_id=p.org_id,expires=p.created+timedelta(days=10),views=0);d.add(a);d.flush()
         return a
-    def quote_stats(p,a):
+    def quote_stats(p,a,timing=None,window=None):
         expiry=a.expires if a else p.created+timedelta(days=10)
         stamp=lambda x:x.isoformat()+"Z" if x else None
-        return {"id":p.id,"expires":stamp(expiry),"expired":expiry<=utc(),"sharedAt":stamp(a.shared) if a else None,"deliveredAt":stamp(a.delivered) if a else None,"lastView":stamp(a.last_view) if a else None,"views":a.views if a else 0,"active":bool(a and a.last_active and (utc()-a.last_active).total_seconds()<45)}
+        now=utc();active=bool(a and a.last_active and (now-a.last_active).total_seconds()<45)
+        hours=max(0,(now-a.last_view).total_seconds()/3600) if a and a.last_view else None
+        heat='unseen' if hours is None else 'hot' if active or hours<(timing.hotHours if timing else 1) else 'warm' if hours<(timing.warmHours if timing else 24) else 'cold' if hours<(timing.coldHours if timing else 72) else 'frozen'
+        return {"id":p.id,"expires":stamp(expiry),"expired":expiry<=now,"sharedAt":stamp(a.shared) if a else None,"deliveredAt":stamp(a.delivered) if a else None,"lastView":stamp(a.last_view) if a else None,"views":a.views if a else 0,"active":active,"heat":heat,"validityDays":window.days if window else 10,"renewalDays":timing.validityDays if timing else 10}
     @app.get("/api/v23/proposal-activity")
     def stats(c=Depends(ctx)):
         d,u,_=c;role(u,{"owner","admin","manager","seller"});out=[]
+        timing=g['v250_proposal_timing'](d,u.org_id)
+        windows={w.id:w for w in d.scalars(select(ValidityWindow).where(ValidityWindow.org_id==u.org_id))}
         acts={a.id:a for a in d.scalars(select(Activity).where(Activity.org_id==u.org_id))}
         for p in d.scalars(select(Record).where(Record.org_id==u.org_id,Record.kind=="proposals").order_by(Record.updated.desc()).limit(1500)):
-            out.append({**quote_stats(p,acts.get(p.id)),"sold":is_sold(d,p),"locked":locked(d,p),"status":json.loads(p.body).get("status")})
+            out.append({**quote_stats(p,acts.get(p.id),timing,windows.get(p.id)),"sold":is_sold(d,p),"locked":locked(d,p),"status":json.loads(p.body).get("status")})
         return out
     def proposal_summary(d,oid):
         from module_summary import card
@@ -149,7 +163,7 @@ def install(app,g):
     def renew(rid:str,c=Depends(ctx)):
         d,u,_=c;role(u,{"owner","admin","manager","seller"});p,s=safe_quote(d,u,rid);ensure_editable(d,p)
         if json.loads(p.body).get("status") not in {"Rascunho","Enviada","Pendente","Em negociação"}:raise HTTPException(409,"Proposta não disponível para renovação.")
-        a=activity(d,p);a.expires=utc()+timedelta(days=10);a.last_active=None;issued=d.get(IssuedPDF,rid);
+        a=activity(d,p);days=validity_days(d,u.org_id);a.expires=utc()+timedelta(days=days);a.last_active=None;d.merge(ValidityWindow(id=p.id,org_id=u.org_id,days=days));issued=d.get(IssuedPDF,rid);
         if issued and issued.org_id==u.org_id:d.delete(issued)
         d.execute(update(Link).where(Link.org_id==u.org_id,Link.quote_id==rid,Link.used==0).values(revoked=1));audit(d,u,u.org_id,"quote.renew",{"id":rid});d.commit();return quote_stats(p,a)
     def photo(d,oid,rid):
@@ -260,7 +274,7 @@ def install(app,g):
             installment=principal/n if rate==0 else principal*rate/(1-(1+rate)**(-n))
             body.paymentTerms=f'Entrada R$ {entry:.2f} + {n}x de R$ {cent(installment):.2f} (estimativa Price, juros {rules.financeRate}% a.m.; sem CET, IOF e tarifas). {rules.financeTerms}'
         p={'leadId':body.leadId,'kwp':body.kwp,'consumption':body.consumption,'tariff':body.tariff,'hsp':body.hsp,'losses':body.losses,'price':float(price),'cost':float(cost),'status':'Rascunho','panels':panels,'moduleModel':', '.join(models)[:300],'inverter':', '.join(inverters)[:300],'paymentTerms':body.paymentTerms,'notes':body.notes}
-        r=Record(org_id=u.org_id,kind='proposals',body=json.dumps(p,ensure_ascii=False));d.add(r);d.flush()
+        r=Record(org_id=u.org_id,kind='proposals',body=json.dumps(p,ensure_ascii=False));d.add(r);d.flush();init_validity(d,r)
         s={**p,'id':r.id,'items':items,'equipmentTotal':float(total),'labor':body.labor,'expenses':body.expenses,'marginPct':body.marginPct,'discount':body.discount,'quotedAt':utc().isoformat()+'Z','revisesId':body.revisesId,**body.model_dump(include={'pricingMode','extraDiscount','systemType','sizingMode','phases','deliveryCity','roofType'})}
         d.add(Snapshot(id=r.id,org_id=u.org_id,body=json.dumps(s,ensure_ascii=False)))
         if claim:claim.quote_id=r.id
@@ -268,7 +282,7 @@ def install(app,g):
         audit(d,u,u.org_id,'quote.build',{'id':r.id});d.commit();return {**p,'id':r.id}
     @app.get('/api/v17/quotes/{rid}')
     def quote(rid:str,c=Depends(ctx)):
-        d,u,_=c;role(u,{'owner','admin','manager','seller'});p,s=safe_quote(d,u,rid);accepted=d.scalar(select(Link).where(Link.org_id==u.org_id,Link.quote_id==rid,Link.used==1).order_by(Link.expires.desc()).limit(1));return {**s,'acceptance':json.loads(accepted.accepted) if accepted and accepted.accepted else None,'status':('Vendida' if is_sold(d,p) else json.loads(p.body).get('status')),'locked':locked(d,p),'items':[{k:v for k,v in i.items() if k!='photo'} for i in s['items']]}
+        d,u,_=c;role(u,{'owner','admin','manager','seller'});p,s=safe_quote(d,u,rid);accepted=d.scalar(select(Link).where(Link.org_id==u.org_id,Link.quote_id==rid,Link.used==1).order_by(Link.expires.desc()).limit(1));return {**s,'activity':quote_stats(p,d.get(Activity,p.id),g['v250_proposal_timing'](d,u.org_id),d.get(ValidityWindow,p.id)),'acceptance':json.loads(accepted.accepted) if accepted and accepted.accepted else None,'status':('Vendida' if is_sold(d,p) else json.loads(p.body).get('status')),'locked':locked(d,p),'items':[{k:v for k,v in i.items() if k!='photo'} for i in s['items']]}
     @app.post('/api/v17/quotes/{rid}/handoff')
     def handoff(rid:str,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager'});p,s=safe_quote(d,u,rid)

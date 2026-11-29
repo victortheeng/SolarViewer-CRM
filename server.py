@@ -605,6 +605,7 @@ def create_record(kind:str,body:DataBody,ctx=Depends(context)):
     validate_links(d,u,kind,data)
     row=Record(org_id=u.org_id,kind=kind,body=json.dumps(data,ensure_ascii=False))
     d.add(row);d.flush()
+    if kind=='proposals':v250_init_validity(d,row)
     add_audit(d,u,u.org_id,f'{kind}.create',{'id':row.id})
     # Automação de tarefas desativada na V23.10.
     if kind=='appointments' and data.get('leadId') and data.get('date') and data.get('status') not in ('Cancelada','Concluída','Cancelado','Concluído'):

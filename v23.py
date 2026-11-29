@@ -38,6 +38,12 @@ class QuoteRules(BaseModel):
     degradationPct:float=Field(default=.5,ge=0,le=5)
     compensatedPercent:float=Field(default=80,ge=0,le=100)
     annualMaintenance:float=Field(default=0,ge=0,le=1e7)
+class ProposalTiming(BaseModel):
+    validityDays:int=Field(default=10,ge=1,le=365)
+    hotHours:float=Field(default=1,gt=0,le=8760)
+    warmHours:float=Field(default=24,gt=0,le=8760)
+    coldHours:float=Field(default=72,gt=0,le=8760)
+
 class PipelineMove(BaseModel):
     phase:str=Field(pattern='^(initial|sent|finance-approved|finance-rejected)$')
 class AgendaImport(BaseModel):
@@ -49,7 +55,20 @@ def install(app,g):
         __tablename__='v23_commercial_prefs';id=Column(String,primary_key=True);body=Column(Text,nullable=False)
     class Pricing(Base):
         __tablename__='v236_quote_rules';id=Column(String,primary_key=True);body=Column(Text,nullable=False)
+    class Timing(Base):
+        __tablename__='v250_proposal_timing';id=Column(String,primary_key=True);body=Column(Text,nullable=False)
     Base.metadata.create_all(g['engine'])
+    def proposal_timing(d,oid):
+        p=d.get(Timing,oid);return ProposalTiming.model_validate_json(p.body) if p else ProposalTiming()
+    g['v250_proposal_timing']=proposal_timing
+    @app.get('/api/v23/proposal-timing')
+    def read_timing(c=Depends(ctx)):
+        d,u,_=c;role(u,commercial);return proposal_timing(d,u.org_id)
+    @app.put('/api/v23/proposal-timing')
+    def save_timing(b:ProposalTiming,c=Depends(ctx)):
+        d,u,_=c;role(u,managers)
+        if not b.hotHours<b.warmHours<b.coldHours:raise HTTPException(422,'Os limites devem crescer na ordem Quente, Morna e Fria.')
+        d.merge(Timing(id=u.org_id,body=b.model_dump_json()));audit(d,u,u.org_id,'proposal.timing',{});d.commit();return b
     def quote_rules(d,oid):
         p=d.get(Pricing,oid);return QuoteRules.model_validate_json(p.body) if p else QuoteRules()
     g['v236_quote_rules']=quote_rules
