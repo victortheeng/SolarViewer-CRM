@@ -345,6 +345,7 @@ def install(app,g):
         commission_amount=s.get('costBreakdown',{}).get('commission',float(cent(Decimal(str(s['price']))*Decimal(str(pct))/100)))
         if commission_amount and staff:
             comm=Record(org_id=u.org_id,kind='commissions',body=json.dumps({'name':'Comissão — '+name,'leadId':lid,'sellerId':staff.name,'amount':commission_amount,'status':'Pendente'},ensure_ascii=False));d.add(comm);d.flush();result['commissions']=comm.id
+        g['sv26_admin_init'](d,u.org_id,result['contracts'],lid)
         claim.body=json.dumps(result);audit(d,u,u.org_id,'quote.handoff',{'id':rid,'records':result});d.commit();return result
     @app.post('/api/v23/proposals/{rid}/sold')
     def sold(rid:str,c=Depends(ctx)):

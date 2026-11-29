@@ -1168,6 +1168,8 @@ from pdf_templates import install as install_pdf_templates
 install_pdf_templates(app,globals())
 from v23 import install as install_v23
 install_v23(app,globals())
+from v26_admin import install as install_v26_admin
+install_v26_admin(app,globals())
 
 @app.middleware('http')
 async def security_headers(request:Request,call_next):
