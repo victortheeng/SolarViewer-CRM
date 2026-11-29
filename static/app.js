@@ -1052,9 +1052,39 @@ document.addEventListener('click',e=>{
 
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-sv273-click-config]');if(!b)return;
- try{const x=await api('/api/sv26/clicksign-config');modal('<form id="sv273-click-config" class="form"><p class="sub">Use um modelo de contrato revisado pela empresa. Ambiente de testes não altera contratos reais.</p><label>Ambiente<select name="mode"><option value="sandbox" '+(x.mode!=='production'?'selected':'')+'>Teste (sandbox)</option><option value="production" '+(x.mode==='production'?'selected':'')+'>Produção</option></select></label><label>Token da API<input type="password" name="token" autocomplete="new-password" placeholder="'+(x.tokenSaved?'Token salvo · deixe vazio para manter':'Token de acesso')+'"></label><label>Chave do modelo Clicksign<input name="template" required value="'+esc(x.template||'')+'"></label><label>Nome do representante da empresa<input name="company_name" required value="'+esc(x.company_name||'')+'"></label><label>E-mail do representante<input name="company_email" type="email" required value="'+esc(x.company_email||'')+'"></label><details><summary>Variáveis do modelo</summary><p class="sub">nome, cpf, rg, rg_issuer, rg_issue_date, email, telefone, endereco, unidade_geradora, beneficiarias, codigo_cliente_geradora, codigos_clientes_beneficiarias, valor, condicoes_pagamento, potencia_kwp, empresa, proposta. O modelo deve utilizar estes nomes e conter as cláusulas aprovadas pela empresa.</p></details><button type="submit" class="btn primary">Salvar integração</button></form>','Configuração Clicksign',true)}catch(err){toast(err.message,true)}
+ try{const x=await api('/api/sv26/clicksign-config');modal('<form id="sv273-click-config" class="form"><p class="sub">Use um modelo de contrato revisado pela empresa. Ambiente de testes não altera contratos reais.</p><label>Ambiente<select name="mode"><option value="sandbox" '+(x.mode!=='production'?'selected':'')+'>Teste (sandbox)</option><option value="production" '+(x.mode==='production'?'selected':'')+'>Produção</option></select></label><label>Token da API<input type="password" name="token" autocomplete="new-password" placeholder="'+(x.tokenSaved?'Token salvo · deixe vazio para manter':'Token de acesso')+'"></label><div class="v231-form-section"><button type="button" class="btn primary" data-cs-connect>Conectar Clicksign e buscar modelos</button><p class="sub" data-cs-result role="status" aria-live="polite">Informe o token e clique em conectar. Nenhum contrato será enviado.</p><label data-cs-model-wrap hidden>Selecione seu contrato<select data-cs-model><option value="">Escolha um modelo</option></select></label><button type="button" class="btn outline tiny" data-cs-more hidden>Carregar mais modelos</button><details><summary>Informar chave manualmente (opcional)</summary><label>Chave do modelo<input name="template" value="'+esc(x.template||'')+'"></label></details></div><label>Nome do representante da empresa<input name="company_name" required value="'+esc(x.company_name||'')+'"></label><label>E-mail do representante<input name="company_email" type="email" required value="'+esc(x.company_email||'')+'"></label><details><summary>Variáveis do modelo</summary><p class="sub">nome, cpf, rg, rg_issuer, rg_issue_date, email, telefone, endereco, unidade_geradora, beneficiarias, codigo_cliente_geradora, codigos_clientes_beneficiarias, valor, condicoes_pagamento, potencia_kwp, empresa, proposta. O modelo deve utilizar estes nomes e conter as cláusulas aprovadas pela empresa.</p></details><button type="submit" class="btn primary">Salvar integração</button></form>','Configuração Clicksign',true)}catch(err){toast(err.message,true)}
 });
-document.addEventListener('submit',async e=>{if(e.target.id!=='sv273-click-config')return;e.preventDefault();const f=e.target,b=f.querySelector('[type=submit]');b.disabled=true;try{const data=formObject(f);if(data.mode==='production'&&!confirm('Ativar ambiente de produção para envios reais?'))return;await request('/api/sv26/clicksign-config',data,'PUT');close();toast('Configuração salva.');}catch(err){toast(err.message,true)}finally{b.disabled=false}});
+async function sv279ListClickTemplates(f,more=false){
+ const b=$('[data-cs-connect]',f),next=$('[data-cs-more]',f),out=$('[data-cs-result]',f),select=$('[data-cs-model]',f),wrap=$('[data-cs-model-wrap]',f);
+ const token=f.elements.token.value.trim(),mode=f.elements.mode.value,page=more?(f._csPage||1)+1:1;
+ if(!more){select.replaceChildren(new Option('Escolha um modelo',''));wrap.hidden=true;next.hidden=true}
+ b.disabled=next.disabled=true;f.elements.token.disabled=f.elements.mode.disabled=true;out.textContent='Consultando modelos na Clicksign…';
+ try{
+  const result=await request('/api/sv26/clicksign-templates',{token,mode,page});
+  if(!f.isConnected)return;
+  const existing=f.elements.template.value;
+  for(const t of result.templates||[]){if(!Array.from(select.options).some(o=>o.value===t.id))select.add(new Option(t.name,t.id))}
+  f._csPage=page;wrap.hidden=select.options.length<2;next.hidden=!result.more;
+  if(existing&&Array.from(select.options).some(o=>o.value===existing))select.value=existing;
+  out.textContent=wrap.hidden?'Conectado! Nenhum modelo de documento encontrado. Crie um modelo Word na Clicksign (o fluxo FluxIA não é um modelo de documento).':'Conectado! Selecione o contrato padrão na lista abaixo.';
+ }catch(err){out.textContent=err.message;next.hidden=!more;toast(err.message,true)}
+ finally{b.disabled=next.disabled=false;f.elements.token.disabled=f.elements.mode.disabled=false}
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-cs-connect],[data-cs-more]');if(!b)return;
+ const f=b.closest('#sv273-click-config');if(f)sv279ListClickTemplates(f,b.hasAttribute('data-cs-more'));
+});
+document.addEventListener('change',e=>{
+ const f=e.target.closest('#sv273-click-config');if(!f)return;
+ if(e.target.matches('[data-cs-model]'))f.elements.template.value=e.target.value;
+ if(e.target===f.elements.token||e.target===f.elements.mode){
+  f.elements.template.value='';f._csPage=0;
+  $('[data-cs-model]',f).replaceChildren(new Option('Escolha um modelo',''));
+  $('[data-cs-model-wrap]',f).hidden=true;$('[data-cs-more]',f).hidden=true;
+  $('[data-cs-result]',f).textContent='Clique em conectar para consultar os modelos deste ambiente.';
+ }
+});
+document.addEventListener('submit',async e=>{if(e.target.id!=='sv273-click-config')return;e.preventDefault();const f=e.target,b=f.querySelector('[type=submit]');if($('[data-cs-connect]',f).disabled)return;b.disabled=true;try{const data=formObject(f);if(!data.template){toast('Selecione o modelo do contrato ou informe sua chave.',true);return}if(data.mode==='production'&&!confirm('Ativar ambiente de produção para envios reais?'))return;await request('/api/sv26/clicksign-config',data,'PUT');close();toast('Configuração salva.');}catch(err){toast(err.message,true)}finally{b.disabled=false}});
 let sv273NoticeBusy=false;
 async function sv273Notices(){const box=$('[data-sv273-notif]');if(!box||!session||sv273NoticeBusy||!['owner','admin','manager','seller','administrative'].includes(session.user.role))return;sv273NoticeBusy=true;try{const rows=await api('/api/sv26/notifications');if(!box.isConnected)return;box.hidden=!rows.length;box.textContent=rows.length>99?'99+':String(rows.length)}catch{}finally{sv273NoticeBusy=false}}
 setInterval(sv273Notices,45000);
