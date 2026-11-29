@@ -168,22 +168,26 @@ html[data-theme=dark] .sv-heat-unseen{--heat-bg:#242d3b;--heat-ink:#bac6d9}
 
 /* 267: one purple board palette; only client contact rings retain their own colors. */
 .v231-board .v231-column{--stage-color:#8055c7!important}
-.v236-proposal.panel.v23-card[data-proposal-heat]{border-color:var(--quote-color)!important;background:var(--sv-panel)!important;box-shadow:0 4px 18px #20103912!important;overflow:hidden!important}
+
+/* 268: temperature frame; validity ring and bar keep the original business status. */
+.v236-proposal.panel.v23-card[data-proposal-heat]{border-color:var(--weather-edge,var(--quote-color))!important;background:var(--sv-panel)!important;box-shadow:0 3px 14px var(--weather-glow,transparent)!important;overflow:hidden!important}
+.v236-proposal.panel.v23-card[data-proposal-heat=hot]{--weather-edge:#f47c24;--weather-glow:#f47c2426;padding-bottom:33px}
+.v236-proposal.panel.v23-card[data-proposal-heat=warm]{--weather-edge:#c9a15d;--weather-glow:#c9a15d1c;padding-bottom:27px}
+.v236-proposal.panel.v23-card[data-proposal-heat=cold]{--weather-edge:#68b3df;--weather-glow:#68b3df20;padding-bottom:29px}
+.v236-proposal.panel.v23-card[data-proposal-heat=frozen]{--weather-edge:#4398d0;--weather-glow:#4398d02b;padding-bottom:34px}
+.v236-proposal.panel.v23-card[data-proposal-heat=unseen]{--weather-edge:var(--quote-color);--weather-glow:transparent}
 .v236-proposal .sv-atmosphere,.v236-proposal .sv-card-weather{display:none!important}
-.v236-proposal .v23-card-actions{background:transparent!important;padding-bottom:14px}
+.v236-proposal .v23-card-actions{background:transparent!important}
 .v236-proposal .sv-heat{min-height:0;padding:8px 10px;gap:8px;background:transparent!important;border-color:color-mix(in srgb,var(--heat-edge) 55%,transparent)}
 .sv-heat-dot{width:8px;height:8px;border-radius:50%;flex:0 0 8px;background:var(--heat-icon,var(--heat-ink));opacity:.9}
-.v236-proposal .sv-edge-climate{position:absolute;z-index:3;pointer-events:none;left:0;right:0;bottom:0;height:18px;overflow:hidden;border-radius:0 0 12px 12px}
-.sv-edge-hot{background:linear-gradient(0deg,#ff8d3a 0 2px,#ffb04d26 2px,transparent 9px)}
-.sv-edge-hot i{position:absolute;bottom:-4px;width:9px;height:15px;border-radius:65% 45% 65% 45%;background:linear-gradient(0deg,#ff7c32,#ffc062 65%,#ffd28d);transform:rotate(-7deg);transform-origin:50% 100%;animation:sv267heat 1.7s ease-in-out infinite alternate}
-.sv-edge-hot i:nth-child(1){left:26%;height:11px;animation-delay:-.7s}.sv-edge-hot i:nth-child(2){left:49%;height:17px}.sv-edge-hot i:nth-child(3){left:72%;height:12px;animation-delay:-1.2s}
-.sv-edge-warm{background:linear-gradient(0deg,#dca34f 0 2px,#e2b15c24 2px,transparent 8px);animation:sv267warm 3.6s ease-in-out infinite}
-.sv-edge-cold,.sv-edge-frozen{background:linear-gradient(0deg,#83c6e9 0 2px,#bde7fa 2px,#d7f1ff80 5px,transparent 11px)}
-.sv-edge-cold i,.sv-edge-frozen i{position:absolute;bottom:0;width:12px;height:9px;background:linear-gradient(120deg,#e9faff,#82c9ee);clip-path:polygon(0 100%,20% 52%,44% 64%,60% 0,78% 51%,100% 100%);animation:sv267frost 3s ease-in-out infinite alternate}
-.sv-edge-cold i:nth-child(1),.sv-edge-frozen i:nth-child(1){left:22%;height:7px}.sv-edge-cold i:nth-child(2),.sv-edge-frozen i:nth-child(2){left:51%;animation-delay:-1s}.sv-edge-cold i:nth-child(3),.sv-edge-frozen i:nth-child(3){left:78%;height:6px;animation-delay:-2s}
-.sv-edge-frozen{background:linear-gradient(0deg,#71b6df 0 3px,#b8e4fa 3px,#d9f3ffb0 7px,transparent 15px)}
-.sv-edge-frozen i{height:15px;min-height:10px;width:17px}
-@keyframes sv267heat{from{transform:rotate(-7deg) scaleY(.72)}to{transform:rotate(8deg) scaleY(1.05)}}
-@keyframes sv267warm{0%,100%{opacity:.65}50%{opacity:1}}
-@keyframes sv267frost{from{transform:scaleY(.72);transform-origin:bottom}to{transform:scaleY(1);transform-origin:bottom}}
-@media(prefers-reduced-motion:reduce){.sv-edge-climate,.sv-edge-climate i{animation:none!important}}
+.v236-proposal .sv-edge-climate{position:absolute;z-index:3;pointer-events:none;left:0;right:0;bottom:0;overflow:hidden;border-radius:0 0 11px 11px;height:26px}
+.v236-proposal .sv-edge-climate svg{display:block;width:100%;height:100%;overflow:visible;pointer-events:none}
+.v236-proposal .sv-edge-hot{height:26px;background:linear-gradient(0deg,#f46c19 0 2px,transparent 2px)}
+.sv268-flame-back,.sv268-flame-front{transform-box:fill-box;transform-origin:center bottom;animation:sv268flame 2.1s ease-in-out infinite alternate}
+.sv268-flame-front{animation-duration:1.65s;animation-delay:-.6s}
+.v236-proposal .sv-edge-warm{height:17px}
+.v236-proposal .sv-edge-cold{height:16px}
+.v236-proposal .sv-edge-frozen{height:25px}
+.v236-proposal .sv-edge-cold,.v236-proposal .sv-edge-frozen{background:linear-gradient(0deg,#65aeda 0 2px,transparent 2px)}
+@keyframes sv268flame{0%{transform:scaleY(.76) skewX(-1.2deg)}100%{transform:scaleY(1) skewX(1.2deg)}}
+@media(prefers-reduced-motion:reduce){.sv268-flame-back,.sv268-flame-front{animation:none!important}}
