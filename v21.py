@@ -57,13 +57,13 @@ def bill_candidates(text):
         if v not in out[k] and len(out[k])<8:out[k].append(v)
     for line in text.splitlines()[:2000]:
         line=line.strip();s=plain(line)
-        m=re.search(r'\bconsumo\s+(?:faturado|atual|do mes|mensal)\s*(?:\(kwh\))?\s*[:=]?\s*([\d.,]+)\s*kwh\b',s)
+        m=re.search(r'\bconsumo\s+(?:faturado|atual|do mes|mensal)\s*(?:\(\s*kwh\s*\)\s*[:=]?\s*([\d.,]+)|[:=]?\s*([\d.,]+)\s*kwh\b)',s)
         if m:
             try:
-                n=br_number(m[1]);
+                raw=m[1] or m[2];n=br_number(raw);
                 if 0<n<=1e7:add('consumption',n)
-                if re.fullmatch(r'\d{1,3}(?:\.\d{3})+',m[1]):
-                    grouped=float(m[1].replace('.',''))
+                if re.fullmatch(r'\d{1,3}(?:\.\d{3})+',raw):
+                    grouped=float(raw.replace('.',''))
                     if 0<grouped<=1e7:add('consumption',grouped)
             except ValueError:pass
         for m in re.finditer(r'\bcep\s*[:=-]?\s*(\d{5})-?(\d{3})\b',s):add('cep',m[1]+m[2])
@@ -129,7 +129,7 @@ def install(app,g):
             with tempfile.TemporaryDirectory(prefix='sv-bill-') as t:
                 p=Path(t)/'bill';p.write_bytes(raw)
                 result=subprocess.run([sys.executable,str(root/'bill_worker_v21.py'),body.fileType,str(p)],capture_output=True,timeout=30,check=False)
-                if result.returncode!=0:raise HTTPException(422,'Não foi possível ler o arquivo. PDF deve ter texto; fotos exigem Tesseract com idioma português instalado. Use o texto manual como alternativa.')
+                if result.returncode!=0:raise HTTPException(422,'Não foi possível ler o arquivo. Tente um PDF ou uma foto nítida da primeira página da conta. Use o texto manual como alternativa.')
                 text=result.stdout.decode('utf-8',errors='replace')[:40000]
         except subprocess.TimeoutExpired:raise HTTPException(422,'Leitura demorou demais; tente uma página ou cole o texto.') from None
         return {'candidates':bill_candidates(text),'notice':'Confira a conta original. Arquivo temporário descartado; nenhum dado enviado à IA externa.'}

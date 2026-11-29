@@ -48,7 +48,9 @@ def install(app,g):
         role(u,managers);contract=g['get_record'](d,u.org_id,'contracts',rid);data=json.loads(contract.body)
         lid=data.get('leadId')
         if not lid:raise HTTPException(422,'Contrato sem cliente vinculado.')
-        return init_case(d,u.org_id,rid,lid)
+        x=init_case(d,u.org_id,rid,lid)
+        if x.lead_id!=lid:raise HTTPException(409,'Cliente do contrato foi alterado. Preserve o vínculo original do dossiê.')
+        return x
     def units(x):
         if not x.units:return Units()
         return Units.model_validate_json(crypto().decrypt(x.units))
@@ -93,6 +95,8 @@ def install(app,g):
         t=req.headers.get('x-doc-token','')
         x=d.scalar(select(Case).where(Case.token_hash==hashlib.sha256(t.encode()).hexdigest())) if 40<=len(t)<=100 else None
         if not x or not x.expires or x.expires<=utc() or x.released or not g['paid_access'](d,x.org_id):raise HTTPException(401,'Link inválido, encerrado ou expirado.')
+        contract=g['get_record'](d,x.org_id,'contracts',x.id)
+        if json.loads(contract.body).get('leadId')!=x.lead_id:raise HTTPException(401,'Link inválido.')
         return x
     @app.get('/documentacao')
     def upload_page():return FileResponse(g['ROOT']/'static'/'doc-upload.html',headers={'Cache-Control':'no-store'})
