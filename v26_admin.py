@@ -3,7 +3,7 @@ import hashlib, json, secrets, io, warnings, re, subprocess, sys, tempfile, unic
 import httpx
 from urllib.parse import urlparse, quote
 from pathlib import Path
-from datetime import timedelta
+from datetime import timedelta, date
 from fastapi import Depends, HTTPException, Request, UploadFile, File
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
@@ -27,6 +27,8 @@ class Profile(BaseModel):
     email:str=Field(default='',max_length=160)
     cpf:str=Field(default='',max_length=24)
     rg:str=Field(default='',max_length=40)
+    rg_issuer:str=Field(default='',max_length=80)
+    rg_issue_date:str=Field(default='',max_length=10)
     phone:str=Field(default='',max_length=40)
 class Review(BaseModel):
     status:str=Field(pattern='^(approved|rejected|pending)$')
@@ -50,6 +52,10 @@ def install(app,g):
         id=Column(String,primary_key=True);org_id=Column(String,index=True,nullable=False)
         profile=Column(LargeBinary,nullable=True);submitted=Column(DateTime,nullable=True);called=Column(DateTime,nullable=True)
         call_by=Column(String,nullable=True)
+    class AdminStep(Base):
+        __tablename__='sv276_admin_steps'
+        id=Column(String,primary_key=True);org_id=Column(String,index=True,nullable=False)
+        step=Column(String,nullable=False,default='1')
     class ClickJob(Base):
         __tablename__='sv273_clicksign_jobs'
         id=Column(String,primary_key=True);org_id=Column(String,index=True,nullable=False)
@@ -94,13 +100,13 @@ def install(app,g):
         return list(d.scalars(select(Doc).options(defer(Doc.data)).where(Doc.org_id==x.org_id,Doc.case_id==x.id).order_by(Doc.created)))
     def checklist(x):
         u=units(x)
-        return {'rg_front':'RG — frente','rg_back':'RG — verso','generator':'Conta de energia geradora','meter':'Foto do relógio de energia','roof':'Foto do telhado',**{'beneficiary_'+str(i+1):'Conta da beneficiária '+str(i+1) for i in range(len(u.beneficiaries))},'contract':'Contrato assinado','material_invoice':'Nota fiscal dos materiais','customer_invoice':'Nota fiscal do cliente'}
+        return {'rg_front':'RG — frente','rg_back':'RG — verso','generator':'Conta de energia geradora','meter':'Foto do relógio de energia','roof':'Foto do telhado',**{'beneficiary_'+str(i+1):'Conta da beneficiária '+str(i+1) for i in range(len(u.beneficiaries))},'contract':'Contrato assinado','material_invoice':'Nota fiscal dos materiais'}
     def intake_kinds(x):
         return set(checklist(x))-{'contract','material_invoice','customer_invoice'}
     def required_intake(x):
         return {'rg_front','rg_back','generator','meter','roof'}
     def required_admin(x):
-        return required_intake(x)|{'contract','material_invoice','customer_invoice'}
+        return required_intake(x)|{'contract','material_invoice'}
     def valid_email(value):
         return bool(re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',value.strip()))
     def cpf_valid(value):
@@ -109,24 +115,53 @@ def install(app,g):
         for i in (9,10):
             if int(n[i])!=(sum(int(n[k])*(i+1-k) for k in range(i))*10%11)%10:return False
         return True
-    def pending(d,x,rows=None):
+    def issue_date_valid(value):
+        try:return date.fromisoformat(value)<=utc().date()
+        except (ValueError,TypeError):return False
+    def pending_groups(d,x,rows=None):
         rows=docs(d,x) if rows is None else rows
         names=checklist(x);state={z.kind:z.status for z in rows};m=meta(d,x);pr=profile(d,x);u=units(x)
         intake=[names[k] for k in names if k in required_intake(x) and state.get(k) in (None,'rejected')]
         if not valid_email(pr.email):intake.append('E-mail do cliente')
-        admin=[names[k]+' — '+('anexar' if k not in state else 'conferir ou substituir') for k in names if (k in required_admin(x) or k in state) and state.get(k)!='approved']
-        if not pr.name.strip() or not cpf_valid(pr.cpf) or not pr.rg.strip() or not valid_email(pr.email):admin.append('Conferir dados pessoais (nome, CPF, RG e e-mail)')
-        if not u.generator.customer_code.strip() or any(not b.customer_code.strip() and (b.number.strip() or b.holder.strip() or b.address.strip() or b.utility.strip() or b.share or 'beneficiary_'+str(i+1) in state) for i,b in enumerate(u.beneficiaries)):admin.append('Conferir código do cliente nas contas de energia')
-        if x.signature!='signed':admin.append('Assinatura do contrato')
-        if not m.called:admin.append('Confirmar contato com o cliente')
-        return intake,admin
+        first=[];second=[]
+        for k in names:
+            if (k in required_admin(x) or k in state) and state.get(k)!='approved':
+                label=names[k]+' — '+('anexar' if k not in state else 'solicitar novo arquivo' if state[k]=='rejected' else 'conferir')
+                (second if k in {'contract','material_invoice'} else first).append(label)
+        for ok,label in [(pr.name.strip(),'Nome completo'),(cpf_valid(pr.cpf),'CPF válido'),(pr.rg.strip(),'Número do RG'),(pr.rg_issuer.strip(),'Órgão expedidor do RG'),(issue_date_valid(pr.rg_issue_date),'Data de expedição do RG'),(valid_email(pr.email),'E-mail válido')]:
+            if not ok:first.append(label)
+        if not u.generator.customer_code.strip():first.append('Código do cliente — geradora')
+        for i,b in enumerate(u.beneficiaries):
+            if not b.customer_code.strip() and (b.number.strip() or b.holder.strip() or b.address.strip() or b.utility.strip() or b.share or 'beneficiary_'+str(i+1) in state):first.append('Código do cliente — beneficiária '+str(i+1))
+        if x.signature!='signed':second.append('Assinatura do contrato')
+        return intake,[first,second,[] if m.called else ['Confirmar contato com o cliente']]
+    def pending(d,x,rows=None):
+        intake,groups=pending_groups(d,x,rows)
+        return intake,[t for group in groups for t in group]
+    def current_step(d,x,groups):
+        st=d.get(AdminStep,x.id)
+        requested=int(st.step) if st and st.step in ('1','2','3') else 1
+        limit=1 if groups[0] else 2 if groups[1] else 3
+        return min(requested,limit)
+    @app.put('/api/sv26/admin/{rid}/step/{step}')
+    def set_step(rid:str,step:int,c=Depends(ctx)):
+        d,u,_=c;role(u,managers);x=staff_case(d,u,rid,True)
+        if not meta(d,x).submitted:raise HTTPException(409,'Aguardando envio comercial.')
+        _,groups=pending_groups(d,x)
+        now=current_step(d,x,groups)
+        if step not in (1,2,3) or step>now+1:raise HTTPException(422,'Etapa inválida.')
+        if step>now and groups[now-1]:raise HTTPException(409,'Conclua as pendências desta etapa antes de avançar.')
+        st=d.get(AdminStep,x.id)
+        if not st:st=AdminStep(id=x.id,org_id=x.org_id,step=str(step));d.add(st)
+        else:st.step=str(step)
+        audit(d,u,u.org_id,'admin.step',{'id':rid,'step':step});d.commit();return detail(d,x)
     def detail(d,x):
-        rows=docs(d,x);names=checklist(x);m=meta(d,x);intake,todo=pending(d,x,rows);pr=profile(d,x)
-        legacy={'identity':'Documento de identificação anterior','address':'Comprovante de endereço anterior','power':'Procuração'}
+        rows=docs(d,x);names=checklist(x);m=meta(d,x);intake,groups=pending_groups(d,x,rows);todo=[t for group in groups for t in group];pr=profile(d,x)
+        legacy={'customer_invoice':'Nota fiscal do cliente (histórico)','identity':'Documento de identificação anterior','address':'Comprovante de endereço anterior','power':'Procuração'}
         for z in rows:
             if z.kind not in names:names[z.kind]=legacy.get(z.kind,'Documento anterior')
         contract=g['serialize'](g['get_record'](d,x.org_id,'contracts',x.id))
-        return {'id':x.id,'name':contract.get('name','Contrato'),'value':contract.get('value',0),'proposalId':contract.get('proposalId',''),'profile':pr.model_dump(),'units':units(x).model_dump(),'signature':x.signature,'signatureRef':x.signature_ref,'released':bool(x.released),'legacyCompleted':bool(x.released and not m.called),'submitted':bool(m.submitted),'called':bool(m.called),'intakeMissing':intake,'pending':todo,'checklist':[{'kind':k,'name':n,'status':next((z.status for z in rows if z.kind==k),'missing'),'required':k in required_admin(x)} for k,n in names.items()]}
+        return {'id':x.id,'name':contract.get('name','Contrato'),'value':contract.get('value',0),'proposalId':contract.get('proposalId',''),'profile':pr.model_dump(),'units':units(x).model_dump(),'signature':x.signature,'signatureRef':x.signature_ref,'released':bool(x.released),'legacyCompleted':bool(x.released and not m.called),'submitted':bool(m.submitted),'called':bool(m.called),'intakeMissing':intake,'pending':todo,'step':current_step(d,x,groups),'stepPending':groups,'checklist':[{'kind':k,'name':n,'status':next((z.status for z in rows if z.kind==k),'missing'),'required':k in required_admin(x)} for k,n in names.items()]}
     def summaries(d,oid):
         out=[]
         for contract in d.scalars(select(R).where(R.org_id==oid,R.kind=='contracts').order_by(R.updated.desc()).limit(1500)):
@@ -134,11 +169,14 @@ def install(app,g):
             if not lid:continue
             x=d.get(Case,contract.id)
             if not x:continue
-            m=meta(d,x);intake,todo=pending(d,x)
-            out.append({'id':x.id,'leadId':lid,'name':body.get('name','Contrato'),'value':body.get('value',0),'signature':x.signature,'released':bool(x.released),'legacyCompleted':bool(x.released and not m.called),'submitted':bool(m.submitted),'intakeMissing':intake,'pending':todo,'proposalId':body.get('proposalId','')})
+            m=meta(d,x);intake,groups=pending_groups(d,x);todo=[t for group in groups for t in group]
+            out.append({'id':x.id,'leadId':lid,'name':body.get('name','Contrato'),'value':body.get('value',0),'signature':x.signature,'released':bool(x.released),'legacyCompleted':bool(x.released and not m.called),'submitted':bool(m.submitted),'intakeMissing':intake,'pending':todo,'step':current_step(d,x,groups),'stepPending':groups,'proposalId':body.get('proposalId','')})
         return out
     def pipeline_flags(d,oid):
-        return {x.lead_id:True for x in d.scalars(select(Case).outerjoin(Workflow,Workflow.id==Case.id).where(Case.org_id==oid,Case.released.is_(None),Workflow.submitted.is_(None)))}
+        out={}
+        for x in d.scalars(select(Case).outerjoin(Workflow,Workflow.id==Case.id).where(Case.org_id==oid,Case.released.is_(None),Workflow.submitted.is_(None))):
+            missing,_=pending(d,x);out[x.lead_id]=out.get(x.lead_id,0)+max(1,len(missing))
+        return out
     g['sv272_pipeline_flags']=pipeline_flags
     g['sv273_has_case']=lambda d,oid,kind,rid: bool(d.scalar(select(Case.id).where(Case.org_id==oid,(Case.id if kind=='contracts' else Case.lead_id)==rid).limit(1)))
     @app.get('/api/sv26/admin')
@@ -163,6 +201,7 @@ def install(app,g):
         d,u,_=c;x=staff_case(d,u,rid);result=detail(d,x)
         if u.role=='seller':
             result['pending']=[]
+            result['stepPending']=[]
             result['profile']={k:result['profile'][k] for k in ('name','email','phone')}
             result['checklist']=[z for z in result['checklist'] if z['kind'] in intake_kinds(x)]
         d.commit();return result
@@ -170,6 +209,7 @@ def install(app,g):
     def save_profile(rid:str,b:Profile,c=Depends(ctx)):
         d,u,_=c;x=staff_case(d,u,rid,True);m=meta(d,x)
         if b.email and not valid_email(b.email):raise HTTPException(422,'E-mail inválido.')
+        if b.rg_issue_date and not issue_date_valid(b.rg_issue_date):raise HTTPException(422,'Data de expedição inválida.')
         if u.role=='seller':
             old=profile(d,x);old.email=b.email;pr=old
         else:pr=b
@@ -291,12 +331,15 @@ def install(app,g):
     def release(rid:str,c=Depends(ctx)):
         d,u,_=c;role(u,managers);x=staff_case(d,u,rid,True);m=meta(d,x);_,todo=pending(d,x)
         if not m.submitted or todo:raise HTTPException(409,'Pendências: '+('; '.join(todo) or 'Envio comercial'))
+        if current_step(d,x,pending_groups(d,x)[1])!=3:raise HTTPException(409,'Avance até a confirmação final.')
         x.released=utc();x.token_hash=None;x.expires=None
         contract=g['get_record'](d,u.org_id,'contracts',rid);data=json.loads(contract.body);data['status']='Assinado';contract.body=json.dumps(data,ensure_ascii=False);contract.updated=utc()
         audit(d,u,u.org_id,'admin.release',{'id':rid});d.commit();return {'ok':True}
     @app.post('/api/sv26/admin/{rid}/reopen')
     def reopen(rid:str,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager'});x=staff_case(d,u,rid);x.released=None;m=meta(d,x);m.called=None;m.submitted=m.submitted or utc()
+        st=d.get(AdminStep,x.id)
+        if st:st.step='1'
         audit(d,u,u.org_id,'admin.reopen',{'id':rid});d.commit();return {'ok':True}
 
     class ClickConfig(BaseModel):
@@ -351,7 +394,7 @@ def install(app,g):
         cfg=click_config(d,u.org_id)
         if not configured(cfg):raise HTTPException(409,'Configure a Clicksign e o modelo de contrato em Administrativo.')
         pr=profile(d,x);ud=units(x);approved={z.kind for z in docs(d,x) if z.status=='approved'}
-        if not m.submitted or not required_intake(x)<=approved or not pr.name.strip() or not cpf_valid(pr.cpf) or not pr.rg.strip() or not valid_email(pr.email) or not ud.generator.customer_code.strip() or any(not b.customer_code.strip() and (b.number.strip() or b.holder.strip() or b.address.strip() or b.utility.strip() or b.share or 'beneficiary_'+str(i+1) in {z.kind for z in docs(d,x)}) for i,b in enumerate(ud.beneficiaries)):
+        if not m.submitted or pending_groups(d,x)[1][0] or not required_intake(x)<=approved or not pr.name.strip() or not cpf_valid(pr.cpf) or not pr.rg.strip() or not valid_email(pr.email) or not ud.generator.customer_code.strip() or any(not b.customer_code.strip() and (b.number.strip() or b.holder.strip() or b.address.strip() or b.utility.strip() or b.share or 'beneficiary_'+str(i+1) in {z.kind for z in docs(d,x)}) for i,b in enumerate(ud.beneficiaries)):
             raise HTTPException(409,'Confira os dados pessoais, unidades e documentos obrigatórios antes de enviar.')
         if d.get(ClickJob,rid):raise HTTPException(409,'Já existe um envio iniciado. Use sincronizar ou confira o painel da Clicksign.')
         if x.signature=='signed':raise HTTPException(409,'Contrato já assinado.')
@@ -360,7 +403,7 @@ def install(app,g):
         prop=g['serialize'](g['get_record'](d,u.org_id,'proposals',rec['proposalId']))
         if prop.get('leadId')!=x.lead_id:raise HTTPException(409,'Vínculo comercial inconsistente.')
         org=d.get(g['Org'],u.org_id)
-        fields={'nome':pr.name,'cpf':pr.cpf,'rg':pr.rg,'email':pr.email,'telefone':pr.phone,'endereco':ud.generator.address,'unidade_geradora':ud.generator.number,'codigo_cliente_geradora':ud.generator.customer_code,'codigos_clientes_beneficiarias':'; '.join(b.customer_code for b in ud.beneficiaries if b.customer_code.strip()),'beneficiarias':'; '.join(b.number+' / '+b.holder for b in ud.beneficiaries if b.number.strip()),'valor':('%.2f'%float(rec.get('value') or 0)).replace('.',','),'condicoes_pagamento':prop.get('paymentTerms') or '', 'potencia_kwp':str(prop.get('kwp') or ''),'empresa':org.name,'proposta':rec['proposalId']}
+        fields={'nome':pr.name,'cpf':pr.cpf,'rg':pr.rg,'rg_issuer':pr.rg_issuer,'rg_issue_date':pr.rg_issue_date,'email':pr.email,'telefone':pr.phone,'endereco':ud.generator.address,'unidade_geradora':ud.generator.number,'codigo_cliente_geradora':ud.generator.customer_code,'codigos_clientes_beneficiarias':'; '.join(b.customer_code for b in ud.beneficiaries if b.customer_code.strip()),'beneficiarias':'; '.join(b.number+' / '+b.holder for b in ud.beneficiaries if b.number.strip()),'valor':('%.2f'%float(rec.get('value') or 0)).replace('.',','),'condicoes_pagamento':prop.get('paymentTerms') or '', 'potencia_kwp':str(prop.get('kwp') or ''),'empresa':org.name,'proposta':rec['proposalId']}
         job=ClickJob(id=rid,org_id=u.org_id,mode=cfg['mode'],phase='creating');d.add(job)
         try:d.commit()
         except IntegrityError:d.rollback();raise HTTPException(409,'Envio já iniciado.') from None

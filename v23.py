@@ -143,7 +143,7 @@ def install(app,g):
             rows.append(x)
             if len(rows)>=501:break
         flags=g['sv272_pipeline_flags'](d,u.org_id) if u.role in commercial else {}
-        result={'rows':[{**x,'pipelineStage':phase(x,delivered),'adminUrgent':bool(flags.get(x['id']))} for x in rows[:500]],'more':len(rows)>500};d.commit();return result
+        result={'rows':[{**x,'pipelineStage':phase(x,delivered),'adminUrgent':bool(flags.get(x['id'])),'adminPendingCount':int(flags.get(x['id'],0))} for x in rows[:500]],'more':len(rows)>500};d.commit();return result
     @app.get('/api/v23/pipeline/{rid}/proposals')
     def pipeline_proposals(rid:str,c=Depends(ctx)):
         d,u,_=c;role(u,commercial);get(d,u.org_id,'leads',rid)
