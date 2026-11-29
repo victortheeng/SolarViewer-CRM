@@ -196,6 +196,37 @@ from security_v15 import register
 AdminMFA=register(Base)
 Base.metadata.create_all(engine)
 
+# Optional one-time first administrator enrollment from trusted server secrets.
+def bootstrap_first_admin():
+    email = os.getenv('SV_BOOTSTRAP_ADMIN_EMAIL', '').strip().lower()
+    password = os.getenv('SV_BOOTSTRAP_ADMIN_PASSWORD', '')
+    seed = os.getenv('SV_BOOTSTRAP_ADMIN_TOTP', '').strip().upper()
+    if not any((email, password, seed)):
+        return
+    with SessionLocal() as d:
+        if d.scalar(select(PlatformAdmin.id).limit(1)) is not None:
+            return
+        if not FERNET or not COOKIE_SECURE or os.getenv('REQUIRE_ADMIN_MFA','false').lower() != 'true':
+            raise RuntimeError('Admin bootstrap requires encryption, secure cookies and mandatory MFA.')
+        if not DB_URL.startswith('postgresql'):
+            raise RuntimeError('Admin bootstrap requires PostgreSQL.')
+        if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email) or len(email)>254 or not 14<=len(password)<=128:
+            raise RuntimeError('Invalid initial administrator credentials.')
+        import base64
+        try:
+            if len(base64.b32decode(seed, casefold=True)) != 20:
+                raise ValueError()
+        except Exception:
+            raise RuntimeError('Invalid initial administrator TOTP seed.') from None
+        admin=PlatformAdmin(email=email,password=PH.hash(password))
+        d.add(admin)
+        d.flush()
+        d.add(AdminMFA(admin_id=admin.id,secret=FERNET.encrypt(seed.encode()).decode(),last_step=-1))
+        d.commit()
+
+bootstrap_first_admin()
+
+
 RESOURCE_CONFIG = {
     'leads':{'fields':{'name','email','phone','city','state','cep','address','cnpj','source','stage','type','owner','notes','value','kwp','consumption','status','tags','created_at','next_contact','firstMeeting','latitude','longitude','lastContactAt','situation','lossReason','lostAt','street','addressNumber','district','addressComplement','leadBoard','pipelinePhase'},'required':{'name'},'roles':{'owner','admin','manager','seller'}},
     'contacts':{'fields':{'name','email','phone','company','document','city','notes','leadId'},'required':{'name'}},
