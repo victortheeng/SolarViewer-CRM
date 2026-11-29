@@ -157,37 +157,60 @@ const svCelebrate=(()=>{
     }catch{}
   }
   function burst(sale){
-    if(matchMedia('(prefers-reduced-motion: reduce)').matches||document.hidden)return;
-    if(!Element.prototype.animate)return;
+    if(document.hidden)return;
     layer?.remove();
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
     const el=document.createElement('div');layer=el;
     el.setAttribute('aria-hidden','true');
     el.style.cssText='position:fixed;inset:0;z-index:2147483000;pointer-events:none;overflow:hidden;';
     document.body.appendChild(el);
-    const colors=['#8656df','#4e9bff','#43c99a','#f2bb49','#f18ab5'];
-    const origins=sale?[.24,.76]:[.5];
-    for(const origin of origins){
-      const n=sale?24:22;
-      for(let i=0;i<n;i++){
-        const p=document.createElement('i'),angle=(i/n)*Math.PI*2+Math.random()*.18;
-        const distance=55+Math.random()*105;
-        const dx=Math.cos(angle)*distance,dy=Math.sin(angle)*distance;
-        p.style.cssText='position:absolute;left:'+origin*100+'%;top:26%;width:5px;height:5px;border-radius:50%;background:'+colors[i%colors.length]+';';
-        el.appendChild(p);
-        p.animate([
-          {transform:'translate(0,0) scale(.5)',opacity:0},
-          {transform:'translate('+dx*.24+'px,'+dy*.24+'px) scale(1)',opacity:1,offset:.15},
-          {transform:'translate('+dx+'px,'+(dy+44)+'px) scale(.65)',opacity:.85,offset:.65},
-          {transform:'translate('+dx*1.16+'px,'+(dy+100)+'px) scale(.15)',opacity:0}
-        ],{duration:750+Math.random()*220,easing:'cubic-bezier(.12,.6,.38,1)',fill:'forwards'});
+    const label=document.createElement('div');
+    label.textContent=sale?'🎉 Venda realizada!':'🎉 Sucesso!';
+    label.style.cssText='position:absolute;top:15%;left:50%;transform:translateX(-50%);padding:10px 22px;border:1px solid #ae9ad8;border-radius:20px;background:#fff;color:#5632a4;box-shadow:0 6px 22px #39216b33;font:700 16px system-ui,sans-serif;white-space:nowrap;';
+    el.appendChild(label);
+    setTimeout(()=>{el.remove();if(layer===el)layer=null},1800);
+    if(reduced)return;
+    const canvas=document.createElement('canvas');
+    canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;';
+    el.insertBefore(canvas,label);
+    const ctx=canvas.getContext('2d');
+    if(!ctx)return;
+    const w=innerWidth,h=innerHeight,dpr=Math.min(devicePixelRatio||1,1.5);
+    canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
+    ctx.scale(dpr,dpr);
+    const colors=['#8055df','#3d87f7','#25b884','#e7a51c','#ec659b'];
+    const particles=[];
+    for(const origin of (sale?[.28,.72]:[.5])){
+      const count=sale?35:42;
+      for(let i=0;i<count;i++){
+        const angle=i/count*Math.PI*2+Math.random()*.15;
+        const speed=100+Math.random()*180;
+        particles.push({x:w*origin,y:h*.38,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed-30,color:colors[i%colors.length],size:3+Math.random()*2});
       }
     }
-    setTimeout(()=>{el.remove();if(layer===el)layer=null},1100);
+    const begun=performance.now();
+    function draw(now){
+      if(layer!==el||!el.isConnected)return;
+      const t=(now-begun)/1000;
+      ctx.clearRect(0,0,w,h);
+      if(t>1.45)return;
+      ctx.globalAlpha=Math.max(0,1-t/1.45);
+      for(const p of particles){
+        const x=p.x+p.vx*t,y=p.y+p.vy*t+100*t*t;
+        ctx.fillStyle=p.color;
+        ctx.beginPath();ctx.arc(x,y,p.size,0,Math.PI*2);ctx.fill();
+        ctx.strokeStyle=p.color;ctx.lineWidth=1.5;
+        ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-p.vx*.07,y-p.vy*.07);ctx.stroke();
+      }
+      requestAnimationFrame(draw);
+    }
+    requestAnimationFrame(draw);
   }
   return (path,method,result)=>{
     try{
       if(method!=='POST'||!session||document.hidden)return;
       const sale=/^\/api\/v23\/proposals\/[^/]+\/sold$/.test(path);
+      if(path==='__sv_celebration_test__'){unlock();play(false);burst(false);return;}
       const create=/^\/api\/r\/(leads|proposals|appointments|contracts|installations|workorders|tasks)$/.test(path)||path==='/api/v17/quotes';
       if(!sale&&!create)return;
       const id=sale?path:result?.id?path+':'+result.id:'';
@@ -200,6 +223,9 @@ const svCelebrate=(()=>{
     }catch{} // Effects must never change the result of a successful CRM action.
   };
 })();
+document.addEventListener('click',e=>{
+  if(e.target.closest('[data-sv-celebration-test]'))svCelebrate('__sv_celebration_test__','POST',null);
+});
 const request=async(path,data,method='POST')=>{
   const result=await api(path,{method,body:JSON.stringify(data)});
   svCelebrate(path,method,result);
@@ -309,7 +335,7 @@ function clientPortalPage(){return `${head('Portal do cliente','Compartilhe some
 function resetPage(r){const token=new URLSearchParams(location.hash.split('?')[1]||'').get('token')||'';return `<div class="checkout-layout"><header class="checkout-header">${brand()}<a href="#/entrar" class="btn outline">Voltar ao login</a></header><main class="checkout-main"><section class="panel pad"><h2>${r==='esqueci'?'Recuperar senha':'Criar nova senha'}</h2><form class="form" id="${r==='esqueci'?'reset-request':'reset-confirm'}">${r==='esqueci'?'<label>E-mail<input name="email" type="email" required></label><label>Empresa (se houver mais de uma conta)<input name="company"></label>':`<input type="hidden" name="token" value="${esc(token)}"><label>Nova senha (mínimo 12 caracteres)<input name="password" type="password" minlength="12" maxlength="128" required></label>`}<button class="btn primary" type="submit">${r==='esqueci'?'Enviar instruções':'Alterar senha'}</button></form></section></main></div>`}
 function assistantPage(){return `${head('Assistente IA','Crie rascunhos comerciais, sempre revisados por você antes de usar.')}<section class="panel pad"><h2>Gerar texto com inteligência artificial</h2><p class="sub">O CRM não envia mensagens automaticamente. A IA requer GROQ_API_KEY configurada no servidor e tem limite de uso por empresa.</p><form id="ai-form" class="form"><label>O que deseja criar?<select name="task"><option value="followup">Mensagem de follow-up</option><option value="proposal">Apresentação de proposta</option><option value="summary">Resumo e próximos passos</option><option value="sales">Analisar vendas</option><option value="finance">Analisar financeiro (gestores)</option><option value="tasks">Organizar prioridades</option><option value="chat">Pergunta livre</option></select></label><label>Lead (opcional)<select name="leadId"><option value="">Sem lead</option>${(staged.leads||[]).map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label><label>Orientações adicionais<textarea name="note" rows="4" placeholder="Ex.: texto curto, tom profissional, convidar para reunião..."></textarea></label><label class="ai-consent"><input type="checkbox" name="includeLeadData"> Autorizo o envio de etapa comercial, potência e consumo do lead (sem nome, contato ou notas).</label><label class="ai-consent"><input type="checkbox" name="includeMetrics"> Autorizo enviar indicadores agregados da empresa ao provedor, conforme meu acesso.</label><div class="notice">Não são enviados automaticamente nomes, contatos ou notas de clientes. Evite inserir CPF, endereço completo e outros dados sensíveis nas orientações.</div><button class="btn primary" type="submit">✦ Gerar rascunho</button></form><div id="ai-output" class="ai-output" hidden></div></section>`}
 function monitoringPage(){return `${head('Leituras de geração','Acompanhe dados registrados e alertas. As leituras são manuais até a conexão oficial dos inversores.')}<section class="panel pad"><h2>Registrar produção diária</h2><p class="sub">Adicione uma leitura da usina. Se a geração ficar abaixo de 70% do esperado, será criado um alerta automaticamente.</p><form id="monitor-form" class="form"><label>Usina<select name="plantId" required><option value="">Selecione a usina</option>${(staged.plants||[]).map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label><label>Data<input name="day" type="date" value="${isoDate()}" required></label><label>Geração medida (kWh)<input name="generatedKwh" type="number" min="0" step="0.01" required></label><label>Geração esperada (kWh)<input name="expectedKwh" type="number" min="0.01" step="0.01" required></label><button type="submit" class="btn primary">Salvar leitura</button></form><hr><button class="btn outline" data-act="monitor-readings">Consultar últimas leituras da usina</button><div id="monitor-output" class="monitor-output"></div></section><section class="panel pad v15-spaced"><h2>Importar leituras do fabricante (CSV)</h2><p class="sub">Exporte os dados do portal autorizado do inversor e adapte as colunas: data,geracao_kwh,esperado_kwh. Não é sincronização automática.</p><form id="readings-csv-form" class="form"><label>Usina<select name="plantId" required>${(staged.plants||[]).map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></label><label>Origem<select name="source">${['Deye','Growatt','Solis','Huawei','Outro'].map(p=>`<option>${p}</option>`).join('')}</select></label><label>Arquivo CSV<input type="file" name="csv" accept=".csv" required></label><button type="submit" class="btn primary">Importar leituras</button></form></section>`}
-function settingsPage(){return `${head('Configurações','Personalize a empresa e configure as integrações disponíveis.')}<div class="settings-grid"><section class="panel pad appearance-settings"><div class="panel-head"><div><h2>Aparência do SolarViewer</h2><p>Escolha o visual que combina com sua empresa</p></div></div>${appearanceControls()}</section><section class="panel pad"><div class="panel-head"><div><h2>Minha empresa</h2><p>Identidade da sua operação</p></div></div><form id="org-form" class="form"><label>Nome da empresa<input name="name" value="${esc(org?.name||session.org?.name)}" required /></label><label>Identificador único<input value="${esc(org?.slug||'')}" readonly /></label><label>Plano atual<input value="${esc(org?.plan||'trial')}" readonly /></label><button class="btn primary" type="submit">Salvar empresa</button></form></section><section class="panel pad"><div class="panel-head"><div><h2>Integrações oficiais</h2><p>Credenciais por empresa, criptografadas no servidor</p></div></div><div class="result-list">${[['WhatsApp Cloud API',staged.integrationStatus?.whatsapp],['IA — '+(staged.integrationStatus?.aiProvider||'groq'),staged.integrationStatus?.openai],['Importação de catálogos',staged.integrationStatus?.supplierCatalog],['Leituras manuais de usinas',staged.integrationStatus?.monitoringReadings],['Servidor SMTP',staged.integrationStatus?.email],['Criptografia de credenciais',staged.integrationStatus?.encryptionConfigured]].map(([name,on])=>`<div><span>${name}</span>${badge(on?'Conectado':'Pendente')}</div>`).join('')}</div><button class="btn outline" style="margin-top:22px" data-act="integration">Configurar credenciais</button><p class="fine">Não armazene chaves sem a variável APP_ENCRYPTION_KEY. Para WhatsApp, é necessário número e conta autorizados pela Meta.</p></section><section class="panel pad"><h2>Dados e privacidade</h2><p class="sub">Os registros ficam no servidor, separados por empresa.</p><div class="notice">Para usar comercialmente: configurar HTTPS, infraestrutura com backup, políticas de privacidade, adequação à LGPD e monitoramento de segurança.</div><a href="/api/docs" class="btn outline" target="_blank" rel="noopener noreferrer">Documentação da API ↗</a> <button class="btn outline" data-act="backup">Baixar dados da empresa ↓</button><button class="btn outline" data-act="change-password">Trocar minha senha</button></section><section class="panel pad"><h2>Assinatura SolarViewer CRM</h2><p class="sub">Plano atual: <b>${esc(staged.billing?.current||'pending')}</b>. Validade: <b>${fmtDate(staged.billing?.subscription?.validUntil)}</b>.</p><p>Para renovar ou alterar seu plano, fale com a administração.</p>${contactButtons()}</section><section class="panel pad"><h2>Atendimento WhatsApp</h2><p class="sub">Envie mensagens pela API oficial após conectar as credenciais.</p><button class="btn primary" data-act="send-whatsapp">Enviar WhatsApp</button> <button class="btn outline" data-act="send-email">Enviar e-mail</button><p class="fine">A conta precisa ter permissão para enviar o tipo de mensagem escolhido e cumprir as políticas da Meta.</p></section></div>`}
+function settingsPage(){return `${head('Configurações','Personalize a empresa e configure as integrações disponíveis.')}<div class="settings-grid"><section class="panel pad appearance-settings"><div class="panel-head"><div><h2>Aparência do SolarViewer</h2><p>Escolha o visual que combina com sua empresa</p></div></div>${appearanceControls()}<div style="margin-top:16px"><button type="button" class="btn outline" data-sv-celebration-test>Testar comemoração 🎉</button></div></section><section class="panel pad"><div class="panel-head"><div><h2>Minha empresa</h2><p>Identidade da sua operação</p></div></div><form id="org-form" class="form"><label>Nome da empresa<input name="name" value="${esc(org?.name||session.org?.name)}" required /></label><label>Identificador único<input value="${esc(org?.slug||'')}" readonly /></label><label>Plano atual<input value="${esc(org?.plan||'trial')}" readonly /></label><button class="btn primary" type="submit">Salvar empresa</button></form></section><section class="panel pad"><div class="panel-head"><div><h2>Integrações oficiais</h2><p>Credenciais por empresa, criptografadas no servidor</p></div></div><div class="result-list">${[['WhatsApp Cloud API',staged.integrationStatus?.whatsapp],['IA — '+(staged.integrationStatus?.aiProvider||'groq'),staged.integrationStatus?.openai],['Importação de catálogos',staged.integrationStatus?.supplierCatalog],['Leituras manuais de usinas',staged.integrationStatus?.monitoringReadings],['Servidor SMTP',staged.integrationStatus?.email],['Criptografia de credenciais',staged.integrationStatus?.encryptionConfigured]].map(([name,on])=>`<div><span>${name}</span>${badge(on?'Conectado':'Pendente')}</div>`).join('')}</div><button class="btn outline" style="margin-top:22px" data-act="integration">Configurar credenciais</button><p class="fine">Não armazene chaves sem a variável APP_ENCRYPTION_KEY. Para WhatsApp, é necessário número e conta autorizados pela Meta.</p></section><section class="panel pad"><h2>Dados e privacidade</h2><p class="sub">Os registros ficam no servidor, separados por empresa.</p><div class="notice">Para usar comercialmente: configurar HTTPS, infraestrutura com backup, políticas de privacidade, adequação à LGPD e monitoramento de segurança.</div><a href="/api/docs" class="btn outline" target="_blank" rel="noopener noreferrer">Documentação da API ↗</a> <button class="btn outline" data-act="backup">Baixar dados da empresa ↓</button><button class="btn outline" data-act="change-password">Trocar minha senha</button></section><section class="panel pad"><h2>Assinatura SolarViewer CRM</h2><p class="sub">Plano atual: <b>${esc(staged.billing?.current||'pending')}</b>. Validade: <b>${fmtDate(staged.billing?.subscription?.validUntil)}</b>.</p><p>Para renovar ou alterar seu plano, fale com a administração.</p>${contactButtons()}</section><section class="panel pad"><h2>Atendimento WhatsApp</h2><p class="sub">Envie mensagens pela API oficial após conectar as credenciais.</p><button class="btn primary" data-act="send-whatsapp">Enviar WhatsApp</button> <button class="btn outline" data-act="send-email">Enviar e-mail</button><p class="fine">A conta precisa ter permissão para enviar o tipo de mensagem escolhido e cumprir as políticas da Meta.</p></section></div>`}
 function auditPage(){const list=staged.audit||[];return `${head('Auditoria','Histórico dos principais eventos feitos na sua empresa.')}<section class="panel module-panel">${list.length?`<div class="table-scroll"><table class="data-table"><thead><tr><th>Data</th><th>Evento</th><th>Detalhes</th></tr></thead><tbody>${list.map(a=>`<tr><td>${new Date(a.at).toLocaleString('pt-BR')}</td><td class="boldcell">${esc(a.action)}</td><td class="code-small">${esc(JSON.stringify(a.detail))}</td></tr>`).join('')}</tbody></table></div>`:empty('Ainda não houve movimentações registradas.')}</section>`}
 function appearanceControls(){return `<div class="appearance-section"><p class="setting-caption">TEMA</p><div class="theme-options"><button type="button" data-act="set-theme" data-value="dark" class="theme-option ${themeChoice==='dark'?'is-active':''}">☾ <b>Escuro</b><small>Ideal para o painel</small></button><button type="button" data-act="set-theme" data-value="light" class="theme-option ${themeChoice==='light'?'is-active':''}">☀ <b>Claro</b><small>Visual mais iluminado</small></button></div><p class="setting-caption">COR DE DESTAQUE</p><div class="accent-options">${Object.entries(accentNames).map(([id,name])=>`<button class="accent-option ${accentChoice===id?'is-active':''}" data-act="set-accent" data-value="${id}" type="button"><i class="tone-${id}"></i>${name}${accentChoice===id?' ✓':''}</button>`).join('')}</div><p class="fine">${session?.brand?.useBrandColor?'A cor institucional está ativa. O tema claro/escuro continua pessoal; a cor pessoal volta quando a empresa desativa sua cor.':'Sua escolha é lembrada neste navegador e não altera os dados da empresa.'}</p></div>`}
 function appearanceModal(){modal(appearanceControls(),'Aparência e cores');}
