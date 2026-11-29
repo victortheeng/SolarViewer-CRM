@@ -29,7 +29,7 @@ Nossa proposta foi ir além de um CRM convencional: reunir o acompanhamento de o
 
 ## Arquitetura e tecnologias
 
-Estruturamos a aplicação com uma API em Python, uma interface web e uma camada de persistência baseada em SQLAlchemy. Essa organização permite utilizar SQLite no ambiente local e preparar a aplicação para PostgreSQL em hospedagem.
+Estruturamos a aplicação com uma API em Python, uma interface web e uma camada de persistência baseada em SQLAlchemy. Essa organização oferece suporte a SQLite e PostgreSQL, com foco na implantação web e na persistência dos dados.
 
 ```mermaid
 flowchart TD
@@ -48,7 +48,7 @@ flowchart TD
 | Python e FastAPI | Backend, rotas e regras de negócio |
 | HTML, CSS e JavaScript | Interface web |
 | SQLAlchemy | Persistência e acesso ao banco |
-| SQLite e PostgreSQL | Armazenamento de dados |
+| SQLite e PostgreSQL | Persistência de dados e preparação para hospedagem |
 | ReportLab | Geração de documentos PDF |
 | Argon2 e Cryptography | Proteção de senhas e credenciais |
 | Pytest | Testes automatizados |
@@ -64,47 +64,11 @@ Durante a evolução do SolarViewer, trabalhamos na integração de diferentes m
 - Organizar configurações sensíveis por variáveis de ambiente, sem expor credenciais no repositório.
 - Preparar o sistema para execução em diferentes ambientes.
 
-## Executando localmente
+## Acesso à plataforma
 
-Requisitos: Git e Python 3.12. A partir do código-fonte completo, execute:
-
-```bash
-git clone https://github.com/victortheeng/SolarViewer-CRM.git
-cd SolarViewer-CRM
-python -m venv .venv
-```
-
-Ative o ambiente virtual:
-
-**Windows (PowerShell)**
-
-```powershell
-.venv\Scripts\Activate.ps1
-```
-
-**Linux / macOS**
-
-```bash
-source .venv/bin/activate
-```
-
-Instale as dependências, gere a configuração local e inicie o servidor:
-
-```bash
-python -m pip install -r requirements.txt
-python configurar_local.py
-python -m uvicorn server:app --host 127.0.0.1 --port 8000
-```
-
-Acesse [http://127.0.0.1:8000](http://127.0.0.1:8000).
-
-O arquivo `.env.example` serve como referência de configuração. O arquivo `.env` gerado localmente não deve ser publicado. Integrações externas podem exigir credenciais próprias.
+O SolarViewer foi desenvolvido para utilização diretamente pelo navegador, sem necessidade de instalação pelo usuário final. A publicação online está em preparação; o link de demonstração será disponibilizado neste repositório após a implantação e validação do ambiente.
 
 ## Testes e validação
-
-```bash
-python -m pytest -q
-```
 
 A documentação da versão V23.10 registra **93 testes automatizados aprovados**, além de verificação de sintaxe JavaScript e testes de interface em Chromium, incluindo navegação, configurações, calculadora e visualização em largura de celular. Os serviços NASA e de cartografia foram simulados nos testes de interface. Esses resultados são os registrados no pacote original, não uma nova execução de testes neste repositório.
 
