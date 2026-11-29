@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from PIL import Image, ImageOps
 
 class Unit(BaseModel):
+    customer_code:str=Field(default='',max_length=80)
     number:str=Field(default='',max_length=80)
     holder:str=Field(default='',max_length=160)
     address:str=Field(default='',max_length=300)
@@ -115,7 +116,7 @@ def install(app,g):
         if not valid_email(pr.email):intake.append('E-mail do cliente')
         admin=[names[k]+' — '+('anexar' if k not in state else 'conferir ou substituir') for k in names if (k in required_admin(x) or k in state) and state.get(k)!='approved']
         if not pr.name.strip() or not cpf_valid(pr.cpf) or not pr.rg.strip() or not valid_email(pr.email):admin.append('Conferir dados pessoais (nome, CPF, RG e e-mail)')
-        if not u.generator.number.strip() or any(not b.number.strip() and (b.holder.strip() or b.address.strip() or b.utility.strip() or b.share or 'beneficiary_'+str(i+1) in state) for i,b in enumerate(u.beneficiaries)):admin.append('Completar unidades consumidoras')
+        if not u.generator.customer_code.strip() or any(not b.customer_code.strip() and (b.number.strip() or b.holder.strip() or b.address.strip() or b.utility.strip() or b.share or 'beneficiary_'+str(i+1) in state) for i,b in enumerate(u.beneficiaries)):admin.append('Conferir código do cliente nas contas de energia')
         if x.signature!='signed':admin.append('Assinatura do contrato')
         if not m.called:admin.append('Confirmar contato com o cliente')
         return intake,admin
@@ -227,6 +228,8 @@ def install(app,g):
             if kind=='generator':
                 nums=set(re.findall(r'(?im)\b(?:UNIDADE CONSUMIDORA|UC|CONTA CONTRATO)\s*[:.-]?\s*(\d{5,20})\b',normalized))
                 if len(nums)==1:generator_fields['number']=next(iter(nums))
+                codes=set(re.findall(r'(?im)\b(?:CODIGO\s+(?:DO\s+)?CLIENTE|COD\.?\s+(?:DO\s+)?CLIENTE)\s*[:.-]?\s*(\d{4,25})\b',normalized))
+                if len(codes)==1:generator_fields['customer_code']=next(iter(codes))
         audit(d,u,u.org_id,'admin.extract',{'id':rid});d.commit()
         return {'profile':profile_fields,'generator':generator_fields,'notice':'Sugestões de leitura. Confira nos documentos originais antes de salvar.'}
     async def store(d,x,kind,file):
@@ -348,7 +351,7 @@ def install(app,g):
         cfg=click_config(d,u.org_id)
         if not configured(cfg):raise HTTPException(409,'Configure a Clicksign e o modelo de contrato em Administrativo.')
         pr=profile(d,x);ud=units(x);approved={z.kind for z in docs(d,x) if z.status=='approved'}
-        if not m.submitted or not required_intake(x)<=approved or not pr.name.strip() or not cpf_valid(pr.cpf) or not pr.rg.strip() or not valid_email(pr.email) or not ud.generator.number.strip() or any(not b.number.strip() and (b.holder.strip() or b.address.strip() or b.utility.strip() or b.share or 'beneficiary_'+str(i+1) in {z.kind for z in docs(d,x)}) for i,b in enumerate(ud.beneficiaries)):
+        if not m.submitted or not required_intake(x)<=approved or not pr.name.strip() or not cpf_valid(pr.cpf) or not pr.rg.strip() or not valid_email(pr.email) or not ud.generator.customer_code.strip() or any(not b.customer_code.strip() and (b.number.strip() or b.holder.strip() or b.address.strip() or b.utility.strip() or b.share or 'beneficiary_'+str(i+1) in {z.kind for z in docs(d,x)}) for i,b in enumerate(ud.beneficiaries)):
             raise HTTPException(409,'Confira os dados pessoais, unidades e documentos obrigatórios antes de enviar.')
         if d.get(ClickJob,rid):raise HTTPException(409,'Já existe um envio iniciado. Use sincronizar ou confira o painel da Clicksign.')
         if x.signature=='signed':raise HTTPException(409,'Contrato já assinado.')
@@ -357,7 +360,7 @@ def install(app,g):
         prop=g['serialize'](g['get_record'](d,u.org_id,'proposals',rec['proposalId']))
         if prop.get('leadId')!=x.lead_id:raise HTTPException(409,'Vínculo comercial inconsistente.')
         org=d.get(g['Org'],u.org_id)
-        fields={'nome':pr.name,'cpf':pr.cpf,'rg':pr.rg,'email':pr.email,'telefone':pr.phone,'endereco':ud.generator.address,'unidade_geradora':ud.generator.number,'beneficiarias':'; '.join(b.number+' / '+b.holder for b in ud.beneficiaries if b.number.strip()),'valor':('%.2f'%float(rec.get('value') or 0)).replace('.',','),'condicoes_pagamento':prop.get('paymentTerms') or '', 'potencia_kwp':str(prop.get('kwp') or ''),'empresa':org.name,'proposta':rec['proposalId']}
+        fields={'nome':pr.name,'cpf':pr.cpf,'rg':pr.rg,'email':pr.email,'telefone':pr.phone,'endereco':ud.generator.address,'unidade_geradora':ud.generator.number,'codigo_cliente_geradora':ud.generator.customer_code,'codigos_clientes_beneficiarias':'; '.join(b.customer_code for b in ud.beneficiaries if b.customer_code.strip()),'beneficiarias':'; '.join(b.number+' / '+b.holder for b in ud.beneficiaries if b.number.strip()),'valor':('%.2f'%float(rec.get('value') or 0)).replace('.',','),'condicoes_pagamento':prop.get('paymentTerms') or '', 'potencia_kwp':str(prop.get('kwp') or ''),'empresa':org.name,'proposta':rec['proposalId']}
         job=ClickJob(id=rid,org_id=u.org_id,mode=cfg['mode'],phase='creating');d.add(job)
         try:d.commit()
         except IntegrityError:d.rollback();raise HTTPException(409,'Envio já iniciado.') from None
