@@ -1178,11 +1178,16 @@ async def security_headers(request:Request,call_next):
     response.headers['X-Frame-Options']='DENY'
     response.headers['Referrer-Policy']='no-referrer'
     if COOKIE_SECURE:response.headers['Strict-Transport-Security']='max-age=31536000'
-    if request.url.path.startswith('/api/'):
-        response.headers['Cache-Control']='no-store'
+    if request.url.path.startswith('/api/') or response.headers.get('content-type','').startswith('text/html'):
+        response.headers['Cache-Control']='no-store, max-age=0'
+    elif request.url.path in ('/static/app.js','/static/v23.css','/static/proposal-frame-269.css'):
+        response.headers['Cache-Control']='no-cache, must-revalidate'
     elif request.url.path.startswith('/static/') and response.status_code in (200, 304):
         response.headers['Cache-Control']='public, max-age=300, must-revalidate'
     return response
+
+@app.get('/api/version')
+def app_version():return {'version':'269-proposal-frame'}
 
 @app.get('/api/health')
 def health():return {'status':'ok','app':'SolarViewer CRM','at':utc().isoformat()+'Z'}
