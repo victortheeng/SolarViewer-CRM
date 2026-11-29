@@ -1,0 +1,13 @@
+/* V21: preserve V18 tokens and density; helper panels never replace existing workflow. */
+.v21-assist{border:1px solid var(--sv-border);border-radius:12px;background:var(--sv-panel);padding:14px;margin:12px 0;grid-column:1/-1;min-width:0}
+.v21-assist summary{cursor:pointer;font-weight:750;color:var(--accent);padding:4px 0}
+.v21-assist label{display:flex;flex-direction:column;gap:6px;margin:9px 0;min-width:0}
+.v21-assist label input[type=file]{max-width:100%}.v21-assist .v21-inline label{flex-direction:row;align-items:center;margin:0}
+.v21-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}
+.v21-fields label{min-width:0}.v21-fields input,.v21-fields select{max-width:100%}
+.v21-inline{display:flex;align-items:center;flex-wrap:wrap;gap:10px;grid-column:1/-1}.v21-inline input[type=checkbox]{width:auto}
+.v21-option{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--sv-border)}.v21-option p{font-size:11px;margin:5px 0;color:var(--sv-muted)}.v21-option strong{white-space:nowrap}
+.v21-section{margin:16px 0}.v21-section .v15-summary{margin-top:18px}.v21-months{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;font-size:11px;color:var(--sv-muted)}.v21-period-shortcut{margin:0 0 10px}
+@media(max-width:620px){.v21-fields{grid-template-columns:1fr}.v21-option{grid-template-columns:1fr auto}.v21-option>div{grid-column:1/-1}.v21-months{grid-template-columns:repeat(3,1fr)}}
+
+.v22-pager{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.75rem;padding:1rem}.v22-location details{margin:.65rem 0}.v22-location .v21-inline{flex-wrap:wrap}

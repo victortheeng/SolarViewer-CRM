@@ -1,0 +1,13 @@
+{
+  "name": "SolarViewer CRM",
+  "short_name": "SolarViewer",
+  "description": "Gestão comercial e operacional para empresas de energia solar",
+  "lang": "pt-BR",
+  "start_url": "/#/dashboard",
+  "display": "standalone",
+  "background_color": "#080d17",
+  "theme_color": "#0b111c",
+  "icons": [
+    {"src": "/static/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}
+  ]
+}
