@@ -80,3 +80,26 @@ html[data-theme=dark] .sv-heat-unseen{--heat-bg:#242d3b;--heat-ink:#bac6d9}
 @keyframes sv-heat-flame{0%,100%{transform:scale(1)}50%{transform:scale(.94,1.07)}}
 @keyframes sv-heat-spark{0%{opacity:0;transform:translateY(0) scale(.6)}25%{opacity:.9}100%{opacity:0;transform:translateY(-20px) scale(.25)}}
 @media(prefers-reduced-motion:reduce){.sv-heat-icon svg,.sv-heat-icon i{animation:none!important}}
+
+/* Full proposal card reacts to engagement; validity retains its own status colors. */
+.v236-proposal.panel.v23-card[data-proposal-heat]{position:relative;isolation:isolate;overflow:visible;border-radius:14px;transition:background-color .25s,border-color .25s,box-shadow .25s}
+.v236-proposal[data-proposal-heat=hot]{--weather-edge:#f47c24;--weather-glow:#ff88262d;--weather-fill:#ff9b3914;--weather-ink:#f57820}
+.v236-proposal[data-proposal-heat=warm]{--weather-edge:#daa13a;--weather-glow:#e5b24020;--weather-fill:#efb8470f;--weather-ink:#d5a03f}
+.v236-proposal[data-proposal-heat=cold]{--weather-edge:#56a6dd;--weather-glow:#63b7ef24;--weather-fill:#63b7ef12;--weather-ink:#55a8dc}
+.v236-proposal[data-proposal-heat=frozen]{--weather-edge:#4389d4;--weather-glow:#76bcff42;--weather-fill:#81bdff22;--weather-ink:#73b7ec}
+.v236-proposal[data-proposal-heat=unseen]{--weather-edge:var(--quote-color);--weather-glow:transparent;--weather-fill:transparent;--weather-ink:#9eacbb}
+.v236-proposal.panel.v23-card[data-proposal-heat]{border-color:var(--weather-edge)!important;box-shadow:0 3px 12px var(--weather-glow),inset 0 0 14px var(--weather-glow);background:linear-gradient(145deg,var(--weather-fill),transparent 60%),var(--sv-panel)}
+.v236-proposal.panel.v23-card[data-proposal-heat=frozen]{background:linear-gradient(125deg,var(--weather-fill),transparent 36%,var(--weather-fill)),var(--sv-panel);box-shadow:0 0 14px var(--weather-glow),inset 0 0 18px var(--weather-glow)}
+.v236-proposal[data-proposal-heat] .v23-card-actions{border-top-color:var(--weather-edge)}
+.v236-proposal .sv-card-weather{position:absolute;inset:0;pointer-events:none;z-index:2;overflow:visible}
+.sv-weather-particle{position:absolute;display:block;top:-10px;left:calc(12% + var(--particle)*24%);width:17px;height:22px;color:var(--weather-ink);opacity:.68;pointer-events:none}
+.sv-weather-particle svg{display:block;width:100%;height:100%;overflow:visible}
+[data-proposal-heat=hot] .sv-weather-particle{width:18px;height:24px;top:-16px;filter:drop-shadow(0 0 4px #ff923c66);animation:sv-card-flame 2.1s ease-in-out infinite;animation-delay:calc(var(--particle)*-.47s)}
+[data-proposal-heat=hot] .sv-weather-particle:nth-child(2n){width:13px;height:17px;top:-9px}
+[data-proposal-heat=frozen] .sv-weather-particle,[data-proposal-heat=cold] .sv-weather-particle{animation:sv-card-snow 3.2s ease-in-out infinite;animation-delay:calc(var(--particle)*-.73s)}
+[data-proposal-heat=frozen] .sv-weather-particle{width:21px;height:21px;top:-11px;filter:drop-shadow(0 0 4px #85c8ff99)}
+[data-proposal-heat=warm] .sv-weather-particle,[data-proposal-heat=unseen] .sv-weather-particle{width:25px;height:18px;left:calc(28% + var(--particle)*42%);opacity:.42;animation:sv-card-breeze 3.8s ease-in-out infinite;animation-delay:calc(var(--particle)*-1.4s)}
+@keyframes sv-card-flame{0%,100%{transform:translateY(1px) scale(.8);opacity:.55}50%{transform:translateY(-8px) scale(1.05,1.15);opacity:1}}
+@keyframes sv-card-snow{0%,100%{transform:translateY(0) rotate(-12deg);opacity:.55}50%{transform:translateY(-6px) rotate(14deg);opacity:.95}}
+@keyframes sv-card-breeze{0%,100%{transform:translateX(-4px);opacity:.22}50%{transform:translateX(5px);opacity:.55}}
+@media(prefers-reduced-motion:reduce){.sv-weather-particle{animation:none!important;transform:none!important}}
