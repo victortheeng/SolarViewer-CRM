@@ -94,8 +94,12 @@ def install(app,g):
     def checklist(x):
         u=units(x)
         return {'rg_front':'RG — frente','rg_back':'RG — verso','generator':'Conta de energia geradora','meter':'Foto do relógio de energia','roof':'Foto do telhado',**{'beneficiary_'+str(i+1):'Conta da beneficiária '+str(i+1) for i in range(len(u.beneficiaries))},'contract':'Contrato assinado','material_invoice':'Nota fiscal dos materiais','customer_invoice':'Nota fiscal do cliente'}
-    def required_intake(x):
+    def intake_kinds(x):
         return set(checklist(x))-{'contract','material_invoice','customer_invoice'}
+    def required_intake(x):
+        return {'rg_front','rg_back','generator','meter','roof'}
+    def required_admin(x):
+        return required_intake(x)|{'contract','material_invoice','customer_invoice'}
     def valid_email(value):
         return bool(re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',value.strip()))
     def cpf_valid(value):
@@ -109,9 +113,9 @@ def install(app,g):
         names=checklist(x);state={z.kind:z.status for z in rows};m=meta(d,x);pr=profile(d,x);u=units(x)
         intake=[names[k] for k in names if k in required_intake(x) and state.get(k) in (None,'rejected')]
         if not valid_email(pr.email):intake.append('E-mail do cliente')
-        admin=[names[k]+' — '+('anexar' if k not in state else 'conferir ou substituir') for k in names if state.get(k)!='approved']
+        admin=[names[k]+' — '+('anexar' if k not in state else 'conferir ou substituir') for k in names if (k in required_admin(x) or k in state) and state.get(k)!='approved']
         if not pr.name.strip() or not cpf_valid(pr.cpf) or not pr.rg.strip() or not valid_email(pr.email):admin.append('Conferir dados pessoais (nome, CPF, RG e e-mail)')
-        if not u.generator.number.strip() or any(not b.number.strip() for b in u.beneficiaries):admin.append('Completar unidades consumidoras')
+        if not u.generator.number.strip() or any(not b.number.strip() and (b.holder.strip() or b.address.strip() or b.utility.strip() or b.share or 'beneficiary_'+str(i+1) in state) for i,b in enumerate(u.beneficiaries)):admin.append('Completar unidades consumidoras')
         if x.signature!='signed':admin.append('Assinatura do contrato')
         if not m.called:admin.append('Confirmar contato com o cliente')
         return intake,admin
@@ -121,7 +125,7 @@ def install(app,g):
         for z in rows:
             if z.kind not in names:names[z.kind]=legacy.get(z.kind,'Documento anterior')
         contract=g['serialize'](g['get_record'](d,x.org_id,'contracts',x.id))
-        return {'id':x.id,'name':contract.get('name','Contrato'),'value':contract.get('value',0),'proposalId':contract.get('proposalId',''),'profile':pr.model_dump(),'units':units(x).model_dump(),'signature':x.signature,'signatureRef':x.signature_ref,'released':bool(x.released),'legacyCompleted':bool(x.released and not m.called),'submitted':bool(m.submitted),'called':bool(m.called),'intakeMissing':intake,'pending':todo,'checklist':[{'kind':k,'name':n,'status':next((z.status for z in rows if z.kind==k),'missing'),'required':k in checklist(x)} for k,n in names.items()]}
+        return {'id':x.id,'name':contract.get('name','Contrato'),'value':contract.get('value',0),'proposalId':contract.get('proposalId',''),'profile':pr.model_dump(),'units':units(x).model_dump(),'signature':x.signature,'signatureRef':x.signature_ref,'released':bool(x.released),'legacyCompleted':bool(x.released and not m.called),'submitted':bool(m.submitted),'called':bool(m.called),'intakeMissing':intake,'pending':todo,'checklist':[{'kind':k,'name':n,'status':next((z.status for z in rows if z.kind==k),'missing'),'required':k in required_admin(x)} for k,n in names.items()]}
     def summaries(d,oid):
         out=[]
         for contract in d.scalars(select(R).where(R.org_id==oid,R.kind=='contracts').order_by(R.updated.desc()).limit(1500)):
@@ -159,7 +163,7 @@ def install(app,g):
         if u.role=='seller':
             result['pending']=[]
             result['profile']={k:result['profile'][k] for k in ('name','email','phone')}
-            result['checklist']=[z for z in result['checklist'] if z['kind'] in required_intake(x)]
+            result['checklist']=[z for z in result['checklist'] if z['kind'] in intake_kinds(x)]
         d.commit();return result
     @app.put('/api/sv26/admin/{rid}/profile')
     def save_profile(rid:str,b:Profile,c=Depends(ctx)):
@@ -244,13 +248,13 @@ def install(app,g):
     @app.post('/api/sv26/admin/{rid}/docs/{kind}')
     async def staff_upload(rid:str,kind:str,file:UploadFile=File(...),c=Depends(ctx)):
         d,u,_=c;x=staff_case(d,u,rid,True)
-        if u.role=='seller' and kind not in required_intake(x):raise HTTPException(403,'Documento administrativo.')
+        if u.role=='seller' and kind not in intake_kinds(x):raise HTTPException(403,'Documento administrativo.')
         if kind not in checklist(x):raise HTTPException(422,'Documento não solicitado.')
         result=await store(d,x,kind,file);audit(d,u,u.org_id,'admin.upload',{'id':rid,'kind':kind});d.commit();return result
     @app.get('/api/sv26/admin/{rid}/docs/{kind}')
     def download(rid:str,kind:str,view:bool=False,c=Depends(ctx)):
         d,u,_=c;x=staff_case(d,u,rid)
-        if u.role=='seller' and kind not in required_intake(x):raise HTTPException(403,'Documento administrativo.')
+        if u.role=='seller' and kind not in intake_kinds(x):raise HTTPException(403,'Documento administrativo.')
         z=d.get(Doc,x.id+':'+kind)
         if not z or z.org_id!=u.org_id:raise HTTPException(404,'Arquivo não encontrado.')
         audit(d,u,u.org_id,'admin.download',{'id':rid,'kind':kind});d.commit()
@@ -264,7 +268,7 @@ def install(app,g):
     @app.delete('/api/sv26/admin/{rid}/docs/{kind}')
     def remove(rid:str,kind:str,c=Depends(ctx)):
         d,u,_=c;x=staff_case(d,u,rid,True)
-        if u.role=='seller' and kind not in required_intake(x):raise HTTPException(403,'Documento administrativo.')
+        if u.role=='seller' and kind not in intake_kinds(x):raise HTTPException(403,'Documento administrativo.')
         z=d.get(Doc,x.id+':'+kind)
         if not z or z.org_id!=u.org_id:raise HTTPException(404,'Arquivo não encontrado.')
         if u.role=='seller' and z.status=='approved':raise HTTPException(403,'Documento aprovado.')
@@ -344,7 +348,7 @@ def install(app,g):
         cfg=click_config(d,u.org_id)
         if not configured(cfg):raise HTTPException(409,'Configure a Clicksign e o modelo de contrato em Administrativo.')
         pr=profile(d,x);ud=units(x);approved={z.kind for z in docs(d,x) if z.status=='approved'}
-        if not m.submitted or not required_intake(x)<=approved or not pr.name.strip() or not cpf_valid(pr.cpf) or not pr.rg.strip() or not valid_email(pr.email) or not ud.generator.number.strip() or any(not b.number.strip() for b in ud.beneficiaries):
+        if not m.submitted or not required_intake(x)<=approved or not pr.name.strip() or not cpf_valid(pr.cpf) or not pr.rg.strip() or not valid_email(pr.email) or not ud.generator.number.strip() or any(not b.number.strip() and (b.holder.strip() or b.address.strip() or b.utility.strip() or b.share or 'beneficiary_'+str(i+1) in {z.kind for z in docs(d,x)}) for i,b in enumerate(ud.beneficiaries)):
             raise HTTPException(409,'Confira os dados pessoais, unidades e documentos obrigatórios antes de enviar.')
         if d.get(ClickJob,rid):raise HTTPException(409,'Já existe um envio iniciado. Use sincronizar ou confira o painel da Clicksign.')
         if x.signature=='signed':raise HTTPException(409,'Contrato já assinado.')
@@ -353,7 +357,7 @@ def install(app,g):
         prop=g['serialize'](g['get_record'](d,u.org_id,'proposals',rec['proposalId']))
         if prop.get('leadId')!=x.lead_id:raise HTTPException(409,'Vínculo comercial inconsistente.')
         org=d.get(g['Org'],u.org_id)
-        fields={'nome':pr.name,'cpf':pr.cpf,'rg':pr.rg,'email':pr.email,'telefone':pr.phone,'endereco':ud.generator.address,'unidade_geradora':ud.generator.number,'beneficiarias':'; '.join(b.number+' / '+b.holder for b in ud.beneficiaries),'valor':('%.2f'%float(rec.get('value') or 0)).replace('.',','),'condicoes_pagamento':prop.get('paymentTerms') or '', 'potencia_kwp':str(prop.get('kwp') or ''),'empresa':org.name,'proposta':rec['proposalId']}
+        fields={'nome':pr.name,'cpf':pr.cpf,'rg':pr.rg,'email':pr.email,'telefone':pr.phone,'endereco':ud.generator.address,'unidade_geradora':ud.generator.number,'beneficiarias':'; '.join(b.number+' / '+b.holder for b in ud.beneficiaries if b.number.strip()),'valor':('%.2f'%float(rec.get('value') or 0)).replace('.',','),'condicoes_pagamento':prop.get('paymentTerms') or '', 'potencia_kwp':str(prop.get('kwp') or ''),'empresa':org.name,'proposta':rec['proposalId']}
         job=ClickJob(id=rid,org_id=u.org_id,mode=cfg['mode'],phase='creating');d.add(job)
         try:d.commit()
         except IntegrityError:d.rollback();raise HTTPException(409,'Envio já iniciado.') from None
