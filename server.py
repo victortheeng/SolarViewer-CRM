@@ -1169,6 +1169,8 @@ async def security_headers(request:Request,call_next):
     if COOKIE_SECURE:response.headers['Strict-Transport-Security']='max-age=31536000'
     if request.url.path.startswith('/api/'):
         response.headers['Cache-Control']='no-store'
+    elif request.url.path.startswith('/static/') and response.status_code in (200, 304):
+        response.headers['Cache-Control']='public, max-age=300, must-revalidate'
     return response
 
 @app.get('/api/health')
