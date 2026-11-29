@@ -318,7 +318,13 @@ def install(app,g):
         d.delete(z);meta(d,x).called=None;audit(d,u,u.org_id,'admin.remove',{'id':rid,'kind':kind});d.commit();return detail(d,x)
     @app.put('/api/sv26/admin/{rid}/signature')
     def signature(rid:str,b:Signature,c=Depends(ctx)):
-        d,u,_=c;role(u,managers);x=staff_case(d,u,rid,True);x.signature=b.status;x.signature_ref=b.reference;meta(d,x).called=None
+        d,u,_=c;role(u,managers);x=staff_case(d,u,rid,True)
+        job=d.get(ClickJob,rid)
+        if b.status=='signed':
+            if job and job.mode=='production':raise HTTPException(409,'Use Registrar assinatura para consultar a assinatura real pela Clicksign.')
+            doc=d.get(Doc,rid+':contract')
+            if not doc or doc.status!='approved':raise HTTPException(409,'Anexe e aprove o contrato assinado antes do registro manual.')
+        x.signature=b.status;x.signature_ref=b.reference;meta(d,x).called=None
         contract=g['get_record'](d,u.org_id,'contracts',rid);data=json.loads(contract.body);data['status']={'pending':'Rascunho','sent':'Enviado','signed':'Assinado','cancelled':'Cancelado'}[b.status];contract.body=json.dumps(data,ensure_ascii=False);contract.updated=utc()
         audit(d,u,u.org_id,'admin.signature_manual',{'id':rid,'status':b.status});d.commit();return detail(d,x)
     @app.post('/api/sv26/admin/{rid}/call')
@@ -347,7 +353,174 @@ def install(app,g):
         template:str=Field(min_length=8,max_length=80)
         company_name:str=Field(min_length=2,max_length=160)
         company_email:str=Field(min_length=5,max_length=160)
+        mode:str=Field(default='production',pattern='^production
+    def click_config(d,oid):
+        return {k:g['read_secret'](d,oid,'clicksign_'+k) for k in ('token','template','company_name','company_email','mode')}
+    def configured(cfg):
+        return all(cfg.values()) and cfg['mode']=='production'
+    @app.get('/api/sv26/clicksign-config')
+    def get_click_config(c=Depends(ctx)):
+        d,u,_=c;role(u,managers);cfg=click_config(d,u.org_id)
+        return {**{k:v for k,v in cfg.items() if k!='token'},'configured':configured(cfg),'tokenSaved':bool(cfg['token'])}
+    @app.put('/api/sv26/clicksign-config')
+    def set_click_config(b:ClickConfig,c=Depends(ctx)):
+        d,u,_=c;role(u,{'owner','admin'})
+        if not valid_email(b.company_email):raise HTTPException(422,'E-mail do representante inválido.')
+        if not re.fullmatch(r'[a-zA-Z0-9-]{8,80}',b.template):raise HTTPException(422,'Chave do modelo inválida.')
+        prior=click_config(d,u.org_id)
+        if not b.token.strip() and prior['mode']!=b.mode:raise HTTPException(422,'Informe o token do ambiente selecionado.')
+        vals=b.model_dump();vals['token']=b.token.strip() or prior['token']
+        if not vals['token']:raise HTTPException(422,'Informe o token Clicksign.')
+        Secret=g['SecretSetting']
+        for k,val in vals.items():
+            key='clicksign_'+k;row=d.scalar(select(Secret).where(Secret.org_id==u.org_id,Secret.key==key));enc=crypto().encrypt(val.encode()).decode()
+            if row:row.encrypted_value=enc
+            else:d.add(Secret(org_id=u.org_id,key=key,encrypted_value=enc))
+        audit(d,u,u.org_id,'clicksign.configure',{});d.commit();return {'ok':True}
+    class ClickTemplateLookup(BaseModel):
+        token:str=Field(default='',max_length=2000)
         mode:str=Field(default='sandbox',pattern='^(sandbox|production)$')
+        page:int=Field(default=1,ge=1,le=1000)
+    @app.post('/api/sv26/clicksign-templates')
+    def list_click_templates(b:ClickTemplateLookup,c=Depends(ctx)):
+        d,u,_=c;role(u,{'owner','admin'})
+        prior=click_config(d,u.org_id)
+        token=b.token.strip()
+        if not token:
+            if prior['mode']!=b.mode:raise HTTPException(422,'Informe o token do ambiente selecionado.')
+            token=prior['token']
+        if not token:raise HTTPException(422,'Informe o token da API Clicksign.')
+        host='https://app.clicksign.com'
+        try:
+            with httpx.Client(timeout=15,follow_redirects=False) as client:
+                res=client.get(host+'/api/v3/templates',params={'page[number]':b.page,'page[size]':20},headers={'Authorization':token,'Accept':'application/vnd.api+json'})
+                if res.status_code==401:raise HTTPException(422,'Token recusado. Confira se ele pertence ao ambiente escolhido.')
+                if res.status_code==403:raise HTTPException(403,'A Clicksign não autorizou a consulta de modelos. Confira as permissões da conta.')
+                if res.status_code==429:raise HTTPException(429,'Limite de consultas da Clicksign atingido. Tente novamente mais tarde.')
+                res.raise_for_status()
+                payload=res.json()
+            rows=payload.get('data') if isinstance(payload,dict) else None
+            if not isinstance(rows,list):raise ValueError('invalid response')
+            templates=[]
+            for row in rows:
+                if not isinstance(row,dict):continue
+                key=row.get('id','');attrs=row.get('attributes') or {}
+                if not isinstance(key,str) or not re.fullmatch(r'[a-zA-Z0-9-]{8,80}',key) or not isinstance(attrs,dict):continue
+                name=attrs.get('name')
+                templates.append({'id':key,'name':str(name or 'Modelo sem nome')[:200]})
+            links=payload.get('links') or {};info=payload.get('meta') or {}
+            total=info.get('record_count') if isinstance(info,dict) else None
+            more=bool(isinstance(links,dict) and links.get('next')) or (isinstance(total,int) and b.page*20<total)
+            return {'templates':templates,'more':bool(more and b.page<1000)}
+        except (httpx.HTTPError,ValueError):
+            raise HTTPException(502,'Não foi possível consultar os modelos da Clicksign. Confira o ambiente e tente novamente.') from None
+
+    def cs_request(cfg,method,path,payload=None):
+        host='https://sandbox.clicksign.com' if cfg['mode']=='sandbox' else 'https://app.clicksign.com'
+        try:
+            with httpx.Client(timeout=20,follow_redirects=False) as client:
+                r=client.request(method,host+'/api/v3'+path,headers={'Authorization':cfg['token'],'Content-Type':'application/vnd.api+json','Accept':'application/vnd.api+json'},json=payload)
+                r.raise_for_status()
+                return r.json() if r.content else {}
+        except (httpx.HTTPError,ValueError):
+            raise HTTPException(502,'Clicksign não confirmou a operação. Confira o painel da Clicksign antes de repetir.') from None
+    def cs_payload(typ,attrs,relationships=None):
+        return {'data':{'type':typ,'attributes':attrs,**({'relationships':relationships} if relationships else {})}}
+    def cs_id(result):
+        val=result.get('data',{}).get('id')
+        if not isinstance(val,str) or not re.fullmatch(r'[A-Za-z0-9-]{8,80}',val):raise HTTPException(502,'Clicksign não devolveu um identificador válido.')
+        return val
+    def cs_path(job):
+        if not job.envelope:raise HTTPException(409,'Envelope ainda não confirmado. Confira o painel Clicksign.')
+        return '/envelopes/'+quote(job.envelope,safe='')
+    @app.post('/api/sv26/admin/{rid}/clicksign-send')
+    def send_clicksign(rid:str,c=Depends(ctx)):
+        d,u,_=c;role(u,managers);x=staff_case(d,u,rid,True);m=meta(d,x)
+        cfg=click_config(d,u.org_id)
+        if not configured(cfg):raise HTTPException(409,'Configure o token e o modelo da Clicksign de produção em Administrativo.')
+        pr=profile(d,x);ud=units(x);approved={z.kind for z in docs(d,x) if z.status=='approved'}
+        if not m.submitted or pending_groups(d,x)[1][0] or not required_intake(x)<=approved or not pr.name.strip() or not cpf_valid(pr.cpf) or not pr.rg.strip() or not valid_email(pr.email) or not ud.generator.customer_code.strip() or any(not b.customer_code.strip() and (b.number.strip() or b.holder.strip() or b.address.strip() or b.utility.strip() or b.share or 'beneficiary_'+str(i+1) in {z.kind for z in docs(d,x)}) for i,b in enumerate(ud.beneficiaries)):
+            raise HTTPException(409,'Confira os dados pessoais, unidades e documentos obrigatórios antes de enviar.')
+        prior_job=d.get(ClickJob,rid)
+        if prior_job and prior_job.mode!='sandbox':raise HTTPException(409,'Já existe um envio real iniciado. Use Registrar assinatura ou confira o painel da Clicksign.')
+        if x.signature=='signed':raise HTTPException(409,'Contrato já assinado.')
+        phone=re.sub(r'\D','',pr.phone or '')
+        if len(phone) in (12,13) and phone.startswith('55'):phone=phone[2:]
+        if not re.fullmatch(r'[1-9]\d{9,10}',phone):raise HTTPException(422,'Informe o telefone/WhatsApp do cliente com DDD nos dados cadastrais antes de enviar.')
+        rec=g['serialize'](g['get_record'](d,u.org_id,'contracts',rid))
+        if not rec.get('proposalId'):raise HTTPException(422,'Contrato sem proposta vinculada.')
+        prop=g['serialize'](g['get_record'](d,u.org_id,'proposals',rec['proposalId']))
+        if prop.get('leadId')!=x.lead_id:raise HTTPException(409,'Vínculo comercial inconsistente.')
+        org=d.get(g['Org'],u.org_id)
+        fields={'nome':pr.name,'cpf':pr.cpf,'rg':pr.rg,'rg_issuer':pr.rg_issuer,'rg_issue_date':pr.rg_issue_date,'email':pr.email,'telefone':pr.phone,'endereco':ud.generator.address,'unidade_geradora':ud.generator.number,'codigo_cliente_geradora':ud.generator.customer_code,'codigos_clientes_beneficiarias':'; '.join(b.customer_code for b in ud.beneficiaries if b.customer_code.strip()),'beneficiarias':'; '.join(b.number+' / '+b.holder for b in ud.beneficiaries if b.number.strip()),'valor':('%.2f'%float(rec.get('value') or 0)).replace('.',','),'condicoes_pagamento':prop.get('paymentTerms') or '', 'potencia_kwp':str(prop.get('kwp') or ''),'empresa':org.name,'proposta':rec['proposalId']}
+        if prior_job:
+            from sqlalchemy import update
+            changed=d.execute(update(ClickJob).where(ClickJob.id==rid,ClickJob.org_id==u.org_id,ClickJob.mode=='sandbox').values(mode='production',phase='creating',envelope=None,document=None))
+            if changed.rowcount!=1:d.rollback();raise HTTPException(409,'Envio real já iniciado.')
+            audit(d,u,u.org_id,'clicksign.sandbox_replaced',{'id':rid})
+            job=prior_job
+        else:
+            job=ClickJob(id=rid,org_id=u.org_id,mode='production',phase='creating');d.add(job)
+        try:d.commit()
+        except IntegrityError:d.rollback();raise HTTPException(409,'Envio já iniciado.') from None
+        try:
+            job.envelope=cs_id(cs_request(cfg,'POST','/envelopes',cs_payload('envelopes',{'name':'Contrato SolarViewer '+rid,'auto_close':True})));d.commit()
+            path=cs_path(job)
+            job.document=cs_id(cs_request(cfg,'POST',path+'/documents',cs_payload('documents',{'filename':'Contrato.docx','template':{'key':cfg['template'],'data':fields}})));d.commit()
+            for attrs,auth in [({'name':pr.name,'email':pr.email,'phone_number':phone,'documentation':re.sub(r'\D','',pr.cpf),'communicate_events':{'signature_request':'whatsapp','signature_reminder':'none','document_signed':'whatsapp'}},'whatsapp'),({'name':cfg['company_name'],'email':cfg['company_email'],'communicate_events':{'signature_request':'email','signature_reminder':'email','document_signed':'email'}},'email')]:
+                signer=cs_id(cs_request(cfg,'POST',path+'/signers',cs_payload('signers',attrs)))
+                rel={'document':{'data':{'type':'documents','id':job.document}},'signer':{'data':{'type':'signers','id':signer}}}
+                cs_request(cfg,'POST',path+'/requirements',cs_payload('requirements',{'action':'agree','role':'sign'},rel))
+                cs_request(cfg,'POST',path+'/requirements',cs_payload('requirements',{'action':'provide_evidence','auth':auth},rel))
+            cs_request(cfg,'PATCH',path,{'data':{'id':job.envelope,'type':'envelopes','attributes':{'status':'running'}}})
+            job.phase='active';d.commit()
+            cs_request(cfg,'POST',path+'/notifications',cs_payload('notifications',{}))
+            job.phase='sent'
+            if job.mode=='production':x.signature='sent';x.signature_ref=job.envelope
+            audit(d,u,u.org_id,'clicksign.sent',{'id':rid,'mode':job.mode});d.commit()
+            return {'ok':True,'mode':job.mode}
+        except HTTPException:
+            if job.phase!='active':job.phase='check'
+            d.commit();raise
+    @app.get('/api/sv26/admin/{rid}/clicksign-status')
+    def clicksign_status(rid:str,c=Depends(ctx)):
+        d,u,_=c;role(u,managers);x=staff_case(d,u,rid);job=d.get(ClickJob,rid)
+        live_job=job if job and job.mode=='production' else None
+        return {'phase':live_job.phase if live_job else '', 'mode':'production', 'configured':configured(click_config(d,u.org_id)), 'legacyTest':bool(job and job.mode=='sandbox')}
+    @app.post('/api/sv26/admin/{rid}/clicksign-sync')
+    def sync_clicksign(rid:str,c=Depends(ctx)):
+        d,u,_=c;role(u,managers);x=staff_case(d,u,rid,True);job=d.get(ClickJob,rid);cfg=click_config(d,u.org_id)
+        if not job or not job.document or job.phase not in ('active','sent','signed','test_signed'):raise HTTPException(409,'Nenhum envio confirmado para sincronizar.')
+        if cfg['mode']!=job.mode or not configured(cfg):raise HTTPException(409,'Confira a configuração e ambiente da Clicksign.')
+        result=cs_request(cfg,'GET',cs_path(job)+'/documents/'+quote(job.document,safe='')).get('data',{})
+        status=result.get('attributes',{}).get('status')
+        signed_url=result.get('links',{}).get('files',{}).get('signed')
+        if status=='canceled':
+            job.phase='canceled'
+            if job.mode=='production':x.signature='cancelled'
+            d.commit();return {'status':'Cancelado'}
+        if status!='closed' or not signed_url:return {'status':'Aguardando documento assinado'}
+        if job.mode=='sandbox':
+            job.phase='test_signed';d.commit();return {'status':'Teste concluído; nenhum contrato real foi alterado'}
+        old=d.get(Doc,rid+':contract')
+        if job.phase!='signed' or not old:
+            url=urlparse(signed_url);host=url.hostname or ''
+            if url.scheme!='https' or url.username or url.password or url.port not in (None,443) or not (host.endswith('.amazonaws.com') or host.endswith('.clicksign.com')):raise HTTPException(502,'Endereço de download não reconhecido. Anexe o PDF manualmente.')
+            try:
+                with httpx.Client(timeout=20,follow_redirects=False) as client,client.stream('GET',signed_url) as response:
+                    response.raise_for_status();raw=bytearray()
+                    for chunk in response.iter_bytes():
+                        raw.extend(chunk)
+                        if len(raw)>5*1024*1024:raise HTTPException(413,'Contrato assinado acima de 5 MB; anexe manualmente.')
+            except httpx.HTTPError:raise HTTPException(502,'Não foi possível baixar o PDF assinado.') from None
+            if not raw.startswith(b'%PDF-'):raise HTTPException(502,'Documento assinado não retornou PDF.')
+            if old:
+                old.data=crypto().encrypt(bytes(raw));old.mime='application/pdf';old.status='pending';old.created=utc()
+            else:d.add(Doc(id=rid+':contract',org_id=u.org_id,case_id=rid,kind='contract',mime='application/pdf',data=crypto().encrypt(bytes(raw)),status='pending',created=utc()))
+            meta(d,x).called=None
+        job.phase='signed';x.signature='signed';x.signature_ref=job.envelope
+        audit(d,u,u.org_id,'clicksign.signed_sync',{'id':rid});d.commit();return {'status':'Assinado — conferir documento'}
+)
     def click_config(d,oid):
         return {k:g['read_secret'](d,oid,'clicksign_'+k) for k in ('token','template','company_name','company_email','mode')}
     def configured(cfg):
@@ -373,7 +546,133 @@ def install(app,g):
         audit(d,u,u.org_id,'clicksign.configure',{});d.commit();return {'ok':True}
     class ClickTemplateLookup(BaseModel):
         token:str=Field(default='',max_length=2000)
-        mode:str=Field(default='sandbox',pattern='^(sandbox|production)$')
+        mode:str=Field(default='production',pattern='^production
+        page:int=Field(default=1,ge=1,le=1000)
+    @app.post('/api/sv26/clicksign-templates')
+    def list_click_templates(b:ClickTemplateLookup,c=Depends(ctx)):
+        d,u,_=c;role(u,{'owner','admin'})
+        prior=click_config(d,u.org_id)
+        token=b.token.strip()
+        if not token:
+            if prior['mode']!=b.mode:raise HTTPException(422,'Informe o token do ambiente selecionado.')
+            token=prior['token']
+        if not token:raise HTTPException(422,'Informe o token da API Clicksign.')
+        host='https://sandbox.clicksign.com' if b.mode=='sandbox' else 'https://app.clicksign.com'
+        try:
+            with httpx.Client(timeout=15,follow_redirects=False) as client:
+                res=client.get(host+'/api/v3/templates',params={'page[number]':b.page,'page[size]':20},headers={'Authorization':token,'Accept':'application/vnd.api+json'})
+                if res.status_code==401:raise HTTPException(422,'Token recusado. Confira se ele pertence ao ambiente escolhido.')
+                if res.status_code==403:raise HTTPException(403,'A Clicksign não autorizou a consulta de modelos. Confira as permissões da conta.')
+                if res.status_code==429:raise HTTPException(429,'Limite de consultas da Clicksign atingido. Tente novamente mais tarde.')
+                res.raise_for_status()
+                payload=res.json()
+            rows=payload.get('data') if isinstance(payload,dict) else None
+            if not isinstance(rows,list):raise ValueError('invalid response')
+            templates=[]
+            for row in rows:
+                if not isinstance(row,dict):continue
+                key=row.get('id','');attrs=row.get('attributes') or {}
+                if not isinstance(key,str) or not re.fullmatch(r'[a-zA-Z0-9-]{8,80}',key) or not isinstance(attrs,dict):continue
+                name=attrs.get('name')
+                templates.append({'id':key,'name':str(name or 'Modelo sem nome')[:200]})
+            links=payload.get('links') or {};info=payload.get('meta') or {}
+            total=info.get('record_count') if isinstance(info,dict) else None
+            more=bool(isinstance(links,dict) and links.get('next')) or (isinstance(total,int) and b.page*20<total)
+            return {'templates':templates,'more':bool(more and b.page<1000)}
+        except (httpx.HTTPError,ValueError):
+            raise HTTPException(502,'Não foi possível consultar os modelos da Clicksign. Confira o ambiente e tente novamente.') from None
+
+    def cs_request(cfg,method,path,payload=None):
+        host='https://sandbox.clicksign.com' if cfg['mode']=='sandbox' else 'https://app.clicksign.com'
+        try:
+            with httpx.Client(timeout=20,follow_redirects=False) as client:
+                r=client.request(method,host+'/api/v3'+path,headers={'Authorization':cfg['token'],'Content-Type':'application/vnd.api+json','Accept':'application/vnd.api+json'},json=payload)
+                r.raise_for_status()
+                return r.json() if r.content else {}
+        except (httpx.HTTPError,ValueError):
+            raise HTTPException(502,'Clicksign não confirmou a operação. Confira o painel da Clicksign antes de repetir.') from None
+    def cs_payload(typ,attrs,relationships=None):
+        return {'data':{'type':typ,'attributes':attrs,**({'relationships':relationships} if relationships else {})}}
+    def cs_id(result):
+        val=result.get('data',{}).get('id')
+        if not isinstance(val,str) or not re.fullmatch(r'[A-Za-z0-9-]{8,80}',val):raise HTTPException(502,'Clicksign não devolveu um identificador válido.')
+        return val
+    def cs_path(job):
+        if not job.envelope:raise HTTPException(409,'Envelope ainda não confirmado. Confira o painel Clicksign.')
+        return '/envelopes/'+quote(job.envelope,safe='')
+    @app.post('/api/sv26/admin/{rid}/clicksign-send')
+    def send_clicksign(rid:str,c=Depends(ctx)):
+        d,u,_=c;role(u,managers);x=staff_case(d,u,rid,True);m=meta(d,x)
+        cfg=click_config(d,u.org_id)
+        if not configured(cfg):raise HTTPException(409,'Configure a Clicksign e o modelo de contrato em Administrativo.')
+        pr=profile(d,x);ud=units(x);approved={z.kind for z in docs(d,x) if z.status=='approved'}
+        if not m.submitted or pending_groups(d,x)[1][0] or not required_intake(x)<=approved or not pr.name.strip() or not cpf_valid(pr.cpf) or not pr.rg.strip() or not valid_email(pr.email) or not ud.generator.customer_code.strip() or any(not b.customer_code.strip() and (b.number.strip() or b.holder.strip() or b.address.strip() or b.utility.strip() or b.share or 'beneficiary_'+str(i+1) in {z.kind for z in docs(d,x)}) for i,b in enumerate(ud.beneficiaries)):
+            raise HTTPException(409,'Confira os dados pessoais, unidades e documentos obrigatórios antes de enviar.')
+        if d.get(ClickJob,rid):raise HTTPException(409,'Já existe um envio iniciado. Use sincronizar ou confira o painel da Clicksign.')
+        if x.signature=='signed':raise HTTPException(409,'Contrato já assinado.')
+        rec=g['serialize'](g['get_record'](d,u.org_id,'contracts',rid))
+        if not rec.get('proposalId'):raise HTTPException(422,'Contrato sem proposta vinculada.')
+        prop=g['serialize'](g['get_record'](d,u.org_id,'proposals',rec['proposalId']))
+        if prop.get('leadId')!=x.lead_id:raise HTTPException(409,'Vínculo comercial inconsistente.')
+        org=d.get(g['Org'],u.org_id)
+        fields={'nome':pr.name,'cpf':pr.cpf,'rg':pr.rg,'rg_issuer':pr.rg_issuer,'rg_issue_date':pr.rg_issue_date,'email':pr.email,'telefone':pr.phone,'endereco':ud.generator.address,'unidade_geradora':ud.generator.number,'codigo_cliente_geradora':ud.generator.customer_code,'codigos_clientes_beneficiarias':'; '.join(b.customer_code for b in ud.beneficiaries if b.customer_code.strip()),'beneficiarias':'; '.join(b.number+' / '+b.holder for b in ud.beneficiaries if b.number.strip()),'valor':('%.2f'%float(rec.get('value') or 0)).replace('.',','),'condicoes_pagamento':prop.get('paymentTerms') or '', 'potencia_kwp':str(prop.get('kwp') or ''),'empresa':org.name,'proposta':rec['proposalId']}
+        job=ClickJob(id=rid,org_id=u.org_id,mode=cfg['mode'],phase='creating');d.add(job)
+        try:d.commit()
+        except IntegrityError:d.rollback();raise HTTPException(409,'Envio já iniciado.') from None
+        try:
+            job.envelope=cs_id(cs_request(cfg,'POST','/envelopes',cs_payload('envelopes',{'name':'Contrato SolarViewer '+rid,'auto_close':True})));d.commit()
+            path=cs_path(job)
+            job.document=cs_id(cs_request(cfg,'POST',path+'/documents',cs_payload('documents',{'filename':'Contrato.docx','template':{'key':cfg['template'],'data':fields}})));d.commit()
+            for name,email in [(pr.name,pr.email),(cfg['company_name'],cfg['company_email'])]:
+                signer=cs_id(cs_request(cfg,'POST',path+'/signers',cs_payload('signers',{'name':name,'email':email})))
+                rel={'document':{'data':{'type':'documents','id':job.document}},'signer':{'data':{'type':'signers','id':signer}}}
+                cs_request(cfg,'POST',path+'/requirements',cs_payload('requirements',{'action':'agree','role':'sign'},rel))
+                cs_request(cfg,'POST',path+'/requirements',cs_payload('requirements',{'action':'provide_evidence','auth':'email'},rel))
+            cs_request(cfg,'PATCH',path,{'data':{'id':job.envelope,'type':'envelopes','attributes':{'status':'running'}}})
+            job.phase='active';d.commit()
+            cs_request(cfg,'POST',path+'/notifications',cs_payload('notifications',{}))
+            job.phase='sent'
+            if job.mode=='production':x.signature='sent';x.signature_ref=job.envelope
+            audit(d,u,u.org_id,'clicksign.sent',{'id':rid,'mode':job.mode});d.commit()
+            return {'ok':True,'mode':job.mode}
+        except HTTPException:
+            if job.phase!='active':job.phase='check'
+            d.commit();raise
+    @app.get('/api/sv26/admin/{rid}/clicksign-status')
+    def clicksign_status(rid:str,c=Depends(ctx)):
+        d,u,_=c;role(u,managers);x=staff_case(d,u,rid);job=d.get(ClickJob,rid)
+        return {'phase':job.phase if job else '', 'mode':job.mode if job else '', 'configured':configured(click_config(d,u.org_id))}
+    @app.post('/api/sv26/admin/{rid}/clicksign-sync')
+    def sync_clicksign(rid:str,c=Depends(ctx)):
+        d,u,_=c;role(u,managers);x=staff_case(d,u,rid,True);job=d.get(ClickJob,rid);cfg=click_config(d,u.org_id)
+        if not job or not job.document or job.phase not in ('active','sent','signed','test_signed'):raise HTTPException(409,'Nenhum envio confirmado para sincronizar.')
+        if cfg['mode']!=job.mode or not configured(cfg):raise HTTPException(409,'Confira a configuração e ambiente da Clicksign.')
+        result=cs_request(cfg,'GET',cs_path(job)+'/documents/'+quote(job.document,safe='')).get('data',{})
+        status=result.get('attributes',{}).get('status')
+        signed_url=result.get('links',{}).get('files',{}).get('signed')
+        if status=='canceled':
+            job.phase='canceled'
+            if job.mode=='production':x.signature='cancelled'
+            d.commit();return {'status':'Cancelado'}
+        if status!='closed' or not signed_url:return {'status':'Aguardando documento assinado'}
+        if job.mode=='sandbox':
+            job.phase='test_signed';d.commit();return {'status':'Teste concluído; nenhum contrato real foi alterado'}
+        old=d.get(Doc,rid+':contract')
+        if not old:
+            url=urlparse(signed_url);host=url.hostname or ''
+            if url.scheme!='https' or url.username or url.password or url.port not in (None,443) or not (host.endswith('.amazonaws.com') or host.endswith('.clicksign.com')):raise HTTPException(502,'Endereço de download não reconhecido. Anexe o PDF manualmente.')
+            try:
+                with httpx.Client(timeout=20,follow_redirects=False) as client,client.stream('GET',signed_url) as response:
+                    response.raise_for_status();raw=bytearray()
+                    for chunk in response.iter_bytes():
+                        raw.extend(chunk)
+                        if len(raw)>5*1024*1024:raise HTTPException(413,'Contrato assinado acima de 5 MB; anexe manualmente.')
+            except httpx.HTTPError:raise HTTPException(502,'Não foi possível baixar o PDF assinado.') from None
+            if not raw.startswith(b'%PDF-'):raise HTTPException(502,'Documento assinado não retornou PDF.')
+            d.add(Doc(id=rid+':contract',org_id=u.org_id,case_id=rid,kind='contract',mime='application/pdf',data=crypto().encrypt(bytes(raw)),status='pending',created=utc()))
+        job.phase='signed';x.signature='signed';x.signature_ref=job.envelope
+        audit(d,u,u.org_id,'clicksign.signed_sync',{'id':rid});d.commit();return {'status':'Assinado — conferir documento'}
+)
         page:int=Field(default=1,ge=1,le=1000)
     @app.post('/api/sv26/clicksign-templates')
     def list_click_templates(b:ClickTemplateLookup,c=Depends(ctx)):
