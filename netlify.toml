@@ -1,0 +1,44 @@
+# SolarViewer CRM: the frontend is plain HTML/CSS/JS in static/ and needs no build step.
+# The FastAPI backend (server.py) can't run on Netlify and has to be hosted elsewhere.
+[build]
+  publish = "static"
+  command = ""
+
+# The HTML pages reference assets as /static/<file>
+[[redirects]]
+  from = "/static/*"
+  to = "/:splat"
+  status = 200
+
+# Proxy the API to the FastAPI backend. Uncomment this and set the backend URL once it's deployed.
+# [[redirects]]
+#   from = "/api/*"
+#   to = "https://YOUR-BACKEND-URL/api/:splat"
+#   status = 200
+#   force = true
+
+[[redirects]]
+  from = "/portal"
+  to = "/portal.html"
+  status = 200
+
+[[redirects]]
+  from = "/cliente"
+  to = "/client17.html"
+  status = 200
+
+[[redirects]]
+  from = "/administracao"
+  to = "/admin.html"
+  status = 200
+
+[[redirects]]
+  from = "/proposta"
+  to = "/quote.html"
+  status = 200
+
+# SPA fallback, same as the FastAPI catch-all route
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
