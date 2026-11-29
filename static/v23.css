@@ -165,3 +165,25 @@ html[data-theme=dark] .sv-heat-unseen{--heat-bg:#242d3b;--heat-ink:#bac6d9}
 @media(max-width:1150px){.sv-stage-switch{grid-template-columns:repeat(3,minmax(0,1fr))}.sv-stage-focus .kanban-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:740px){.sv-lead-command,#v240-calc .v240-main{grid-template-columns:1fr}.sv-stage-switch{grid-template-columns:repeat(2,minmax(0,1fr))}.sv-stage-switch button span{min-height:0}.sv-stage-focus .kanban-cards{grid-template-columns:1fr}.sv-area-section .sv-roof-canvas{height:245px}.sv-calendar-panel .v16-day{min-height:60px;padding:3px}.sv-calendar-panel .v16-day a{font-size:9px;overflow-wrap:anywhere}.sv-agenda-legend{gap:6px}}@media(prefers-reduced-motion:reduce){.sv-atmosphere *{animation:none!important}.sv-wind-stream svg{left:8%}.sv-snow-field i{top:calc(5% + mod(var(--i),4)*22%)}}
 
 .sv-map-filters{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.sv-map-filters button{border:1px solid var(--sv-border);background:var(--sv-panel);color:var(--sv-text);border-radius:8px;padding:7px 9px;font:inherit;font-size:12px;cursor:pointer}.sv-map-filters button[aria-pressed=true]{background:#7043b3;color:white;border-color:#7043b3}.sv-map-filters b{margin-left:4px;font-size:11px}.sv-map-filters>span{font-size:11px;color:var(--sv-muted);margin-left:auto}.sv-flame-bed svg{height:75px}.sv-flame-bed svg:nth-child(3n){height:96px}.sv-flame-bed svg:nth-child(3n+1){height:63px}.sv-flame-bed{bottom:25px;opacity:.82}.sv-flame-bed svg:nth-child(2n){animation-direction:alternate-reverse}
+
+/* 267: one purple board palette; only client contact rings retain their own colors. */
+.v231-board .v231-column{--stage-color:#8055c7!important}
+.v236-proposal.panel.v23-card[data-proposal-heat]{border-color:var(--quote-color)!important;background:var(--sv-panel)!important;box-shadow:0 4px 18px #20103912!important;overflow:hidden!important}
+.v236-proposal .sv-atmosphere,.v236-proposal .sv-card-weather{display:none!important}
+.v236-proposal .v23-card-actions{background:transparent!important;padding-bottom:14px}
+.v236-proposal .sv-heat{min-height:0;padding:8px 10px;gap:8px;background:transparent!important;border-color:color-mix(in srgb,var(--heat-edge) 55%,transparent)}
+.sv-heat-dot{width:8px;height:8px;border-radius:50%;flex:0 0 8px;background:var(--heat-icon,var(--heat-ink));opacity:.9}
+.v236-proposal .sv-edge-climate{position:absolute;z-index:3;pointer-events:none;left:0;right:0;bottom:0;height:18px;overflow:hidden;border-radius:0 0 12px 12px}
+.sv-edge-hot{background:linear-gradient(0deg,#ff8d3a 0 2px,#ffb04d26 2px,transparent 9px)}
+.sv-edge-hot i{position:absolute;bottom:-4px;width:9px;height:15px;border-radius:65% 45% 65% 45%;background:linear-gradient(0deg,#ff7c32,#ffc062 65%,#ffd28d);transform:rotate(-7deg);transform-origin:50% 100%;animation:sv267heat 1.7s ease-in-out infinite alternate}
+.sv-edge-hot i:nth-child(1){left:26%;height:11px;animation-delay:-.7s}.sv-edge-hot i:nth-child(2){left:49%;height:17px}.sv-edge-hot i:nth-child(3){left:72%;height:12px;animation-delay:-1.2s}
+.sv-edge-warm{background:linear-gradient(0deg,#dca34f 0 2px,#e2b15c24 2px,transparent 8px);animation:sv267warm 3.6s ease-in-out infinite}
+.sv-edge-cold,.sv-edge-frozen{background:linear-gradient(0deg,#83c6e9 0 2px,#bde7fa 2px,#d7f1ff80 5px,transparent 11px)}
+.sv-edge-cold i,.sv-edge-frozen i{position:absolute;bottom:0;width:12px;height:9px;background:linear-gradient(120deg,#e9faff,#82c9ee);clip-path:polygon(0 100%,20% 52%,44% 64%,60% 0,78% 51%,100% 100%);animation:sv267frost 3s ease-in-out infinite alternate}
+.sv-edge-cold i:nth-child(1),.sv-edge-frozen i:nth-child(1){left:22%;height:7px}.sv-edge-cold i:nth-child(2),.sv-edge-frozen i:nth-child(2){left:51%;animation-delay:-1s}.sv-edge-cold i:nth-child(3),.sv-edge-frozen i:nth-child(3){left:78%;height:6px;animation-delay:-2s}
+.sv-edge-frozen{background:linear-gradient(0deg,#71b6df 0 3px,#b8e4fa 3px,#d9f3ffb0 7px,transparent 15px)}
+.sv-edge-frozen i{height:15px;min-height:10px;width:17px}
+@keyframes sv267heat{from{transform:rotate(-7deg) scaleY(.72)}to{transform:rotate(8deg) scaleY(1.05)}}
+@keyframes sv267warm{0%,100%{opacity:.65}50%{opacity:1}}
+@keyframes sv267frost{from{transform:scaleY(.72);transform-origin:bottom}to{transform:scaleY(1);transform-origin:bottom}}
+@media(prefers-reduced-motion:reduce){.sv-edge-climate,.sv-edge-climate i{animation:none!important}}

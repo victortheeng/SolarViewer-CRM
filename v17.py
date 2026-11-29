@@ -129,9 +129,10 @@ def install(app,g):
         expiry=a.expires if a else p.created+timedelta(days=10)
         stamp=lambda x:x.isoformat()+"Z" if x else None
         now=utc();active=bool(a and a.last_active and (now-a.last_active).total_seconds()<45)
-        hours=max(0,(now-a.last_view).total_seconds()/3600) if a and a.last_view else None
-        heat='unseen' if hours is None else 'hot' if active or hours<(timing.hotHours if timing else 1) else 'warm' if hours<(timing.warmHours if timing else 24) else 'cold' if hours<(timing.coldHours if timing else 72) else 'frozen'
-        return {"id":p.id,"expires":stamp(expiry),"expired":expiry<=now,"sharedAt":stamp(a.shared) if a else None,"deliveredAt":stamp(a.delivered) if a else None,"lastView":stamp(a.last_view) if a else None,"views":a.views if a else 0,"active":active,"heat":heat,"validityDays":window.days if window else 10,"renewalDays":timing.validityDays if timing else 10}
+        recent=max((t for t in (a.last_view,a.last_active) if t is not None),default=None) if a else None
+        hours=max(0,(now-recent).total_seconds()/3600) if recent else None
+        heat='hot' if active else 'unseen' if hours is None else 'hot' if hours<max(1/60,timing.hotHours if timing else 1) else 'warm' if hours<(timing.warmHours if timing else 24) else 'cold' if hours<(timing.coldHours if timing else 72) else 'frozen'
+        return {"id":p.id,"expires":stamp(expiry),"expired":expiry<=now,"sharedAt":stamp(a.shared) if a else None,"deliveredAt":stamp(a.delivered) if a else None,"lastView":stamp(recent),"views":a.views if a else 0,"active":active,"heat":heat,"validityDays":window.days if window else 10,"renewalDays":timing.validityDays if timing else 10}
     @app.get("/api/v23/proposal-activity")
     def stats(c=Depends(ctx)):
         d,u,_=c;role(u,{"owner","admin","manager","seller"});out=[]
@@ -387,8 +388,10 @@ def install(app,g):
     @app.post('/api/v23/public/quote/activity')
     def public_activity(req:Request,first:bool=False,d=Depends(db)):
         l,p,s=access(d,req);a=activity(d,p);now=utc()
-        if (first or not a.last_view) and (not a.last_view or (now-a.last_view).total_seconds()>5):a.views+=1;a.last_view=now
-        if not a.last_active or (now-a.last_active).total_seconds()>=10:a.last_active=now
+        if first or not a.last_view:
+            if not a.last_view or (now-a.last_view).total_seconds()>5:a.views=(a.views or 0)+1
+            a.last_view=now
+        if first or not a.last_active or (now-a.last_active).total_seconds()>=10:a.last_active=now
         d.commit();return {'ok':True}
     @app.get('/api/v17/public/quote/pdf')
     def public_pdf(req:Request,d=Depends(db)):
