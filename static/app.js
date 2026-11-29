@@ -692,10 +692,17 @@ function svProposalHeat(a={}){
  return '<div class="sv-heat sv-heat-'+kind+'"><span class="sv-heat-dot" aria-hidden="true"></span><span class="sv-heat-text"><b>'+labels[kind]+'</b><small>'+(a.active?'Cliente com a proposta aberta':elapsed)+' · '+(a.views||0)+' acesso(s)</small></span></div>';
 }
 function sv270Fire(){
- const outer='M0 44C3 36 12 35 14 28C17 20 10 13 13 2C19 11 30 16 31 27C35 24 38 20 37 14C46 22 47 31 42 37C48 38 52 42 54 44Z';
- const inner='M7 44C10 36 20 34 21 27C23 20 21 16 20 12C28 20 29 26 28 32C33 29 35 27 36 23C40 31 37 37 44 44Z';
- const core='M17 44C19 39 26 36 26 30C31 36 30 39 35 44Z';
- return '<div class="sv270-fire" aria-hidden="true"><div class="sv270-flame-row">'+Array.from({length:32},(_,i)=>'<svg class="sv270-tongue" style="--flame-i:'+i+';--flame-scale:'+([.82,.98,.68,1,.76,.91][i%6])+';--flame-speed:'+([1.24,1.62,1.4,1.82,1.32,1.52][i%6])+'s" viewBox="0 0 54 44" aria-hidden="true" focusable="false"><g class="sv270-tongue-motion"><path fill="#f56b18" d="'+outer+'"/><path fill="#ffad25" d="'+inner+'"/><path fill="#ffe08a" d="'+core+'"/></g></svg>').join('')+'</div></div>';
+ // Each silhouette is drawn independently and retains its aspect ratio.
+ const shapes=[
+  ['M0 44C9 40 15 33 13 25C11 17 15 10 22 3C20 16 34 20 34 31C39 27 42 22 41 16C50 26 50 36 54 44Z','M8 44C18 36 20 28 20 19C27 24 29 31 27 36C35 33 39 30 40 26C43 35 46 39 49 44Z'],
+  ['M0 44C8 37 6 28 15 21C24 14 25 8 24 1C37 11 38 23 30 30C42 27 44 22 44 18C52 29 44 36 54 44Z','M10 44C17 38 17 31 23 25C27 21 29 16 28 12C35 20 33 31 29 34C37 33 42 30 44 27C44 36 48 40 51 44Z'],
+  ['M0 44C10 42 13 37 10 29C20 32 24 27 22 21C18 14 23 7 31 2C28 15 42 21 39 31C45 30 46 25 47 22C53 30 47 39 54 44Z','M8 44C20 38 27 34 26 28C22 20 28 15 30 13C31 23 38 26 35 34C40 36 46 34 47 30C47 39 51 42 54 44Z'],
+  ['M0 44C5 34 15 32 17 24C19 17 14 11 16 5C24 11 29 20 27 27C34 24 38 18 37 12C47 22 43 29 46 35L54 44Z','M9 44C18 39 23 34 23 27C28 31 34 27 36 22C40 29 39 34 44 38L49 44Z'],
+  ['M0 44C11 38 17 35 16 27C22 30 27 24 27 18C28 12 24 9 25 3C40 12 42 24 36 32C44 29 47 25 47 20C51 30 48 38 54 44Z','M10 44C21 39 29 33 30 27C31 21 30 18 29 15C37 24 34 32 33 35C40 34 43 30 45 28C45 36 47 40 51 44Z']
+ ];
+ // Irregular rhythm, not a repeating tall/short pattern.
+ const layout=[[1,19,0,1.75],[8,14,3,2.04],[15,17,1,1.63],[24,23,2,2.31],[31,16,4,1.87],[39,15,0,2.48],[47,20,3,1.96],[54,18,2,2.15],[62,14,1,1.78],[69,22,4,2.37],[78,16,2,1.92],[85,19,0,2.22],[92,15,3,1.69],[99,18,1,2.06]];
+ return '<div class="sv270-fire" aria-hidden="true"><div class="sv270-flame-row">'+layout.map(([left,height,shape,speed],i)=>'<svg class="sv270-tongue" style="--flame-x:'+left+'%;--flame-h:'+height+'px;--flame-w:'+Math.round(height*54/44)+'px;--flame-speed:'+speed+'s;--flame-delay:-'+((i*0.37+shape*.19)%2).toFixed(2)+'s" viewBox="0 0 54 44" aria-hidden="true" focusable="false"><g class="sv270-tongue-motion"><path fill="#f47a24" d="'+shapes[shape][0]+'"/><path fill="#ffbd49" d="'+shapes[shape][1]+'"/></g></svg>').join('')+'</div></div>';
 }
 function svProposalAtmosphere(a={}){
  if(a.heat==='hot')return sv270Fire();
