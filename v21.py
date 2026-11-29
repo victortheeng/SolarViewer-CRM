@@ -165,7 +165,7 @@ def install(app,g):
             kind=plain(p.get('kind',''));p={**p,'power':power,'price':price,'stock':int(stock)}
             if ('modulo' in kind or 'painel' in kind) and power<=2000:modules.append(p)
             elif body.systemType=='Off-grid' and 'inversor' in kind and 'off grid' in plain(p.get('name','')+' '+p.get('model','')+' '+kind).replace('-',' '):inverters.append(p)
-            elif body.systemType!='Off-grid' and 'inversor' in kind and (('hibrid' in plain(p.get('name','')+' '+p.get('model','')+' '+kind)) == (body.systemType in ('Off-grid / Híbrido','Híbrido'))):inverters.append(p)
+            elif body.systemType!='Off-grid' and 'inversor' in kind and 'off grid' not in plain(p.get('name','')+' '+p.get('model','')+' '+kind).replace('-',' ') and (('hibrid' in plain(p.get('name','')+' '+p.get('model','')+' '+kind)) == (body.systemType in ('Off-grid / Híbrido','Híbrido'))):inverters.append(p)
         best=[]
         for m in modules:
             n=math.ceil(body.kwp*1000/m['power']-1e-9);dc=n*m['power']/1000

@@ -82,7 +82,9 @@ def install(app,g):
         audit(d,u,u.org_id,'admin.units',{'id':rid});d.commit();return detail(d,x)
     @app.post('/api/sv26/admin/{rid}/link')
     def new_link(rid:str,c=Depends(ctx)):
-        d,u,_=c;x=staff_case(d,u,rid);crypto();token=secrets.token_urlsafe(40);x.token_hash=hashlib.sha256(token.encode()).hexdigest();x.expires=utc()+timedelta(days=7);audit(d,u,u.org_id,'admin.upload_link',{'id':rid});d.commit();return {'path':'/documentacao#'+token}
+        d,u,_=c;x=staff_case(d,u,rid);crypto()
+        if x.released:raise HTTPException(409,'Dossiê liberado. Reabra a conferência antes de emitir outro link.')
+        token=secrets.token_urlsafe(40);x.token_hash=hashlib.sha256(token.encode()).hexdigest();x.expires=utc()+timedelta(days=7);audit(d,u,u.org_id,'admin.upload_link',{'id':rid});d.commit();return {'path':'/documentacao#'+token}
     @app.delete('/api/sv26/admin/{rid}/link')
     def revoke(rid:str,c=Depends(ctx)):
         d,u,_=c;x=staff_case(d,u,rid);x.token_hash=None;x.expires=None;audit(d,u,u.org_id,'admin.revoke_link',{'id':rid});d.commit();return {'ok':True}

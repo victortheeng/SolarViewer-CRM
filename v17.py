@@ -38,6 +38,10 @@ class Quote(BaseModel):
     cardBrand:str=Field(default='Visa',pattern='^(Visa|Mastercard|Elo|Amex)$')
     cardMonths:int=Field(default=12,ge=1,le=12)
     passCardFee:bool=True
+    criticalKwhDay:float=Field(default=0,ge=0,le=100000)
+    autonomyDays:float=Field(default=1,gt=0,le=30)
+    batteryDod:float=Field(default=80,gt=0,le=100)
+    batteryEfficiency:float=Field(default=90,gt=0,le=100)
     extraDiscount:float=Field(default=0,ge=0,le=1e8)
     systemType:str=Field(default='On-grid',pattern='^(On-grid|Off-grid / Híbrido|Off-grid|Híbrido)$')
     sizingMode:str=Field(default='kwp',pattern='^(kwp|kwh)$')
@@ -319,7 +323,7 @@ def install(app,g):
         if price<=0 or price>Decimal('1000000000'):raise HTTPException(422,'Preço final inválido.')
         p={'leadId':body.leadId,'kwp':body.kwp,'consumption':body.consumption,'tariff':body.tariff,'hsp':body.hsp,'losses':body.losses,'price':float(price),'cost':float(cost),'status':'Rascunho','panels':panels,'moduleModel':', '.join(models)[:300],'inverter':', '.join(inverters)[:300],'paymentTerms':body.paymentTerms,'notes':body.notes}
         r=Record(org_id=u.org_id,kind='proposals',body=json.dumps(p,ensure_ascii=False));d.add(r);d.flush();init_validity(d,r)
-        s={**p,'id':r.id,'items':items,'equipmentTotal':float(total),'labor':body.labor,'expenses':body.expenses,'marginPct':body.marginPct,'discount':body.discount,'quotedAt':utc().isoformat()+'Z','revisesId':body.revisesId,'costBreakdown':breakdown,**body.model_dump(include={'pricingMode','extraDiscount','systemType','sizingMode','phases','deliveryCity','roofType','commercialVersion','discountPct','bank','entry','bankRate','bankMonths','cardBrand','cardMonths','passCardFee'})}
+        s={**p,'id':r.id,'items':items,'equipmentTotal':float(total),'labor':body.labor,'expenses':body.expenses,'marginPct':body.marginPct,'discount':body.discount,'quotedAt':utc().isoformat()+'Z','revisesId':body.revisesId,'costBreakdown':breakdown,**body.model_dump(include={'pricingMode','extraDiscount','systemType','sizingMode','phases','deliveryCity','roofType','commercialVersion','discountPct','bank','entry','bankRate','bankMonths','cardBrand','cardMonths','passCardFee','criticalKwhDay','autonomyDays','batteryDod','batteryEfficiency'})}
         d.add(Snapshot(id=r.id,org_id=u.org_id,body=json.dumps(s,ensure_ascii=False)))
         if claim:claim.quote_id=r.id
         audit(d,u,u.org_id,'quote.build',{'id':r.id});d.commit();return {**p,'id':r.id}
