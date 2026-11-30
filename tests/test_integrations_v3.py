@@ -113,3 +113,15 @@ def test_prospect_tavily_cache_and_quota(monkeypatch):
     assert c.post('/api/prospect/radar',json=b).status_code==200
     assert c.post('/api/prospect/radar',json={**b,'city':'Olinda'}).status_code==429
     assert len(calls)==1 and calls[0]['json']['search_depth']=='basic'
+
+
+def test_prospect_cadence_social_and_open_segment():
+    c=account();other=account();p=c.post('/api/prospect',json={'name':'Clínica exemplo','city':'Recife','uf':'PE','segment':'Clínicas odontológicas'}).json();rid=p['id'];base='/api/prospect/'+rid
+    assert len(c.post('/api/prospect/radar',json={'city':'Recife','uf':'PE','segment':'Clínicas odontológicas'}).json()['local'])==1
+    assert other.post(base+'/cadence',json={'kind':'standard'}).status_code==404
+    r=c.post(base+'/cadence',json={'kind':'standard'});assert r.status_code==200,r.text
+    assert len(r.json()['cadence'])==4
+    assert c.post(base+'/cadence',json={'kind':'short'}).status_code==409
+    r=c.post(base+'/cadence/done',json={'index':0});assert r.json()['status']=='Abordado' and r.json()['cadence'][0]['done']
+    assert c.post(base+'/instagram',json={'instagram':'https://instagram.com/clinica.exemplo'}).json()['instagram']=='clinica.exemplo'
+    assert c.post(base+'/instagram',json={'instagram':'javascript:alert(1)'}).status_code==422
