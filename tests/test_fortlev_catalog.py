@@ -182,3 +182,41 @@ def test_flat_single_product_price_and_available():
     p=normalize_component({"id":"a","code":"A","name":"Painel"},"cd")
     result=merge_single_products([p],[{"id":"a","name":"Painel","single_price":120,"available_to_reserve":7}],"cd",{})
     assert result[0]["price"]==120 and result[0]["stock"]==7
+
+
+def test_catalog_calls_commercial_route_with_login_location(monkeypatch):
+    from helpers_v5 import test_account as account
+    from fortlev_catalog import PartnerAPI
+    c,oid,_=account()
+    monkeypatch.setenv("FORTLEV_ORG_ID",oid)
+    monkeypatch.setenv("FORTLEV_USERNAME","fake")
+    monkeypatch.setenv("FORTLEV_PASSWORD","fake")
+    monkeypatch.setenv("FORTLEV_DISTRIBUTION_CENTER","cd")
+    def login(self):
+        self.token="test-only";self.city={"id":"city","distribution_center":"cd"}
+    calls=[]
+    def pages(self,path,params=None):
+        calls.append((path,params))
+        if path=="/component/":return [{"id":"a","name":"Painel","code":"A","family":"module"}]
+        if path=="/order/single/list-products":
+            assert params=={"distribution_center":"cd","city_id":"city"}
+            return [{"component":{"id":"a","code":"A"},"quantity":1,"final_price":321.50,"available_to_reserve":6}]
+        return []
+    monkeypatch.setattr(PartnerAPI,"login",login)
+    monkeypatch.setattr(PartnerAPI,"pages",pages)
+    response=c.get("/api/fortlev/catalog?refresh=true")
+    assert response.status_code==200,response.text
+    assert response.json()[0]["price"]==321.5 and response.json()[0]["stock"]==6
+    assert ("/order/single/list-products",{"distribution_center":"cd","city_id":"city"}) in calls
+
+def test_kit_optional_city_and_surface():
+    import httpx
+    from fortlev_catalog import PartnerAPI
+    import json
+    def handler(req):
+        if req.url.path.endswith("/login"):return httpx.Response(200,json={"access_token":"test"})
+        assert req.url.path=="/api/partner/order/"
+        assert json.loads(req.content)=={"target_power":5,"phase":1,"voltage":"127"}
+        return httpx.Response(200,json=[])
+    a=PartnerAPI("test","test",httpx.MockTransport(handler))
+    assert a.candidates(5,1,"127",None,None)==[]
