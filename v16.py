@@ -449,14 +449,30 @@ def install(app,g,admin_context):
         from urllib.parse import quote
         return Response(base64.b64decode(x.data),media_type=x.mime,headers={'Content-Disposition':"attachment; filename*=UTF-8''"+quote(x.name)})
     @app.get('/api/v16/lookup/{kind}/{number}')
-    async def lookup(kind:str,number:str,c=Depends(ctx)):
-        n=re.sub(r'\D','',number);url=('https://viacep.com.br/ws/'+n+'/json/' if kind=='cep' and len(n)==8 else 'https://brasilapi.com.br/api/cnpj/v1/'+n if kind=='cnpj' and len(n)==14 else '')
-        if not url:raise HTTPException(422,'Número inválido')
-        try:
-            async with httpx.AsyncClient(timeout=8,follow_redirects=False) as client:r=await client.get(url);r.raise_for_status();x=r.json()
-            if x.get('erro'):raise ValueError()
-            return {k:x.get(k) for k in ('logradouro','bairro','localidade','uf','municipio','razao_social','nome_fantasia','cep') if k in x}
-        except (httpx.HTTPError,ValueError):raise HTTPException(502,'Consulta indisponível ou cadastro não encontrado.')
+    async def lookup(kind:str,number:str,req:Request,c=Depends(ctx)):
+        g['req_role'](c[1],{'owner','admin','manager','seller'})
+        n=re.sub(r'[.\-/\s]','',number).upper()
+        if kind=='cep' and re.fullmatch(r'[0-9]{8}',n):
+            urls=[('ViaCEP','https://viacep.com.br/ws/'+n+'/json/')]
+        elif kind=='cnpj' and re.fullmatch(r'[A-Z0-9]{12}[0-9]{2}',n):
+            urls=([('BrasilAPI','https://brasilapi.com.br/api/cnpj/v1/'+n)] if n.isdigit() else [])+[('OpenCNPJ','https://api.opencnpj.com.br/cnpj/'+n)]
+        else:raise HTTPException(422,'Número inválido')
+        g['throttle'](req,'public-lookup:'+c[1].id)
+        fields=('logradouro','numero','complemento','bairro','localidade','uf','municipio','razao_social','nome_fantasia','cep','data_inicio_atividade','cnae_fiscal','cnae_fiscal_descricao','descricao_situacao_cadastral','porte')
+        async with httpx.AsyncClient(timeout=8,follow_redirects=False) as client:
+            for source,url in urls:
+                try:
+                    r=await client.get(url);r.raise_for_status();x=r.json()
+                    if not isinstance(x,dict) or x.get('erro'):continue
+                    if source=='OpenCNPJ':
+                        e=x.get('estabelecimento') or {}
+                        if not isinstance(e,dict) or not x.get('razao_social'):continue
+                        cnae=e.get('atividade_principal') or {}
+                        x={**e,'razao_social':x.get('razao_social'),'municipio':(e.get('cidade') or {}).get('nome'),'uf':(e.get('estado') or {}).get('sigla'),'porte':(x.get('porte') or {}).get('descricao'),'descricao_situacao_cadastral':e.get('situacao_cadastral'),'cnae_fiscal':cnae.get('id'),'cnae_fiscal_descricao':cnae.get('descricao')}
+                    if kind=='cnpj' and not x.get('razao_social'):continue
+                    return {**{k:x[k] for k in fields if isinstance(x.get(k),(str,int,float))},'source':source}
+                except (httpx.HTTPError,ValueError,TypeError,AttributeError):continue
+        raise HTTPException(502,'Consulta indisponível ou cadastro não encontrado nas fontes públicas.')
 
     def draft_key(u,kind):return 'draft:'+u.org_id+':'+u.id+':'+kind
     @app.get('/api/v16/drafts/{kind}')
