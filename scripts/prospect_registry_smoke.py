@@ -15,10 +15,11 @@ def main():
         print('Registry filter HTTP',r.status_code,flush=True)
         r.raise_for_status()
         q=Radar(city='Paulista',uf='PE',segment='Supermercados')
-        candidates=[company(x,q,score) for x in items(r.json())]
+        candidates=[company(x,q,score,active_filter=True,municipality=code) for x in items(r.json())]
         count=sum(x is not None for x in candidates)
         print('Registry accepted company records:',count,flush=True)
         if count<1:
-            obj=r.json();print('Filter structure:', list(obj) if isinstance(obj,dict) else type(obj).__name__, 'first row keys:',list(items(obj)[0]) if items(obj) and isinstance(items(obj)[0],dict) else [],flush=True)
+            obj=r.json();print('Filter example locality/CNAE:', [(x.get('uf'),x.get('municipio'),x.get('cnae')) for x in items(obj)[:1] if isinstance(x,dict)],flush=True)
+            print('Filter structure:', list(obj) if isinstance(obj,dict) else type(obj).__name__, 'first row keys:',list(items(obj)[0]) if items(obj) and isinstance(items(obj)[0],dict) else [],flush=True)
             raise RuntimeError('No compatible active company records returned')
 if __name__=='__main__':main()
