@@ -52,7 +52,7 @@ with sync_playwright() as p:
  def mock_pages(self,path,params=None):
   if path=='/manufacturer/':return [{'id':'maker-a','name':'Fabricante oficial teste'}]
   if path=='/component/all':return [{'id':'ft-browser-a','name':'Módulo Fortlev teste','manufacturer':'maker-a','image':{'key':'panel.png','path':'https://cdn.example.com/fortlev-panel.png'},'tech_data':{'stc':{'p_max':620}},'family':'module'}]
-  return [{'id':'ft-browser-a','name':'Módulo Fortlev teste','code':'FT-A','family':'module','erp_infos':{'single_price':300,'available_to_reserve':40}},{'id':'ft-browser-b','name':'Inversor Fortlev teste','code':'FT-B','family':'inverter','erp_infos':[{'distribution_center':'cd','single_price':2500,'available_to_reserve':2,'is_active':True}]},{'id':'ft-browser-c','name':'Bateria Fortlev teste','code':'FT-C','family':'battery','erp_infos':{'single_price':4000,'available_to_reserve':1}},{'id':'ft-browser-d','name':'Parafuso Fortlev teste','code':'FT-D','family':'dependency','erp_infos':{'single_price':1,'available_to_reserve':999}},{'id':'ft-browser-e','name':'Estrutura Fortlev teste','code':'FT-E','family':'structure','erp_infos':{'single_price':50,'available_to_reserve':500}}]
+  return [{'id':'ft-browser-a','name':'Módulo Fortlev teste','code':'FT-A','family':'module','erp_infos':{'single_price':300,'available_to_reserve':40}},{'id':'ft-browser-b','name':'Inversor Fortlev teste','code':'FT-B','family':'inverter','erp_infos':[{'distribution_center':'cd','single_price':2500,'available_to_reserve':2,'is_active':True}]},{'id':'ft-browser-c','name':'Bateria Fortlev teste','code':'FT-C','family':'battery','erp_infos':{'single_price':4000,'available_to_reserve':1}},{'id':'ft-browser-d','name':'Parafuso Fortlev teste','code':'FT-D','family':'dependency','erp_infos':{'single_price':1,'available_to_reserve':999}},{'id':'ft-browser-e','name':'Estrutura Fortlev teste','code':'FT-E','family':'structure','erp_infos':{'single_price':50,'available_to_reserve':500}},{'id':'ft-browser-f','name':'BOMBA SOLAR SUBMERSA teste','code':'FT-F','family':'inverter','erp_infos':{'single_price':1000,'available_to_reserve':10}},{'id':'ft-browser-g','name':'BOARD PS2 MAIN BOARD','code':'FT-G','family':'inverter','erp_infos':{'single_price':200,'available_to_reserve':10}},{'id':'ft-browser-h','name':'Inversor sem preço teste','code':'FT-H','family':'inverter'},{'id':'ft-browser-i','name':'Inversor preço sem estoque teste','code':'FT-I','family':'inverter','erp_infos':{'single_price':5000}}]
  page.route('https://cdn.example.com/fortlev-panel.png',lambda r:r.fulfill(status=200,content_type='image/png',body=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jK5sAAAAASUVORK5CYII=')))
  page.evaluate("location.hash='/marketplace'")
  page.wait_for_selector('[data-ft=connect]')
@@ -69,7 +69,16 @@ with sync_playwright() as p:
   assert '620 W' in product.text_content() and '40 un. disponíveis' in product.text_content()
   assert '300,00' in product.text_content()
   assert product.locator('img').get_attribute('src')=='https://cdn.example.com/fortlev-panel.png'
-  assert '3 com preço' in page.locator('.ft-catalog-banner').text_content()
+  assert '4 equipamentos com preço comercial' in page.locator('.ft-catalog-banner').text_content()
+  assert page.locator('#ft-available').is_checked()
+  assert page.locator('.v17-product:has-text("BOMBA SOLAR SUBMERSA teste")').count()==0
+  assert page.locator('.v17-product:has-text("BOARD PS2 MAIN BOARD")').count()==0
+  assert page.locator('.v17-product:has-text("Inversor sem preço teste")').count()==0
+  assert 'Estoque sob consulta' in page.locator('.v17-product:has-text("Inversor preço sem estoque teste")').text_content()
+  page.locator('#ft-available').uncheck()
+  assert page.locator('.v17-product:has-text("Inversor sem preço teste")').count()==1
+  assert page.locator('.v17-product:has-text("BOMBA SOLAR SUBMERSA teste")').count()==0
+  page.locator('#ft-available').check()
   assert page.locator('.v17-product:has-text("Bateria Fortlev teste")').count()==1
   assert page.locator('.v17-product:has-text("Parafuso Fortlev teste")').count()==0
   assert page.locator('.v17-product:has-text("Estrutura Fortlev teste")').count()==0
