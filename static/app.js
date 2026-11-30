@@ -1175,10 +1175,6 @@ let sv273NoticeBusy=false;
 async function sv273Notices(){const box=$('[data-sv273-notif]');if(!box||!session||sv273NoticeBusy||!['owner','admin','manager','seller','administrative'].includes(session.user.role))return;sv273NoticeBusy=true;try{const rows=await api('/api/sv26/notifications');if(!box.isConnected)return;box.hidden=!rows.length;box.textContent=rows.length>99?'99+':String(rows.length)}catch{}finally{sv273NoticeBusy=false}}
 setInterval(sv273Notices,45000);
 
-start();
-})();
-
-
 // SolarViewer prospecting: every external query is explicit and budgeted server-side.
 const svPSegments=['Supermercados','Padarias','Academias','Indústrias','Restaurantes','Farmácias','Hotéis e pousadas','Postos de combustível','Outros'];
 const svPUFs='AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
@@ -1214,3 +1210,6 @@ document.addEventListener('submit',async e=>{const f=e.target;if(!['svp-radar','
  else if(f.id==='svp-import'){const file=f.elements.file.files[0];if(!file||file.size>300000)throw Error('Arquivo acima de 300 KB');const x=await request('/api/prospect/import',{csvText:await file.text()});close();await refresh();toast(x.processed+' registros processados')}
  else {const id=f.dataset.id,lead=f.dataset.lead==='yes';const x=await request('/api/prospect/'+(lead?'lead/':'')+encodeURIComponent(id)+(lead?'/intelligence':'/analysis'),formObject(f));if(lead)await svPLead(id);else{staged.prospects=(staged.prospects||[]).map(y=>y.id===id?x:y);svPProfile(x)}toast('Análise atualizada')}
  }catch(err){toast(err.message,true)}finally{b.disabled=false}},true);
+
+start();
+})();
