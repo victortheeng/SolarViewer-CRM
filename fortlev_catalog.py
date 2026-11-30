@@ -185,6 +185,17 @@ class PartnerAPI:
         sizing={"target_power":power} if power is not None else {"consume":consume}
         return self.call("POST","/order/",json={**sizing,"phase":phase,"voltage":voltage,**({"brazilian_city":city} if city else {}),**({"surface":surface} if surface else {})})
 
+def upstream_reason(response):
+    # Classify business errors without logging arbitrary upstream payloads.
+    try:
+        detail=response.json().get("detail")
+        value=re.sub(r"[^a-z0-9]","",unicodedata.normalize("NFKD",detail.lower()).encode("ascii","ignore").decode()) if isinstance(detail,str) else ""
+    except (ValueError,AttributeError):value=""
+    if any(x in value for x in ("nenhumkit","kitsnaoencontrados","kitnaoencontrado","nokits","nokitfound","nosystems","nenhumsistema","semkits","noorders","nenhumpedido","naofoiencontradonenhum","noinverter","nenhuminversor","nosuitable","nocompatible")):return "no_match"
+    if any(x in value for x in ("cidade","municipio","city")):return "city"
+    if any(x in value for x in ("estrutura","surface")):return "surface"
+    return "unknown"
+
 def query_kits(a,power,phase,voltage,city,surface,consume=None):
     """Never change electrical configuration to obtain a result."""
     logger=logging.getLogger("fortlev")
@@ -194,20 +205,27 @@ def query_kits(a,power,phase,voltage,city,surface,consume=None):
         orders=invoke(city)
     except httpx.HTTPStatusError as first:
         code=first.response.status_code
+        reason=upstream_reason(first.response)
+        logger.warning("Fortlev kit upstream reason=%s",reason)
         logger.warning("Fortlev kit upstream error: status=%s phase=%s voltage=%s power=%s consume=%s city_present=%s surface_present=%s",code,phase,voltage,power,consume,bool(city),bool(surface))
         # Some accounts require an explicit city despite the documented default.
         default_city=ident(a.city) or None
-        if not city and default_city and code in (400,422,500,502,503):
+        if not city and default_city and code in (400,404,422,500,502,503):
             try:
                 orders=invoke(default_city)
             except httpx.HTTPStatusError as second:
                 code=second.response.status_code
+                reason=upstream_reason(second.response)
+                logger.warning("Fortlev kit upstream retry reason=%s",reason)
                 logger.warning("Fortlev kit upstream retry: status=%s phase=%s voltage=%s",code,phase,voltage)
-                raise kit_upstream_error(code) from None
+                if code==404 and reason=="no_match":return []
+                raise kit_upstream_error(code,reason) from None
             except (httpx.RequestError,ValueError,KeyError,TypeError) as exc:
                 logger.warning("Fortlev kit retry failed: %s",type(exc).__name__)
                 raise HTTPException(502,"Não foi possível concluir a consulta à Fortlev. Tente novamente.") from None
-        else:raise kit_upstream_error(code) from None
+        else:
+            if code==404 and reason=="no_match":return []
+            raise kit_upstream_error(code,reason) from None
     except (httpx.RequestError,ValueError,KeyError,TypeError) as exc:
         logger.warning("Fortlev kit request failed: type=%s phase=%s voltage=%s",type(exc).__name__,phase,voltage)
         raise HTTPException(502,"Não foi possível concluir a consulta à Fortlev. Tente novamente.") from None
@@ -216,7 +234,11 @@ def query_kits(a,power,phase,voltage,city,surface,consume=None):
         raise HTTPException(502,"A Fortlev retornou um formato de kits inesperado.")
     return orders
 
-def kit_upstream_error(code):
+def kit_upstream_error(code,reason="unknown"):
+    if code==404:
+        if reason=="city":return HTTPException(422,"A Fortlev não localizou a cidade vinculada à consulta. Confira a cidade cadastrada na conta.")
+        if reason=="surface":return HTTPException(422,"A Fortlev não localizou ou não aceitou a estrutura selecionada. Escolha outra estrutura compatível.")
+        return HTTPException(422,"A Fortlev retornou 404 para esta combinação. Não foi possível confirmar um kit compatível. Ajuste a potência ou confira a estrutura, mantendo a fase e tensão reais da instalação.")
     if code in (400,422):return HTTPException(422,f"A Fortlev recusou os parâmetros (HTTP {code}). Confira potência, fase, tensão e estrutura; nenhuma configuração foi alterada automaticamente.")
     if code in (401,403):return HTTPException(502,f"A Fortlev recusou a autorização (HTTP {code}). Confira a conexão da conta.")
     if code==429:return HTTPException(503,"Limite de consultas da Fortlev atingido. Tente novamente mais tarde.")
