@@ -366,6 +366,11 @@ def install(app,g):
             if not target or len(target)>120 or any(c in target for c in '{}\r\n') or source not in click_fields or target in result:raise HTTPException(422,'Vínculo de variável inválido na linha '+str(i)+'. Confira os nomes e campos do CRM.')
             result[target]=source
         return result
+    def clicksign_person_name(value,label):
+        name=' '.join(unicodedata.normalize('NFC',str(value or '')).split())
+        if len(name.split())<2 or any(c.isnumeric() for c in name) or any(not any(c.isalpha() for c in part) for part in name.split()):
+            raise HTTPException(422,'Nome do '+label+' inválido para assinatura. Informe nome e sobrenome reais, sem números.')
+        return name
     class ClickConfig(BaseModel):
         token:str=Field(default='',max_length=2000)
         template:str=Field(default='',max_length=80)
@@ -392,6 +397,7 @@ def install(app,g):
         prior=click_config(d,u.org_id)
         if not b.token.strip() and prior['mode']!=b.mode:raise HTTPException(422,'Informe o token do ambiente selecionado.')
         vals=b.model_dump();vals['token']=b.token.strip() or prior['token']
+        vals['company_name']=clicksign_person_name(b.company_name,'representante da empresa')
         if not vals['token']:raise HTTPException(422,'Informe o token Clicksign.')
         parse_click_map(b.field_map)
         if d.get(ContractTemplate,u.org_id):cs_request(vals,'GET','/envelopes?page%5Bsize%5D=1')
@@ -606,6 +612,8 @@ def install(app,g):
         if prior_job and prior_job.mode!='sandbox' and (prior_job.phase!='check' or not b.prior_checked):
             raise HTTPException(409,'Já existe uma tentativa de envio. Confira o status antes de repetir.')
         if x.signature=='signed':raise HTTPException(409,'Contrato já assinado.')
+        customer_name=clicksign_person_name(pr.name,'cliente')
+        representative_name=clicksign_person_name(cfg['company_name'],'representante da empresa')
         # API v3 expects the Brazilian CPF as a string in its canonical masked format.
         cpf_digits=re.sub(r'[^0-9]','',pr.cpf or '')
         if not cpf_valid(cpf_digits):raise HTTPException(422,'Confira o CPF válido do cliente antes de enviar.')
@@ -663,8 +671,9 @@ def install(app,g):
             job.envelope=cs_id(cs_request(cfg,'POST','/envelopes',cs_payload('envelopes',{'name':'Contrato SolarViewer '+rid,'auto_close':True})));d.commit()
             path=cs_path(job)
             job.document=cs_id(cs_request(cfg,'POST',path+'/documents',cs_payload('documents',doc_attrs)));d.commit()
-            for attrs,auth in [({'name':pr.name,'email':pr.email,'phone_number':phone,'has_documentation':True,'documentation':cpf_clicksign,'communicate_events':{'signature_request':'whatsapp','signature_reminder':'none','document_signed':'whatsapp'}},'whatsapp'),({'name':cfg['company_name'],'email':cfg['company_email'],'communicate_events':{'signature_request':'email','signature_reminder':'email','document_signed':'email'}},'email')]:
-                signer=cs_id(cs_request(cfg,'POST',path+'/signers',cs_payload('signers',attrs)))
+            for attrs,auth,party in [({'name':customer_name,'email':pr.email,'phone_number':phone,'has_documentation':True,'documentation':cpf_clicksign,'communicate_events':{'signature_request':'whatsapp','signature_reminder':'none','document_signed':'whatsapp'}},'whatsapp','cliente'),({'name':representative_name,'email':cfg['company_email'],'communicate_events':{'signature_request':'email','signature_reminder':'email','document_signed':'email'}},'email','representante da empresa')]:
+                try:signer=cs_id(cs_request(cfg,'POST',path+'/signers',cs_payload('signers',attrs)))
+                except HTTPException as e:raise HTTPException(e.status_code,'Falha no signatário ('+party+'): '+str(e.detail)) from None
                 rel={'document':{'data':{'type':'documents','id':job.document}},'signer':{'data':{'type':'signers','id':signer}}}
                 cs_request(cfg,'POST',path+'/requirements',cs_payload('requirements',{'action':'agree','role':'sign'},rel))
                 cs_request(cfg,'POST',path+'/requirements',cs_payload('requirements',{'action':'provide_evidence','auth':auth},rel))
