@@ -19,12 +19,12 @@ jobs:
           node-version: '22'
       - run: sudo apt-get update -qq && sudo apt-get install -y tesseract-ocr tesseract-ocr-por
       - run: pip install -r requirements.txt -r requirements-dev.txt
-      - run: python -m py_compile prospect_extract.py prospecting.py server.py
+      - run: python -m py_compile prospect_extract.py prospect_registry.py prospecting.py server.py
       - run: node --check static/app.js && node --check static/quote.js
       - run: python -m playwright install --with-deps chromium
       - run: python tests/browser_v23.py
         if: always()
-      - run: python -m pytest -q tests/test_prospect_extract.py tests/test_prospecting_acceptance.py tests/test_integrations_v3.py
+      - run: python -m pytest -q tests/test_prospect_registry.py tests/test_prospect_extract.py tests/test_prospecting_acceptance.py tests/test_integrations_v3.py
         if: always()
       - run: python -m pytest -q tests/test_brand_v22.py
         if: always()
@@ -32,3 +32,15 @@ jobs:
         if: always()
       - run: python -m pytest -q tests
         if: always()
+
+  public-registry-smoke:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: PYTHONPATH=. python scripts/prospect_registry_smoke.py

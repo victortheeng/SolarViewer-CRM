@@ -8,7 +8,7 @@ from pydantic import BaseModel,Field
 from sqlalchemy import Table,Column,String,Integer,MetaData,select,update
 from sqlalchemy.exc import IntegrityError
 
-CAPS={'tavily':900,'hunter':45,'cnpj':500,'ibge':100,'osm':60}
+CAPS={'tavily':900,'hunter':45,'cnpj':500,'ibge':100,'osm':60,'registry':180,'prospect_ai':90,'aneel':30}
 SEGMENTS={'Supermercados':40,'Padarias':36,'Academias':32,'Indústrias':40,'Restaurantes':32,'Farmácias':28,'Hotéis e pousadas':38,'Postos de combustível':30,'Outros':15}
 class Radar(BaseModel):
     city:str=Field(min_length=2,max_length=100)
@@ -62,7 +62,7 @@ def safe_url(v):
     except (TypeError,ValueError):return ''
 def text(v,n=180):return str(v or '')[:n]
 def score(p):
-    energy=SEGMENTS.get(p.get('segment'),15)
+    energy=next((v for k,v in SEGMENTS.items() if normalized(k)==normalized(p.get('segment'))),15)
     # Missing data gets no points; this is a prioritization heuristic, not consumption or sale probability.
     size={'DEMAIS':20,'EMPRESA DE PEQUENO PORTE':12,'MICRO EMPRESA':6,'MICROEMPRESA':6}.get(str(p.get('porte','')).upper(),0)
     age=0
@@ -71,7 +71,13 @@ def score(p):
     contact=(8 if p.get('phone') else 0)+(7 if p.get('email') or p.get('website') else 0)
     region=10 if p.get('city') and p.get('uf') else 0
     parts={'Segmento':energy,'Porte informado':size,'Tempo de atividade':age,'Contato disponível':contact,'Localização informada':region}
-    return {'total':sum(parts.values()),'parts':parts,'estimate':True,'energy':'Potencial do segmento; consumo real não confirmado'}
+    segment=normalized(p.get('segment'))
+    reasons=[]
+    if any(x in segment for x in ('supermerc','atacarej','mercado','padari','farmac','restaur','hotel')):reasons.append('Investigar refrigeração e operação durante o dia.')
+    if any(x in segment for x in ('academ','clinic','odont','hotel','industr')):reasons.append('Investigar climatização e equipamentos em funcionamento.')
+    if not reasons:reasons.append('Confirmar horários de funcionamento e equipamentos de maior consumo.')
+    reasons+=['Solicitar conta de energia e verificar área disponível para instalação.','Não há confirmação de consumo, telhado ou sistema fotovoltaico existente.']
+    return {'total':sum(parts.values()),'parts':parts,'estimate':True,'energy':'Potencial do segmento; consumo real não confirmado','reasons':reasons}
 def normalized(s):
     return ''.join(c for c in unicodedata.normalize('NFKD',str(s or '').casefold()) if not unicodedata.combining(c)).strip()
 def category_filters(segment):
@@ -157,6 +163,43 @@ def install(app,g):
                 if not isinstance(x,(dict,list)):raise ValueError()
                 return x
         except (httpx.HTTPError,ValueError):raise HTTPException(502,'Fonte externa indisponível ou credencial inválida.') from None
+    def registry_enabled():return os.getenv('SV_REGISTRY_ENABLED','0').strip().lower() in ('1','true','yes')
+    async def registry_search(d,u,b):
+        from prospect_registry import BASE,codes,items,municipality_code,company
+        if not registry_enabled():return []
+        cnaes=codes(b.segment)
+        if not cnaes:return []
+        code=''
+        for row in rows(d,u,'prospect_registry_city'):
+            v=data(row)
+            if v.get('uf')==b.uf and normalized(v.get('city'))==normalized(b.city):code=v.get('code','');break
+        if not code:
+            raw=await call('registry',d,'GET',BASE+'/api/v1/municipios',params={'uf':b.uf})
+            code=municipality_code(raw,b.city)
+            if not code:return []
+            store(d,u,'prospect_registry_city',{'uf':b.uf,'city':b.city,'code':code});d.commit()
+        found=[]
+        for cnae in cnaes[:2]:
+            raw=await call('registry',d,'GET',BASE+'/api/v1/filtro',params={'uf':b.uf,'municipio':code,'cnae':cnae,'limite':10})
+            for item in items(raw)[:30]:
+                p=company(item,b,score,active_filter=True,municipality=code)
+                if p and not any(x['cnpj']==p['cnpj'] for x in found):found.append(p)
+                if len(found)>=10:return found
+        return found
+    def merge_companies(registry,web):
+        from prospect_registry import norm
+        result=list(registry)
+        for p in web:
+            # Merge only exact CNPJ or exact name + matching phone/address.
+            match=next((x for x in result if (x.get('cnpj') and p.get('cnpj') and x['cnpj']==p['cnpj']) or (not (x.get('cnpj') and p.get('cnpj') and x['cnpj']!=p['cnpj']) and norm(x['name'])==norm(p['name']) and ((x.get('phone') and p.get('phone') and re.sub(r'\D','',x['phone'])[-10:]==re.sub(r'\D','',p['phone'])[-10:]) or (x.get('address') and p.get('address') and norm(x['address'])==norm(p['address']))))),None)
+            if not match:
+                if not any(norm(x['name'])==norm(p['name']) and not (x.get('cnpj') and p.get('cnpj') and x['cnpj']!=p['cnpj']) for x in result):result.append(p)
+                continue
+            for field in ('cnpj','phone','email','website','address','legalName','tradeName','porte','cnae','start','registration'):
+                if p.get(field) and not match.get(field):
+                    match[field]=p[field];match.setdefault('fieldSources',{})[field]=p.get('fieldSources',{}).get(field,p.get('source',''))
+            match['score']=score(match)
+        return result
     def new(d,u,p):
         if p.get('cnpj'):
             p['cnpj']=cnpj_clean(p['cnpj'])
@@ -173,7 +216,7 @@ def install(app,g):
     @app.get('/api/prospect/usage')
     def usage(c=Depends(ctx)):
         role(c);d,u,_=c
-        return [{'name':k,'used':d.scalar(select(quota.c.used).where(quota.c.key==key(k))) or 0,'limit':cap(k),'configured':bool(os.getenv(k.upper()+'_API_KEY')) if k in ('tavily','hunter') else True,'period':'mês UTC','scope':'global da plataforma'} for k in CAPS]+[{'name':'groq','configured':bool(os.getenv('GROQ_API_KEY')),'period':'limites existentes de IA','used':None,'limit':None},{'name':'google','configured':False,'period':'desativado','used':None,'limit':None}]
+        return [{'name':k,'used':d.scalar(select(quota.c.used).where(quota.c.key==key(k))) or 0,'limit':cap(k),'configured':bool(os.getenv(k.upper()+'_API_KEY')) if k in ('tavily','hunter') else registry_enabled() if k=='registry' else bool(os.getenv('GROQ_API_KEY')) if k=='prospect_ai' else True,'period':'mês UTC','scope':'global da plataforma'} for k in CAPS]+[{'name':'groq','configured':bool(os.getenv('GROQ_API_KEY')),'period':'limites existentes de IA','used':None,'limit':None},{'name':'google','configured':False,'period':'desativado','used':None,'limit':None}]
     @app.get('/api/prospect')
     def listing(c=Depends(ctx)):
         role(c);d,u,_=c;return [data(r) for r in rows(d,u)]
@@ -199,7 +242,7 @@ def install(app,g):
         if b.structured:
             companies=local[:10]
             if len(companies)>=10 or not b.web:return {'companies':companies,'source':'Base própria','notice':''}
-            digest='structured-v319:'+hashlib.sha256((normalized(b.segment)+'|'+normalized(b.city)+'|'+b.uf).encode()).hexdigest()
+            digest='structured-v320:'+hashlib.sha256((normalized(b.segment)+'|'+normalized(b.city)+'|'+b.uf).encode()).hexdigest()
             cached=None
             for row in rows(d,u,'prospect_cache'):
                 x=data(row)
@@ -207,30 +250,35 @@ def install(app,g):
             notice=''
             if cached is None:
                 cached=[];success=False
+                try:
+                    cached=await registry_search(d,u,b)
+                    success=bool(cached)
+                except HTTPException:
+                    notice='Base cadastral temporariamente indisponível; usando fontes alternativas.'
                 k=os.getenv('TAVILY_API_KEY')
-                if k:
+                if k and len(cached)<10:
                     query=f'{b.segment} em {b.city} {b.uf} Brasil nome da empresa CNPJ razão social endereço telefone e-mail site oficial'
                     try:
                         raw=await call('tavily',d,'POST','https://api.tavily.com/search',headers={'Authorization':'Bearer '+k},json={'query':query,'search_depth':'basic','max_results':20,'include_answer':False,'include_raw_content':True,'auto_parameters':False})
-                        cached=tavily_companies(raw,b);success=True
+                        cached=merge_companies(cached,tavily_companies(raw,b));success=True
                     except HTTPException:notice='Tavily indisponível; consultando fonte pública alternativa.'
                 if len(cached)+len(companies)<10:
                     try:
                         raw=await call('osm',d,'POST','https://overpass-api.de/api/interpreter',data={'data':osm_query(b)},headers={'User-Agent':'SolarViewer CRM/317 (bounded interactive search)'})
-                        cached+=osm_companies(raw,b);success=True
+                        cached=merge_companies(cached,osm_companies(raw,b));success=True
                     except HTTPException:
                         if not success:notice='Fontes externas temporariamente indisponíveis ou limite atingido.'
                 if success:
                     for row in rows(d,u,'prospect_cache')[99:]:d.delete(row)
                     store(d,u,'prospect_cache',{'key':digest,'expires':(datetime.now(timezone.utc)+timedelta(days=7)).isoformat(),'results':cached});d.commit()
-            seen={normalized(x.get('name')) for x in companies}
+            seen={('cnpj:'+cnpj_clean(x['cnpj'])) if x.get('cnpj') else ('name:'+normalized(x.get('name'))) for x in companies}
             for p in cached:
-                k=normalized(p.get('name'))
+                k=('cnpj:'+cnpj_clean(p['cnpj'])) if p.get('cnpj') else ('name:'+normalized(p.get('name')))
                 if k in seen:continue
                 seen.add(k);companies.append(p)
                 if len(companies)>=10:break
             if len(companies)<10:notice=notice or 'As fontes retornaram menos de 10 empresas. Nenhum resultado foi inventado.'
-            return {'companies':companies,'source':'Tavily, OpenStreetMap e base própria','notice':notice}
+            return {'companies':companies,'source':'Base cadastral (quando disponível), Tavily, OpenStreetMap e base própria','notice':notice}
         if not b.web:return {'local':local,'results':[],'source':'Base própria'}
         k=os.getenv('TAVILY_API_KEY')
         if not k:raise HTTPException(503,'Tavily não configurado')
@@ -248,6 +296,36 @@ def install(app,g):
         for row in rows(d,u,'prospect_cache')[99:]:d.delete(row)
         store(d,u,'prospect_cache',{'key':digest,'expires':(datetime.now(timezone.utc)+timedelta(days=7)).isoformat(),'results':results});d.commit()
         return {'local':local,'results':results,'source':'Tavily — resultados para conferência'}
+    @app.get('/api/prospect/market/{uf}/{city}')
+    async def market(uf:str,city:str,c=Depends(ctx)):
+        role(c);d,u,_=c
+        if not re.fullmatch(r'[A-Z]{2}',uf) or not 2<=len(city)<=100 or not re.fullmatch(r"[\w\s.'\-]+",city):raise HTTPException(422,'Município inválido')
+        for row in rows(d,u,'prospect_market'):
+            x=data(row)
+            if x.get('uf')==uf and normalized(x.get('city'))==normalized(city) and x.get('expires','')>stamp():return x
+        base='https://dadosabertos.aneel.gov.br/api/3/action/'
+        pkg=await call('aneel',d,'GET',base+'package_show',params={'id':'relacao-de-empreendimentos-de-geracao-distribuida'})
+        resources=(pkg.get('result') or {}).get('resources') or []
+        # Never download the national dataset nor retrieve individual consumer records.
+        resource=next((x for x in resources if x.get('datastore_active') and re.fullmatch(r'[a-f0-9-]{36}',str(x.get('id','')))),None)
+        if not resource:raise HTTPException(503,'A ANEEL não disponibilizou tabela consultável neste momento.')
+        rid=resource['id']
+        meta=await call('aneel',d,'GET',base+'datastore_search',params={'resource_id':rid,'limit':0})
+        names={x.get('id') for x in (meta.get('result') or {}).get('fields',[]) if isinstance(x,dict)}
+        required={'SigUF','NomMunicipio','MdaPotenciaInstaladaKW','SigTipoGeracao'}
+        if not required.issubset(names):raise HTTPException(503,'Estrutura da fonte ANEEL indisponível para agregação segura.')
+        escaped=city.upper().replace("'","''")
+        sql='SELECT COUNT(*) AS quantidade, SUM(CAST("MdaPotenciaInstaladaKW" AS numeric)) AS potencia_kw FROM "'+rid+'" WHERE UPPER("SigUF") = \''+uf+'\' AND UPPER("NomMunicipio") = \''+escaped+'\' AND "SigTipoGeracao" = \'UFV\''
+        raw=await call('aneel',d,'GET',base+'datastore_search_sql',params={'sql':sql})
+        rr=(raw.get('result') or {}).get('records') or []
+        if not raw.get('success') or len(rr)!=1:raise HTTPException(503,'Indicadores ANEEL não disponíveis')
+        try:count=int(rr[0]['quantidade']);kw=float(rr[0]['potencia_kw'] or 0)
+        except (KeyError,ValueError,TypeError):raise HTTPException(503,'Indicadores ANEEL inválidos') from None
+        import math
+        if count<0 or not math.isfinite(kw) or kw<0:raise HTTPException(503,'Indicadores ANEEL inválidos')
+        x={'uf':uf,'city':city,'count':count,'kw':kw,'source':'ANEEL · dados abertos MMGD','sourceUrl':'https://dadosabertos.aneel.gov.br/dataset/relacao-de-empreendimentos-de-geracao-distribuida','at':stamp(),'expires':(datetime.now(timezone.utc)+timedelta(days=7)).isoformat(),'notice':'Agregado municipal, não identifica empresas com energia solar nem estima mercado disponível.'}
+        for row in rows(d,u,'prospect_market')[49:]:d.delete(row)
+        store(d,u,'prospect_market',x);d.commit();return x
     @app.get('/api/prospect/municipalities/{uf}')
     async def cities(uf:str,c=Depends(ctx)):
         role(c);d,u,_=c
@@ -269,15 +347,28 @@ def install(app,g):
             if found:row,cache,match=candidate,obj,found;break
         if not match:raise HTTPException(404,'Resultado expirado. Faça uma nova pesquisa.')
         if match.get('detailsChecked','')>(datetime.now(timezone.utc)-timedelta(days=7)).isoformat():return match
+        # Confirm an already identified CNPJ against the public registry before web enrichment.
+        n=cnpj_clean(match.get('cnpj'))
+        if n and n.isdigit() and len(n)==14 and not match.get('cnpjChecked'):
+            try:
+                obj=await call('cnpj',d,'GET','https://brasilapi.com.br/api/cnpj/v1/'+n)
+                if cnpj_clean(str(obj.get('cnpj') or ''))==n and normalized(obj.get('municipio'))==normalized(match['city']) and obj.get('uf')==match['uf']:
+                    url='https://brasilapi.com.br/api/cnpj/v1/'+n
+                    updates={'legalName':text(obj.get('razao_social')),'tradeName':text(obj.get('nome_fantasia')),'registration':text(obj.get('descricao_situacao_cadastral')),'porte':text(obj.get('porte')),'cnae':text(obj.get('cnae_fiscal_descricao')),'start':text(obj.get('data_inicio_atividade'),20),'address':text(' '.join(str(obj.get(k) or '') for k in ('logradouro','numero','bairro')),250)}
+                    for field,value in updates.items():
+                        if value.strip():match[field]=value;match.setdefault('fieldSources',{})[field]=url
+                    match['cnpjChecked']=stamp();match['cnpjSource']='BrasilAPI'
+            except HTTPException:pass
         k=os.getenv('TAVILY_API_KEY')
-        if not k:raise HTTPException(503,'Tavily não configurado')
+        if not k:
+            match['score']=score(match);cache.pop('id',None);row.body=json.dumps(cache,ensure_ascii=False);d.commit();return match
         q=Radar(city=match['city'],uf=match['uf'],segment=match['segment'])
         query=f'{match["name"]} {q.city} {q.uf} CNPJ razão social endereço telefone e-mail site oficial'
         raw=await call('tavily',d,'POST','https://api.tavily.com/search',headers={'Authorization':'Bearer '+k},json={'query':query,'search_depth':'basic','max_results':8,'include_answer':False,'include_raw_content':True,'auto_parameters':False})
         def identity(name):
             return re.sub(r'\W+',' ',re.sub(r'\b(?:ltda|s/a|sa|me|epp)\b','',normalized(name))).strip()
         same=[x for x in tavily_companies(raw,q) if identity(x['name'])==identity(match['name']) or (match.get('cnpj') and x.get('cnpj')==match['cnpj'])]
-        compatible=[x for x in same if not (x.get('cnpj') and match.get('cnpj') and x['cnpj']!=match['cnpj']) and not (x.get('phone') and match.get('phone') and re.sub(r'\D','',x['phone'])[-11:]!=re.sub(r'\D','',match['phone'])[-11:])]
+        compatible=[x for x in same if not (x.get('address') and match.get('address') and normalized(x['address'])!=normalized(match['address']) and not (x.get('cnpj') and x['cnpj']==match.get('cnpj')) and not (x.get('phone') and match.get('phone') and re.sub(r'\D','',x['phone'])[-10:]==re.sub(r'\D','',match['phone'])[-10:])) and not (x.get('cnpj') and match.get('cnpj') and x['cnpj']!=match['cnpj']) and not (x.get('phone') and match.get('phone') and re.sub(r'\D','',x['phone'])[-11:]!=re.sub(r'\D','',match['phone'])[-11:])]
         provenance=match.setdefault('fieldSources',{})
         for field in ('cnpj','phone','address','email','website','legalName','tradeName'):
             options={normalized(x[field]):x for x in compatible if x.get(field)}
@@ -298,7 +389,7 @@ def install(app,g):
             match=next((p for p in cache.get('results',[]) if p.get('id')==b.resultId and p.get('searchOnly')),None)
             if match:
                 p=Prospect(**{k:v for k,v in match.items() if k in Prospect.model_fields and k!='status'}).model_dump()
-                p.update(resultId=b.resultId,sourceName=match.get('sourceName',''),snippet=match.get('snippet',''),sourceTitle=match.get('sourceTitle',''),fieldSources=match.get('fieldSources',{}),legalName=match.get('legalName',''),tradeName=match.get('tradeName',''))
+                p.update(resultId=b.resultId,**{k:match[k] for k in ('sourceName','snippet','sourceTitle','fieldSources','legalName','tradeName','porte','cnae','cnaeCode','start','registration','sourceDate') if k in match})
                 return new(d,u,p)
         raise HTTPException(404,'Resultado não encontrado ou expirado. Repita a pesquisa.')
     @app.post('/api/prospect/{rid}/contact-log')
@@ -353,6 +444,7 @@ def install(app,g):
         p['hunterDomain']=host;p['hunterChecked']=stamp();p.pop('id',None);return patch(d,r,p)
     async def analyze(c,note):
         if not os.getenv('GROQ_API_KEY') or g['ai_provider']()!='groq':raise HTTPException(503,'Groq gratuito não configurado; nenhum provedor pago será usado.')
+        reserve(c[0],'prospect_ai')
         b=g['AIDraft'](task='summary',note=note[:1200])
         result=await g['ai_draft'](b,c)
         return {'text':result['draft'],'at':stamp(),'source':'Groq','notice':'Sugestão comercial; revisão humana necessária. Probabilidade não estimada.'}
