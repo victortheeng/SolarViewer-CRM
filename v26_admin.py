@@ -234,9 +234,8 @@ def install(app,g):
             raise HTTPException(409,'Exclua primeiro os anexos das últimas beneficiárias removidas.')
         if len(b.beneficiaries)<len(old.beneficiaries) and b.beneficiaries!=old.beneficiaries[:len(b.beneficiaries)]:raise HTTPException(409,'Remova beneficiárias a partir da última para preservar os anexos.')
         if old!=b:
-            for z in docs(d,x):
-                if z.kind=='generator' and old.generator!=b.generator or z.kind.startswith('beneficiary_') and old.beneficiaries!=b.beneficiaries:
-                    if z.status=='approved':z.status='pending'
+            # Approval belongs to the stored document, not to editable unit metadata.
+            # Only an explicit review, removal or actual replacement changes it.
             x.units=crypto().encrypt(b.model_dump_json().encode());meta(d,x).called=None
         audit(d,u,u.org_id,'admin.units',{'id':rid});d.commit();return {'ok':True}
     @app.post('/api/sv26/admin/{rid}/submit')
@@ -316,7 +315,10 @@ def install(app,g):
     def review(rid:str,kind:str,b:Review,c=Depends(ctx)):
         d,u,_=c;role(u,managers);x=staff_case(d,u,rid,True);z=d.get(Doc,x.id+':'+kind)
         if not z or z.org_id!=u.org_id:raise HTTPException(404,'Arquivo não encontrado.')
-        z.status=b.status;meta(d,x).called=None;audit(d,u,u.org_id,'admin.review',{'id':rid,'kind':kind,'status':b.status});d.commit();return detail(d,x)
+        if z.status!=b.status:
+            z.status=b.status;meta(d,x).called=None
+            audit(d,u,u.org_id,'admin.review',{'id':rid,'kind':kind,'status':b.status})
+        d.commit();return detail(d,x)
     @app.delete('/api/sv26/admin/{rid}/docs/{kind}')
     def remove(rid:str,kind:str,c=Depends(ctx)):
         d,u,_=c;x=staff_case(d,u,rid,True)
@@ -768,8 +770,12 @@ def install(app,g):
             except httpx.HTTPError:raise HTTPException(502,'Não foi possível baixar o PDF assinado.') from None
             if not raw.startswith(b'%PDF-'):raise HTTPException(502,'Documento assinado não retornou PDF.')
             if old:
-                old.data=crypto().encrypt(bytes(raw));old.mime='application/pdf';old.status='pending';old.created=utc()
-            else:d.add(Doc(id=rid+':contract',org_id=u.org_id,case_id=rid,kind='contract',mime='application/pdf',data=crypto().encrypt(bytes(raw)),status='pending',created=utc()))
-            meta(d,x).called=None
+                # Re-registering exactly the same signed PDF must not revoke approval.
+                if old.mime!='application/pdf' or crypto().decrypt(old.data)!=bytes(raw):
+                    old.data=crypto().encrypt(bytes(raw));old.mime='application/pdf';old.status='pending';old.created=utc()
+                    meta(d,x).called=None
+            else:
+                d.add(Doc(id=rid+':contract',org_id=u.org_id,case_id=rid,kind='contract',mime='application/pdf',data=crypto().encrypt(bytes(raw)),status='pending',created=utc()))
+                meta(d,x).called=None
         job.phase='signed';x.signature='signed';x.signature_ref=job.envelope
         audit(d,u,u.org_id,'clicksign.signed_sync',{'id':rid});d.commit();return {'status':'Assinado — conferir documento'}
