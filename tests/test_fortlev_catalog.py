@@ -159,3 +159,26 @@ def test_image_validation():
     assert image_url({"path":"http://cdn.example.com/a.png"}) is None
     assert image_url({"path":"https://user:password@cdn.example.com/a.png"}) is None
     assert image_url({"path":"https://cdn.example.com/a.png"})=="https://cdn.example.com/a.png"
+
+
+def test_single_products_commercial_join():
+    from fortlev_catalog import merge_single_products
+    products=[normalize_component({"id":"a","code":"A","name":"Painel"},"cd")]
+    rows=[{"component":{"id":"a","code":"A"},"quantity":1,"final_price":345.67,"source_distribution_center":"cd","available_to_reserve":0}]
+    result=merge_single_products(products,rows,"cd",{})
+    assert result[0]["price"]==345.67 and result[0]["stock"]==0
+    assert result[0]["commercialListed"] is True
+
+def test_single_line_quantity_not_stock_and_no_other_cd():
+    from fortlev_catalog import merge_single_products
+    products=[normalize_component({"id":"a","code":"A","name":"Painel"},"cd")]
+    result=merge_single_products(products,[{"component":{"id":"a"},"quantity":2,"final_price":500,"source_distribution_center":"cd"}],"cd",{})
+    assert result[0]["price"]==250 and result[0]["stock"] is None
+    result=merge_single_products(products,[{"component":{"id":"a"},"quantity":1,"final_price":1,"source_distribution_center":"other","available_to_reserve":99}],"cd",{})
+    assert result[0]["price"] is None and result[0]["stock"] is None
+
+def test_flat_single_product_price_and_available():
+    from fortlev_catalog import merge_single_products
+    p=normalize_component({"id":"a","code":"A","name":"Painel"},"cd")
+    result=merge_single_products([p],[{"id":"a","name":"Painel","single_price":120,"available_to_reserve":7}],"cd",{})
+    assert result[0]["price"]==120 and result[0]["stock"]==7
