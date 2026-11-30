@@ -280,6 +280,9 @@ def install(app,g):
         t=Template(org_id=u.org_id,name=name.strip(),pages=json.dumps(pages),count=str(len(pages)),slots=json.dumps([s.model_dump() for s in slots]));d.add(t);d.flush();audit(d,u,u.org_id,'pdf_template.create',{'id':t.id});d.commit();result=meta(t)
         if review_items is not None:result['reviewItems']=review_items
         return Response(json.dumps(result,ensure_ascii=False),media_type='application/json',headers={'Cache-Control':'private, no-store'})
+    @app.get('/api/pdf-templates/variables')
+    def variables(c=Depends(ctx)):
+        d,u,_=c;role(u,commercial);return {k:FIELDS[v] for k,v in PLACEHOLDERS.items()}
     @app.get('/api/pdf-templates/{tid}')
     def details(tid:str,c=Depends(ctx)):
         d,u,_=c;role(u,commercial);return meta(find(d,u,tid))
