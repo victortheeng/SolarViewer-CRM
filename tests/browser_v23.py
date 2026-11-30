@@ -15,8 +15,8 @@ v21.fetch_power=lambda lat,lon:{'ANN':5.2,**{m:5 for m in v21.MONTHS}}
 with server.SessionLocal() as d:
  oid=d.query(server.Org).filter_by(slug='v16-browser').one().id
  from datetime import timedelta
- d.add(server.Record(org_id=oid,kind='leads',body=json.dumps({'name':'Cliente antigo V22','city':'Recife','state':'PE','consumption':500}),updated=server.utc()-timedelta(days=10),created=server.utc()-timedelta(days=10)))
- d.add_all([server.Record(org_id=oid,kind='leads',body=json.dumps({'name':f'Cliente comum {i:03d}'})) for i in range(120)]);d.commit()
+ d.add(server.Record(org_id=oid,kind='leads',body=json.dumps({'name':'Cliente antigo V22','city':'Recife','state':'PE','consumption':500,'source':'Tráfego pago'}),updated=server.utc()-timedelta(days=10),created=server.utc()-timedelta(days=10)))
+ d.add_all([server.Record(org_id=oid,kind='leads',body=json.dumps({'name':f'Cliente comum {i:03d}','source':'Tráfego pago'})) for i in range(120)]);d.commit()
 
 errors=[]
 def mount(page,admin=False):
