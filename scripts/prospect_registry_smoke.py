@@ -36,4 +36,18 @@ def main():
             records=items(obj)
             print('Batch row keys:',list(records[0]) if records and isinstance(records[0],dict) else [],flush=True)
             raise RuntimeError('Batch response incompatible')
+        # Real read-only compatibility checks, no contact values or secrets logged.
+        n=valid[0]['cnpj']
+        from prospect_registry import contact_fields,open_cnpj_record
+        for source,url in [('BrasilAPI','https://brasilapi.com.br/api/cnpj/v1/'+n),('OpenCNPJ','https://api.opencnpj.com.br/cnpj/'+n)]:
+            try:
+                resp=c.get(url)
+                print(source,'HTTP',resp.status_code,flush=True)
+                if resp.status_code==200:
+                    record=resp.json()
+                    if source=='OpenCNPJ':record=open_cnpj_record(record)
+                    f=contact_fields(record)
+                    print(source,'CNPJ match',str(record.get('cnpj'))==n,'phone available',bool(f['phone']),'generic email available',bool(f['email']),flush=True)
+            except httpx.HTTPError:
+                print(source,'temporarily unavailable',flush=True)
 if __name__=='__main__':main()

@@ -68,3 +68,11 @@ def test_batch_exact_identity_and_business_contact():
     assert result[0]['phone']=='8133334444' and result[0]['email']=='contato@example.org'
     assert 'Rua Exemplo' in result[0]['address'] and 'qsa' not in result[0]
     assert result[0]['fieldSources']['phone'].endswith('06990590000123')
+
+
+def test_contact_fields_from_independent_cadastral_sources():
+    from prospect_registry import contact_fields,open_cnpj_record
+    raw={'razao_social':'Mercado A','porte':{'descricao':'Demais'},'estabelecimento':{'cnpj':'06990590000123','cidade':{'nome':'Paulista'},'estado':{'sigla':'PE'},'ddd1':'81','telefone1':'33334444','email':'contato@example.org','situacao_cadastral':'Ativa'}}
+    x=open_cnpj_record(raw);assert x['municipio']=='Paulista' and x['uf']=='PE'
+    assert contact_fields(x)=={'phone':'8133334444','email':'contato@example.org'}
+    assert contact_fields({'ddd_telefone_1':'8133334444','email':'pessoa@example.org'})=={'phone':'8133334444','email':''}

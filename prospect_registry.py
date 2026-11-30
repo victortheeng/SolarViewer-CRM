@@ -107,3 +107,17 @@ def enrich_batch(found,raw,b,score):
         target['cnpjSource']='Olho CNPJ'
         target['score']=score(target)
     return found
+
+def contact_fields(raw):
+    """Return a listed establishment phone and generic business mailbox only."""
+    phone=re.sub(r'\D','',str(pick(raw,'ddd_telefone_1','telefone_comercial','telefone')))
+    if len(phone) not in (10,11,12,13):
+        phone=re.sub(r'\D','',str(pick(raw,'ddd1','ddd_1'))+str(pick(raw,'telefone1','telefone_1')))
+    if len(phone) not in (10,11,12,13):phone=''
+    email=str(pick(raw,'email','correio_eletronico')).strip().lower()
+    if not re.fullmatch(r'(?:contato|comercial|vendas|atendimento|financeiro|administrativo|recepcao|sac|info|loja|compras)(?:[._-][a-z0-9]+)?@[a-z0-9.-]+\.[a-z]{2,}',email):email=''
+    return {'phone':phone,'email':email}
+def open_cnpj_record(raw):
+    if not isinstance(raw,dict):return {}
+    e=raw.get('estabelecimento') or {}
+    return {**e,'razao_social':raw.get('razao_social'),'municipio':(e.get('cidade') or {}).get('nome'),'uf':(e.get('estado') or {}).get('sigla'),'porte':(raw.get('porte') or {}).get('descricao'),'descricao_situacao_cadastral':e.get('situacao_cadastral'),'cnae_fiscal_descricao':(e.get('atividade_principal') or {}).get('descricao')}
