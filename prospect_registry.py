@@ -29,7 +29,7 @@ def codes(segment):
 def items(obj):
     if isinstance(obj,list):return obj
     if not isinstance(obj,dict):return []
-    for k in ('empresas','estabelecimentos','resultados','results','items','itens','dados','data','municipios','registros'):
+    for k in ('empresas','estabelecimentos','encontrados','resultados','results','items','itens','dados','data','municipios','registros'):
         if isinstance(obj.get(k),list):return obj[k]
         if isinstance(obj.get(k),dict):
             result=items(obj[k])
@@ -81,3 +81,43 @@ def company(raw,b,score,active_filter=False,municipality=None):
     p['fieldSources']={k:source for k in ('cnpj','legalName','tradeName','address','phone','email','cnae','porte','start','registration') if p.get(k)}
     p['score']=score(p)
     return p
+
+def enrich_batch(found,raw,b,score):
+    """Merge by exact CNPJ, municipality and UF; never by response position."""
+    indexed={p['cnpj']:p for p in found}
+    records=items(raw)
+    if not records and isinstance(raw,dict):
+        for key in ('resultados','dados','data','empresas','encontrados'):
+            if isinstance(raw.get(key),dict):
+                records=list(raw[key].values());break
+    for record in records[:30]:
+        if not isinstance(record,dict):continue
+        if record.get('ok') is False:continue
+        if isinstance(record.get('dados'),dict):record=record['dados']
+        elif isinstance(record.get('data'),dict):record=record['data']
+        elif isinstance(record.get('empresa'),dict):record=record['empresa']
+        p=company(record,b,score)
+        if not p or p['cnpj'] not in indexed:continue
+        target=indexed[p['cnpj']]
+        for field in ('legalName','tradeName','phone','email','address','porte','cnae','start','registration','sourceDate'):
+            if p.get(field):
+                target[field]=p[field]
+                target.setdefault('fieldSources',{})[field]=p['source']
+        target['registryBatchChecked']=True
+        target['cnpjSource']='Olho CNPJ'
+        target['score']=score(target)
+    return found
+
+def contact_fields(raw):
+    """Return a listed establishment phone and generic business mailbox only."""
+    phone=re.sub(r'\D','',str(pick(raw,'ddd_telefone_1','telefone_comercial','telefone')))
+    if len(phone) not in (10,11,12,13):
+        phone=re.sub(r'\D','',str(pick(raw,'ddd1','ddd_1'))+str(pick(raw,'telefone1','telefone_1')))
+    if len(phone) not in (10,11,12,13):phone=''
+    email=str(pick(raw,'email','correio_eletronico')).strip().lower()
+    if not re.fullmatch(r'(?:contato|comercial|vendas|atendimento|financeiro|administrativo|recepcao|sac|info|loja|compras)(?:[._-][a-z0-9]+)?@[a-z0-9.-]+\.[a-z]{2,}',email):email=''
+    return {'phone':phone,'email':email}
+def open_cnpj_record(raw):
+    if not isinstance(raw,dict):return {}
+    e=raw.get('estabelecimento') or {}
+    return {**e,'razao_social':raw.get('razao_social'),'municipio':(e.get('cidade') or {}).get('nome'),'uf':(e.get('estado') or {}).get('sigla'),'porte':(raw.get('porte') or {}).get('descricao'),'descricao_situacao_cadastral':e.get('situacao_cadastral'),'cnae_fiscal_descricao':(e.get('atividade_principal') or {}).get('descricao')}

@@ -55,3 +55,24 @@ def test_aneel_aggregate_only_and_cache(monkeypatch):
     r=c.get(url);assert r.status_code==200,r.text
     assert r.json()['count']==12 and r.json()['kw']==100.5
     assert c.get(url).status_code==200 and len(calls)==3
+
+
+def test_batch_exact_identity_and_business_contact():
+    from prospect_registry import enrich_batch
+    b=Radar(city='Paulista',uf='PE',segment='Supermercados')
+    raw={'cnpj':'06990590000123','razao_social':'Mercado A','municipio':'Paulista','uf':'PE','situacao':'ATIVA','cnae':4711302}
+    first=company(raw,b,score)
+    full={**raw,'logradouro':'Rua Exemplo','numero':'7','ddd_telefone_1':'8133334444','email':'contato@example.org','qsa':[{'nome':'Não importar'}]}
+    wrong={**full,'cnpj':'00000000000191','email':'vendas@wrong.example'}
+    result=enrich_batch([first],{'resultados':[{'ok':True,'dados':wrong},{'ok':True,'dados':full}]},b,score)
+    assert result[0]['phone']=='8133334444' and result[0]['email']=='contato@example.org'
+    assert 'Rua Exemplo' in result[0]['address'] and 'qsa' not in result[0]
+    assert result[0]['fieldSources']['phone'].endswith('06990590000123')
+
+
+def test_contact_fields_from_independent_cadastral_sources():
+    from prospect_registry import contact_fields,open_cnpj_record
+    raw={'razao_social':'Mercado A','porte':{'descricao':'Demais'},'estabelecimento':{'cnpj':'06990590000123','cidade':{'nome':'Paulista'},'estado':{'sigla':'PE'},'ddd1':'81','telefone1':'33334444','email':'contato@example.org','situacao_cadastral':'Ativa'}}
+    x=open_cnpj_record(raw);assert x['municipio']=='Paulista' and x['uf']=='PE'
+    assert contact_fields(x)=={'phone':'8133334444','email':'contato@example.org'}
+    assert contact_fields({'ddd_telefone_1':'8133334444','email':'pessoa@example.org'})=={'phone':'8133334444','email':''}

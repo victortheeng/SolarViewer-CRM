@@ -8,7 +8,7 @@ from pydantic import BaseModel,Field
 from sqlalchemy import Table,Column,String,Integer,MetaData,select,update
 from sqlalchemy.exc import IntegrityError
 
-CAPS={'tavily':900,'hunter':45,'cnpj':500,'ibge':100,'osm':60,'registry':180,'prospect_ai':90,'aneel':30}
+CAPS={'tavily':900,'hunter':45,'cnpj':500,'ibge':100,'osm':60,'registry':180,'registry_batch':40,'prospect_ai':90,'aneel':30}
 SEGMENTS={'Supermercados':40,'Padarias':36,'Academias':32,'Indústrias':40,'Restaurantes':32,'Farmácias':28,'Hotéis e pousadas':38,'Postos de combustível':30,'Outros':15}
 class Radar(BaseModel):
     city:str=Field(min_length=2,max_length=100)
@@ -37,6 +37,7 @@ class Prospect(BaseModel):
     status:str=Field(default='Novo',pattern='^(Novo|Abordado|Qualificado|Arquivado)$')
 class SavedResult(BaseModel):
     resultId:str=Field(min_length=3,max_length=120)
+    registryOnly:bool=False
 class ContactLog(BaseModel):
     channel:str=Field(pattern='^(WhatsApp|Telefone|E-mail|Visita|Outro)$')
     outcome:str=Field(pattern='^(Sem resposta|Interessado|Sem interesse|Retorno agendado|Diagnóstico agendado)$')
@@ -165,7 +166,7 @@ def install(app,g):
         except (httpx.HTTPError,ValueError):raise HTTPException(502,'Fonte externa indisponível ou credencial inválida.') from None
     def registry_enabled():return os.getenv('SV_REGISTRY_ENABLED','0').strip().lower() in ('1','true','yes')
     async def registry_search(d,u,b):
-        from prospect_registry import BASE,codes,items,municipality_code,company
+        from prospect_registry import BASE,codes,items,municipality_code,company,enrich_batch
         if not registry_enabled():return []
         cnaes=codes(b.segment)
         if not cnaes:return []
@@ -184,7 +185,14 @@ def install(app,g):
             for item in items(raw)[:30]:
                 p=company(item,b,score,active_filter=True,municipality=code)
                 if p and not any(x['cnpj']==p['cnpj'] for x in found):found.append(p)
-                if len(found)>=10:return found
+                if len(found)>=10:break
+            if len(found)>=10:break
+        if found and os.getenv('SV_REGISTRY_BATCH_ENABLED','0')=='1':
+            try:
+                raw=await call('registry_batch',d,'POST',BASE+'/api/v1/lote',json={'cnpjs':[p['cnpj'] for p in found]})
+                found=enrich_batch(found,raw,b,score)
+            except HTTPException:
+                pass
         return found
     def merge_companies(registry,web):
         from prospect_registry import norm
@@ -216,7 +224,7 @@ def install(app,g):
     @app.get('/api/prospect/usage')
     def usage(c=Depends(ctx)):
         role(c);d,u,_=c
-        return [{'name':k,'used':d.scalar(select(quota.c.used).where(quota.c.key==key(k))) or 0,'limit':cap(k),'configured':bool(os.getenv(k.upper()+'_API_KEY')) if k in ('tavily','hunter') else registry_enabled() if k=='registry' else bool(os.getenv('GROQ_API_KEY')) if k=='prospect_ai' else True,'period':'mês UTC','scope':'global da plataforma'} for k in CAPS]+[{'name':'groq','configured':bool(os.getenv('GROQ_API_KEY')),'period':'limites existentes de IA','used':None,'limit':None},{'name':'google','configured':False,'period':'desativado','used':None,'limit':None}]
+        return [{'name':k,'used':d.scalar(select(quota.c.used).where(quota.c.key==key(k))) or 0,'limit':cap(k),'configured':bool(os.getenv(k.upper()+'_API_KEY')) if k in ('tavily','hunter') else registry_enabled() if k=='registry' else registry_enabled() and os.getenv('SV_REGISTRY_BATCH_ENABLED','0')=='1' if k=='registry_batch' else bool(os.getenv('GROQ_API_KEY')) if k=='prospect_ai' else True,'period':'mês UTC','scope':'global da plataforma'} for k in CAPS]+[{'name':'groq','configured':bool(os.getenv('GROQ_API_KEY')),'period':'limites existentes de IA','used':None,'limit':None},{'name':'google','configured':False,'period':'desativado','used':None,'limit':None}]
     @app.get('/api/prospect')
     def listing(c=Depends(ctx)):
         role(c);d,u,_=c;return [data(r) for r in rows(d,u)]
@@ -242,7 +250,7 @@ def install(app,g):
         if b.structured:
             companies=local[:10]
             if len(companies)>=10 or not b.web:return {'companies':companies,'source':'Base própria','notice':''}
-            digest='structured-v320:'+hashlib.sha256((normalized(b.segment)+'|'+normalized(b.city)+'|'+b.uf).encode()).hexdigest()
+            digest='structured-v321:'+hashlib.sha256((normalized(b.segment)+'|'+normalized(b.city)+'|'+b.uf).encode()).hexdigest()
             cached=None
             for row in rows(d,u,'prospect_cache'):
                 x=data(row)
@@ -347,21 +355,31 @@ def install(app,g):
             if found:row,cache,match=candidate,obj,found;break
         if not match:raise HTTPException(404,'Resultado expirado. Faça uma nova pesquisa.')
         if match.get('detailsChecked','')>(datetime.now(timezone.utc)-timedelta(days=7)).isoformat():return match
-        # Confirm an already identified CNPJ against the public registry before web enrichment.
+        # A selected company is completed only against its exact CNPJ and locality.
+        from prospect_registry import contact_fields,open_cnpj_record
         n=cnpj_clean(match.get('cnpj'))
-        if n and n.isdigit() and len(n)==14 and not match.get('cnpjChecked'):
-            try:
-                obj=await call('cnpj',d,'GET','https://brasilapi.com.br/api/cnpj/v1/'+n)
-                if cnpj_clean(str(obj.get('cnpj') or ''))==n and normalized(obj.get('municipio'))==normalized(match['city']) and obj.get('uf')==match['uf']:
-                    url='https://brasilapi.com.br/api/cnpj/v1/'+n
-                    updates={'legalName':text(obj.get('razao_social')),'tradeName':text(obj.get('nome_fantasia')),'registration':text(obj.get('descricao_situacao_cadastral')),'porte':text(obj.get('porte')),'cnae':text(obj.get('cnae_fiscal_descricao')),'start':text(obj.get('data_inicio_atividade'),20),'address':text(' '.join(str(obj.get(k) or '') for k in ('logradouro','numero','bairro')),250)}
+        if b.registryOnly and match.get('registryLookupAt','')>(datetime.now(timezone.utc)-timedelta(days=7)).isoformat():return match
+        if re.fullmatch(r'[A-Z0-9]{12}[0-9]{2}',n) and (not match.get('cnpjChecked') or not match.get('phone') or not match.get('email')):
+            sources=[('BrasilAPI','https://brasilapi.com.br/api/cnpj/v1/'+n)] if n.isdigit() else []
+            sources.append(('OpenCNPJ','https://api.opencnpj.com.br/cnpj/'+n))
+            for source,url in sources:
+                try:
+                    obj=await call('cnpj',d,'GET',url)
+                    if source=='OpenCNPJ':obj=open_cnpj_record(obj)
+                    if cnpj_clean(str(obj.get('cnpj') or ''))!=n or normalized(obj.get('municipio'))!=normalized(match['city']) or obj.get('uf')!=match['uf']:continue
+                    updates={'legalName':text(obj.get('razao_social')),'tradeName':text(obj.get('nome_fantasia')),'registration':text(obj.get('descricao_situacao_cadastral')),'porte':text(obj.get('porte')),'cnae':text(obj.get('cnae_fiscal_descricao')),'start':text(obj.get('data_inicio_atividade'),20),'address':text(' '.join(str(obj.get(k) or '') for k in ('logradouro','numero','bairro')),250),**contact_fields(obj)}
                     for field,value in updates.items():
-                        if value.strip():match[field]=value;match.setdefault('fieldSources',{})[field]=url
-                    match['cnpjChecked']=stamp();match['cnpjSource']='BrasilAPI'
-            except HTTPException:pass
+                        if value.strip() and (field not in ('phone','email') or not match.get(field)):
+                            match[field]=value;match.setdefault('fieldSources',{})[field]=url
+                    match['cnpjChecked']=stamp();match['cnpjSource']=source
+                    if match.get('phone') and match.get('email'):break
+                except HTTPException as exc:
+                    if exc.status_code==429:break
+            match['registryLookupAt']=stamp()
+        # Commit free cadastral results even when the optional web query fails.
+        match['score']=score(match);cache.pop('id',None);row.body=json.dumps(cache,ensure_ascii=False);d.commit()
         k=os.getenv('TAVILY_API_KEY')
-        if not k:
-            match['score']=score(match);cache.pop('id',None);row.body=json.dumps(cache,ensure_ascii=False);d.commit();return match
+        if b.registryOnly or not k:return match
         q=Radar(city=match['city'],uf=match['uf'],segment=match['segment'])
         query=f'{match["name"]} {q.city} {q.uf} CNPJ razão social endereço telefone e-mail site oficial'
         raw=await call('tavily',d,'POST','https://api.tavily.com/search',headers={'Authorization':'Bearer '+k},json={'query':query,'search_depth':'basic','max_results':8,'include_answer':False,'include_raw_content':True,'auto_parameters':False})
@@ -431,6 +449,10 @@ def install(app,g):
             raw={**e,'razao_social':raw.get('razao_social'),'municipio':(e.get('cidade') or {}).get('nome'),'uf':(e.get('estado') or {}).get('sigla'),'porte':(raw.get('porte') or {}).get('descricao'),'descricao_situacao_cadastral':e.get('situacao_cadastral')}
         if not raw.get('razao_social'):raise HTTPException(502,'Cadastro não confirmado')
         p.update(legalName=text(raw.get('razao_social')),tradeName=text(raw.get('nome_fantasia')),city=text(raw.get('municipio') or p.get('city'),100),uf=text(raw.get('uf') or p.get('uf'),2),address=text(' '.join(str(raw.get(k) or '') for k in ('logradouro','numero','bairro')),250),porte=text(raw.get('porte')),start=text(raw.get('data_inicio_atividade'),20),registration=text(raw.get('descricao_situacao_cadastral')),cnae=text(raw.get('cnae_fiscal_descricao')),cnpjSource=source,cnpjChecked=stamp())
+        from prospect_registry import contact_fields
+        for field,value in contact_fields(raw).items():
+            if value and not p.get(field):
+                p[field]=value;p.setdefault('fieldSources',{})[field]=('https://brasilapi.com.br/api/cnpj/v1/' if source=='BrasilAPI' else 'https://api.opencnpj.com.br/cnpj/')+n
         p.pop('id',None);p['score']=score(p);return patch(d,r,p)
     @app.post('/api/prospect/{rid}/contacts')
     async def contacts(rid:str,c=Depends(ctx)):
