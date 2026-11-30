@@ -36,3 +36,17 @@ def test_brand_permissions_logo_and_reset():
     assert c.get('/api/auth/me').json()['brand']['displayName']=='Empresa A'
     assert c.post('/api/v16/brand',json={'displayName':'Invasão'}).status_code==403
     assert c.get('/api/v16/brand/preview.pdf').status_code==403
+
+
+def test_platform_proposal_five_sections_and_editable_copy():
+    from branded_pdf import proposal_document
+    brand={'displayName':'Empresa Solar','pdfSubtitle':'Energia para todos','howTitle':'Entenda a energia solar','howText':'Captação personalizada','guaranteeTitle':'Nossas garantias','guarantees':'Garantia conforme contrato','includedText':'Instalação especializada','nextSteps':'Aceite e agendamento','footer':'Energia inteligente','showGeneration':True}
+    pdf=proposal_document(brand,'Empresa',{'price':15000,'kwp':5,'sellerName':'Maria','panels':8,'consumption':500}, {'name':'Cliente Teste'}, {}, 'abc','30/11/2026')
+    pages=PdfReader(pdf).pages
+    assert len(pages)>=5
+    txt=[p.extract_text() for p in pages]
+    assert 'Maria' in txt[0] and 'Cliente Teste' in txt[0]
+    assert any('Captação personalizada' in t for t in txt)
+    assert any('Garantia conforme contrato' in t for t in txt)
+    assert any('Instalação especializada' in t for t in txt)
+    assert any('Aceite e agendamento' in t and '15.000,00' in t for t in txt)
