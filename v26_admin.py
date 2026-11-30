@@ -744,7 +744,7 @@ def install(app,g):
             doc=d.get(Doc,rid+':contract')
             if not doc or doc.status!='approved':return {'status':'Fluxo concluído. Baixe o contrato assinado na Clicksign, anexe e aprove o PDF aqui; depois registre a assinatura.'}
             flow.phase='signed';x.signature='signed';x.signature_ref=flow.execution;meta(d,x).called=None
-            audit(d,u,u.org_id,'clickflow.signed_registered',{'id':rid});d.commit();return {'status':'Assinatura registrada e contrato arquivado.'}
+            audit(d,u,u.org_id,'clickflow.signed_registered',{'id':rid});d.commit();return {'status':'Assinatura registrada e contrato arquivado.','imported':True,'detail':detail(d,x)}
         if not job or not job.document or job.phase not in ('active','sent','signed','test_signed'):raise HTTPException(409,'Nenhum envio confirmado para sincronizar.')
         if cfg['mode']!=job.mode or not cfg.get('token'):raise HTTPException(409,'Confira a configuração e ambiente da Clicksign.')
         result=cs_request(cfg,'GET',cs_path(job)+'/documents/'+quote(job.document,safe='')).get('data',{})
@@ -754,11 +754,14 @@ def install(app,g):
             job.phase='canceled'
             if job.mode=='production':x.signature='cancelled'
             d.commit();return {'status':'Cancelado'}
-        if status!='closed' or not signed_url:return {'status':'Aguardando documento assinado'}
+        if status!='closed':return {'status':'Aguardando assinaturas na Clicksign. Nenhum documento foi alterado.','imported':False}
+        if not signed_url:return {'status':'Contrato finalizado. A Clicksign ainda está preparando o PDF; clique em Atualizar novamente.','imported':False}
         if job.mode=='sandbox':
             job.phase='test_signed';d.commit();return {'status':'Teste concluído; nenhum contrato real foi alterado'}
         old=d.get(Doc,rid+':contract')
-        if job.phase!='signed' or not old:
+        if old and job.phase=='signed' and old.status!='rejected':
+            return {'status':'Contrato assinado já anexado.','imported':True,'detail':detail(d,x)}
+        if job.phase!='signed' or not old or old.status=='rejected':
             url=urlparse(signed_url);host=url.hostname or ''
             if url.scheme!='https' or url.username or url.password or url.port not in (None,443) or not (host.endswith('.amazonaws.com') or host.endswith('.clicksign.com')):raise HTTPException(502,'Endereço de download não reconhecido. Anexe o PDF manualmente.')
             try:
@@ -778,4 +781,4 @@ def install(app,g):
                 d.add(Doc(id=rid+':contract',org_id=u.org_id,case_id=rid,kind='contract',mime='application/pdf',data=crypto().encrypt(bytes(raw)),status='pending',created=utc()))
                 meta(d,x).called=None
         job.phase='signed';x.signature='signed';x.signature_ref=job.envelope
-        audit(d,u,u.org_id,'clicksign.signed_sync',{'id':rid});d.commit();return {'status':'Assinado — conferir documento'}
+        audit(d,u,u.org_id,'clicksign.signed_sync',{'id':rid});d.commit();return {'status':'Contrato assinado disponível nos anexos.','imported':True,'detail':detail(d,x)}
