@@ -85,3 +85,31 @@ def test_cnpj_public_fallback(monkeypatch):
     x=r.json();assert x['source']=='OpenCNPJ' and x['municipio']=='Recife' and x['uf']=='PE' and x['nome_fantasia']=='Loja Exemplo'
     assert 'socios' not in x and len(calls)==2
     assert c.get('/api/v16/lookup/cnpj/123').status_code==422
+
+
+def test_prospect_queue_score_conversion_isolation():
+    c=account();other=account()
+    p=c.post('/api/prospect',json={'name':'Empresa solar teste','city':'Recife','uf':'PE','segment':'Supermercados'});assert p.status_code==200,p.text
+    x=p.json();rid=x['id'];assert x['score']['total']==50
+    assert other.get('/api/prospect').json()==[]
+    assert other.post('/api/prospect/'+rid+'/convert',json={}).status_code==404
+    assert len(c.post('/api/prospect/radar',json={'city':'Recife','uf':'PE','segment':'Supermercados'}).json()['local'])==1
+    lead=c.post('/api/prospect/'+rid+'/convert',json={}).json()['leadId']
+    assert c.post('/api/prospect/'+rid+'/convert',json={}).json()['leadId']==lead
+    assert c.get('/api/r/leads/'+lead).json()['leadBoard']=='converted'
+    assert c.get('/api/prospect/lead/'+lead+'/intelligence').json()['prospect']['id']==rid
+    assert other.get('/api/prospect/lead/'+lead+'/intelligence').status_code==404
+
+def test_prospect_tavily_cache_and_quota(monkeypatch):
+    import prospecting,httpx
+    monkeypatch.setenv('TAVILY_API_KEY','test');monkeypatch.setenv('SV_TAVILY_LIMIT','1')
+    calls=[]
+    async def fake(self,method,url,**kw):
+        calls.append(kw);return httpx.Response(200,request=httpx.Request(method,url),json={'results':[{'title':'Empresa','url':'https://example.com','content':'Texto'}]})
+    monkeypatch.setattr(prospecting.httpx.AsyncClient,'request',fake)
+    c=account();b={'city':'Recife','uf':'PE','segment':'Padarias','web':True}
+    a=c.post('/api/prospect/radar',json=b);assert a.status_code==200,a.text
+    assert a.json()['results'][0]['verified'] is False
+    assert c.post('/api/prospect/radar',json=b).status_code==200
+    assert c.post('/api/prospect/radar',json={**b,'city':'Olinda'}).status_code==429
+    assert len(calls)==1 and calls[0]['json']['search_depth']=='basic'
