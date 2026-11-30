@@ -170,13 +170,44 @@ def lines_for(text,font,size,width):
         lines.append(line)
     return lines
 
+def underline_from_background(image, x, baseline, width, size, w, h):
+    """Find a long dark horizontal rule in the actual template background.
+    Search only near the original baseline; require a continuous segment to
+    avoid mistaking letters, photographs or isolated decorations for rules.
+    """
+    from PIL import ImageOps
+    im=ImageOps.grayscale(image)
+    sx,sy=im.width/w,im.height/h
+    left=max(0,int(x*sx)); right=min(im.width,int((x+width)*sx))
+    if right-left<max(20,int(size*3*sx)):return None
+    center=int(baseline*sy)
+    y0=max(0,int((baseline-size*.60)*sy))
+    y1=min(im.height,int((baseline+size*.28)*sy)+1)
+    candidates=[]
+    for yy in range(y0,y1):
+        row=im.crop((left,yy,right,yy+1)).tobytes()
+        longest=run=0;end=0
+        for i,v in enumerate(row):
+            if v<115:
+                run+=1
+                if run>longest:longest=run;end=i
+            else:run=0
+        if longest>=max(int(size*3*sx),int((right-left)*.42)) and end-longest+1<=max(int(size*sx),int((right-left)*.35)):
+            candidates.append((yy,longest,end))
+    if not candidates:return None
+    yy,longest,end=min(candidates,key=lambda p:(abs(p[0]-center),-p[1]))
+    # Select the upper edge of the stroke rather than its center.
+    ys={p[0] for p in candidates}
+    while yy-1 in ys:yy-=1
+    return yy/sy,(left+end+1)/sx
+
 def render(pages,slots,values,custom,demo=False):
     if any(s.key=='review' for s in slots) or (any(p.get('reviewMode') for p in pages) and not {'client','price'}<={s.key for s in slots}):
         raise HTTPException(422,'Conclua a revisão do modelo em Configurações antes de gerar ou compartilhar.')
     if not slots:raise HTTPException(422,'Mapeie e salve pelo menos um campo antes de gerar.')
     out=io.BytesIO();cv=canvas.Canvas(out);cv.setTitle('Proposta comercial personalizada')
     for n,page in enumerate(pages,1):
-        w,h=page['w'],page['h'];cv.setPageSize((w,h));cv.drawImage(ImageReader(io.BytesIO(base64.b64decode(page['jpeg']))),0,0,w,h)
+        w,h=page['w'],page['h'];cv.setPageSize((w,h));background=Image.open(io.BytesIO(base64.b64decode(page['jpeg'])));cv.drawImage(ImageReader(background),0,0,w,h)
         for s in slots:
             if s.page!=n:continue
             value=custom.get(s.label,'') if s.key=='custom' else values.get(s.key)
@@ -192,11 +223,18 @@ def render(pages,slots,values,custom,demo=False):
                 if value=='Não informado' and s.key not in ('client','seller','price'):continue
                 if value=='Não informado':raise HTTPException(422,'Preencha: '+FIELDS[s.key])
                 value=' '.join(value.split())
+                ax=(s.anchor if s.anchor is not None else s.x)*w/100
+                by=s.baseline*h/100
+                rule=underline_from_background(background,ax,by,ww,size,w,h) if s.key in ('client','seller') else None
+                if rule:
+                    rule_y,rule_end=rule
+                    ww=min(ww,rule_end-ax-2)
+                    by=min(by,rule_y-max(2.5,size*.28))
                 width=stringWidth(value,font,size)
                 if width>ww:size*=ww/width
                 if size<6:raise HTTPException(422,'Texto não cabe no campo '+FIELDS[s.key]+'. Aumente o espaço no PDF original.')
                 cv.setFillColor(s.color);cv.setFont(font,size)
-                cv.drawString((s.anchor if s.anchor is not None else s.x)*w/100,h*(1-s.baseline/100),value)
+                cv.drawString(ax,h-by,value)
                 continue
             if ww<=2*pad or hh<=2*pad:raise HTTPException(422,'Área pequena demais: '+(s.label or FIELDS[s.key]))
             while size>=6:
