@@ -64,7 +64,7 @@ def test_batch_exact_identity_and_business_contact():
     first=company(raw,b,score)
     full={**raw,'logradouro':'Rua Exemplo','numero':'7','ddd_telefone_1':'8133334444','email':'contato@example.org','qsa':[{'nome':'Não importar'}]}
     wrong={**full,'cnpj':'00000000000191','email':'vendas@wrong.example'}
-    result=enrich_batch([first],{'resultados':[wrong,full]},b,score)
+    result=enrich_batch([first],{'resultados':[{'ok':True,'dados':wrong},{'ok':True,'dados':full}]},b,score)
     assert result[0]['phone']=='8133334444' and result[0]['email']=='contato@example.org'
     assert 'Rua Exemplo' in result[0]['address'] and 'qsa' not in result[0]
     assert result[0]['fieldSources']['phone'].endswith('06990590000123')
