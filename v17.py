@@ -60,6 +60,7 @@ class Quote(BaseModel):
     phases:str=Field(default='',pattern='^(|Monofásico|Bifásico|Trifásico|Monofásico 127 V|Monofásico 220 V|Bifásico 127/220 V|Bifásico 220/380 V|Trifásico 127/220 V|Trifásico 220/380 V|Trifásico 380/660 V)$')
     deliveryCity:str=Field(default='',max_length=160)
     roofType:str=Field(default='',pattern='^(|Fibrocimento|Cerâmico|Metálico|Laje|Solo|Outro)$')
+    fortlevSurface:str|None=Field(default=None,max_length=100)
 class Accept(BaseModel):
     name:str=Field(min_length=3,max_length=120)
     agree:bool
@@ -269,6 +270,7 @@ def install(app,g):
             key=hashlib.sha256((u.org_id+':'+u.id+':'+body.requestId).encode()).hexdigest()
             excluded={'requestId'} if body.revisesId else {'requestId','revisesId'}
             if not body.quickClient:excluded.add('quickClient')
+            if not body.fortlevSurface:excluded.add('fortlevSurface')
             if not body.pricingMode:excluded|={'pricingMode','extraDiscount','systemType','sizingMode','phases','deliveryCity','roofType'}
             fingerprint=hashlib.sha256(json.dumps(body.model_dump(exclude=excluded),sort_keys=True).encode()).hexdigest()
             def existing_response(row):
@@ -288,8 +290,19 @@ def install(app,g):
             if old['leadId']!=body.leadId:raise HTTPException(422,'Uma revisão deve manter o cliente original.')
         quantities={}
         for it in body.items:quantities[it.equipmentId]=quantities.get(it.equipmentId,0)+it.quantity
-        total=Decimal(0);items=[];panels=0;models=[];inverters=[]
+        total=Decimal(0);items=[];panels=0;models=[];inverters=[];fortlev_power=None
         for rid,q in quantities.items():
+            if rid.startswith('ftk-'):
+                if q!=1 or fortlev_power is not None:raise HTTPException(422,'Selecione apenas um kit Fortlev por proposta.')
+                x=g['fortlev_quote_item'](d,u.org_id,rid)
+                selected=x['selection']
+                phase={'Monofásico':1,'Bifásico':2,'Trifásico':3}.get(body.phases.split(' ')[0])
+                voltage=body.phases.split(' ')[-2].split('/')[-1] if ' V' in body.phases else ''
+                if selected['phase']!=phase or selected['voltage']!=voltage or selected['system']!=body.systemType or selected['city']!=body.deliveryCity.strip() or selected['surface']!=body.fortlevSurface or abs(selected['power']-body.kwp)>1e-6:
+                    raise HTTPException(422,'Dimensionamento alterado. Gere novamente o kit Fortlev.')
+                fortlev_power=x['power']/1000;total+=cent(x['price']);panels+=x['panels'];models.append(x['module']);inverters.append(x['inverter'])
+                items.append({'equipmentId':rid,'name':x['name']+' • '+x['module']+' • '+x['inverter'],'quantity':1,'unitPrice':x['price'],'supplier':'Fortlev Solar','photo':None,'brand':'','model':'','power':x['power'],'kind':x['kind'],'kitComponents':x['components'],'fortlevSelection':selected})
+                continue
             imported=rid.startswith('xls-')
             x=g['sv272_excel_item'](d,u.org_id,rid) if imported else serial(get(d,u.org_id,'equipment',rid))
             try:
@@ -320,7 +333,8 @@ def install(app,g):
             commission_value=cent(price*com);cost=direct+tax_value+commission_value
             body.expenses=float(infra+engineering+tax_value+commission_value);body.marginPct=rules.marginPct;body.discount=float(base-price)
             watts=sum(D(i.get('power') or 0)*i['quantity'] for i in items if 'modulo' in str(i['kind']).lower() or 'módulo' in str(i['kind']).lower() or 'painel' in str(i['kind']).lower())
-            if watts>0:body.kwp=float(watts/1000)
+            if fortlev_power is not None:body.kwp=fortlev_power+float(watts/1000)
+            elif watts>0:body.kwp=float(watts/1000)
             breakdown={'material':float(total),'infrastructure':float(infra),'engineering':float(engineering),'tax':float(tax_value),'commission':float(commission_value),'basePrice':float(base),'netProfit':float(price-cost),'taxBase':rules.taxBase}
             if body.pricingMode=='cash':body.paymentTerms=f'À vista: R$ {price:.2f} (desconto {body.discountPct:g}%).'
             elif body.pricingMode=='finance':
@@ -359,7 +373,7 @@ def install(app,g):
             audit(d,u,u.org_id,'leads.create_from_quote',{'id':lead.id})
         p={'sellerName':body.sellerName.strip(),'moduleWarranty':body.moduleWarranty.strip(),'inverterWarranty':body.inverterWarranty.strip(),'installationArea':body.installationArea,'leadId':body.leadId,'kwp':body.kwp,'consumption':body.consumption,'tariff':body.tariff,'hsp':body.hsp,'losses':body.losses,'price':float(price),'cost':float(cost),'status':'Rascunho','panels':panels,'moduleModel':', '.join(models)[:300],'inverter':', '.join(inverters)[:300],'paymentTerms':body.paymentTerms,'notes':body.notes}
         r=Record(org_id=u.org_id,kind='proposals',body=json.dumps(p,ensure_ascii=False));d.add(r);d.flush();init_validity(d,r)
-        s={**p,'id':r.id,'items':items,'equipmentTotal':float(total),'labor':body.labor,'expenses':body.expenses,'marginPct':body.marginPct,'discount':body.discount,'quotedAt':utc().isoformat()+'Z','revisesId':body.revisesId,'costBreakdown':breakdown,**body.model_dump(include={'pricingMode','extraDiscount','systemType','sizingMode','phases','deliveryCity','roofType','commercialVersion','discountPct','bank','entry','bankRate','bankMonths','cardBrand','cardMonths','passCardFee','criticalKwhDay','autonomyDays','batteryDod','batteryEfficiency'})}
+        s={**p,'id':r.id,'items':items,'equipmentTotal':float(total),'labor':body.labor,'expenses':body.expenses,'marginPct':body.marginPct,'discount':body.discount,'quotedAt':utc().isoformat()+'Z','revisesId':body.revisesId,'costBreakdown':breakdown,**body.model_dump(include={'pricingMode','extraDiscount','systemType','sizingMode','phases','deliveryCity','roofType','commercialVersion','discountPct','bank','entry','bankRate','bankMonths','cardBrand','cardMonths','passCardFee','criticalKwhDay','autonomyDays','batteryDod','batteryEfficiency','fortlevSurface'})}
         d.add(Snapshot(id=r.id,org_id=u.org_id,body=json.dumps(s,ensure_ascii=False)))
         if claim:claim.quote_id=r.id
         audit(d,u,u.org_id,'quote.build',{'id':r.id});d.commit();return {**p,'id':r.id}
