@@ -44,18 +44,41 @@ def label(s):
         m=re.match(re.escape(a)+r'\s*[:\-–—]\s*(?=\S)',n)
         if m:return k,m.end()+len(s)-len(s.lstrip())
     return None,None
+def ocr_page(page):
+    """OCR text boxes in page coordinates, not just extracted plain text."""
+    dirs=glob.glob('/usr/share/tesseract-ocr/*/tessdata')
+    kwargs={'tessdata':dirs[0]} if dirs else {}
+    return page.get_textpage_ocr(language='por+eng',dpi=200,full=True,**kwargs)
+
+def bg_color(pix,rect,w,h):
+    """Estimate the local paper color from a narrow ring around the value."""
+    sx,sy=pix.width/w,pix.height/h
+    x0=max(0,int(rect.x0*sx)-3);x1=min(pix.width-1,int(rect.x1*sx)+3)
+    y0=max(0,int(rect.y0*sy)-3);y1=min(pix.height-1,int(rect.y1*sy)+3)
+    points=[pix.pixel(x,y)[:3] for x in range(x0,x1+1,max(1,(x1-x0)//20)) for y in (y0,y1)]
+    points += [pix.pixel(x,y)[:3] for y in range(y0,y1+1,max(1,(y1-y0)//12)) for x in (x0,x1)]
+    return tuple(statistics.median(p[i] for p in points)/255 for i in range(3))
+
 def infer_and_scrub(raw):
     try:
         doc=fitz.open(stream=raw,filetype='pdf')
-        with doc:
+        with doc, fitz.open() as cleaned:
             if doc.needs_pass or not 1<=len(doc)<=10:raise ValueError('PDF protegido ou acima de 10 páginas.')
             slots=[]
             for n,page in enumerate(doc,1):
-                if page.rotation or next(iter(page.widgets() or ()),None) is not None or page.first_annot:raise ValueError('PDF com rotação, formulário ou anotações exige importação manual.')
+                if page.rotation or next(iter(page.widgets() or ()),None) is not None or page.first_annot:raise ValueError('PDF com rotação, formulário ou anotações não reconhecido. Exporte a proposta como PDF comum.')
                 w,h=page.rect.width,page.rect.height
                 if not 72<=w<=1440 or not 72<=h<=1440:raise ValueError('Dimensões fora do limite.')
                 lines=line_records(page)
-                if not lines:raise ValueError(f'Página {n} sem texto selecionável; use um PDF exportado com texto ou a importação manual.')
+                scanned=not lines
+                pix=None
+                if scanned:
+                    # Flatten image/vector-only pages so redactions remove their actual pixels.
+                    pix=page.get_pixmap(dpi=200,alpha=False,colorspace=fitz.csRGB)
+                    page=cleaned.new_page(width=w,height=h)
+                    page.insert_image(page.rect,pixmap=pix)
+                    try:lines=line_records(page,ocr_page(page))
+                    except Exception:raise ValueError(f'Não foi possível reconhecer o texto da página {n} por OCR.') from None
                 targets={}
                 for i,(rect,s,chars) in enumerate(lines):
                     k,start=label(s)
@@ -69,7 +92,7 @@ def infer_and_scrub(raw):
                     else:targets[i]=(k,start)
                 for i,(rect,s,chars) in enumerate(lines):
                     if i not in targets:
-                        if SUSPECT.search(s):raise ValueError(f'Dado comercial ou pessoal não identificado na página {n}. Revise o PDF ou use o modo manual com fundo em branco.')
+                        if SUSPECT.search(s):raise ValueError(f'Dado comercial ou pessoal não identificado na página {n}. Confira se o PDF contém campos com rótulos claros.')
                         continue
                     k,start=targets[i]
                     value=s[start:].strip()
@@ -96,11 +119,17 @@ def infer_and_scrub(raw):
                     family='Times' if any(x in font for x in ('times','bookman','serif','garamond')) and 'sans' not in font else 'Courier' if 'courier' in font else 'Helvetica'
                     slots.append(dict(page=n,key=k,x=left/w*100,y=top/h*100,w=(right-left)/w*100,h=(bottom-top)/h*100,size=size,color=color,bold=bool(sp.get('flags',0)&16),family=family,fill='',align='left'))
                     # Remove original glyphs, not a white rectangle: keep the background and graphics.
-                    page.add_redact_annot(fitz.Rect(r.x0+.02,r.y0+.02,r.x1-.02,r.y1-.02),fill=False,cross_out=False)
-                if targets:page.apply_redactions(images=0,graphics=0,text=0)
+                    if scanned:
+                        # OCR boxes may be a little tighter than the actual glyphs.
+                        rr=fitz.Rect(max(0,r.x0-0.7),max(0,r.y0-1.5),min(w,r.x1+1.5),min(h,r.y1+1.5))
+                        page.add_redact_annot(rr,fill=bg_color(pix,rr,w,h),cross_out=False)
+                    else:
+                        page.add_redact_annot(fitz.Rect(r.x0+.02,r.y0+.02,r.x1-.02,r.y1-.02),fill=False,cross_out=False)
+                if targets:page.apply_redactions(images=2 if scanned else 0,graphics=0,text=0)
+                if not scanned:cleaned.insert_pdf(doc,from_page=n-1,to_page=n-1)
             if not {'client','price'}<={s['key'] for s in slots}:raise ValueError('Não identifiquei nome do cliente e valor da proposta. Use campos com rótulos claros (Cliente:, Valor da proposta:).')
             if len(slots)>100:raise ValueError('Mais de 100 campos identificados.')
-            return doc.tobytes(garbage=4,deflate=True),slots
+            return cleaned.tobytes(garbage=4,deflate=True),slots
     except HTTPException:raise
     except ValueError as e:raise HTTPException(422,str(e)) from None
-    except Exception:raise HTTPException(422,'Não foi possível reconhecer o texto do PDF. Utilize um PDF com texto selecionável.') from None
+    except Exception:raise HTTPException(422,'Não foi possível reconhecer o conteúdo da proposta. Confira a qualidade do PDF e tente novamente.') from None
