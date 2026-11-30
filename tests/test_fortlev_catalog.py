@@ -239,3 +239,24 @@ def test_kit_image_fallback_catalogue_and_missing():
     assert p["imageUrl"]=="https://cdn.example.com/m.jpg" and p["imageLabel"]=="Foto do módulo"
     p=kit_candidate(order)
     assert not p["hasPhoto"] and p["imageUrl"] is None
+
+
+def test_consumption_mode_uses_real_api_consume_without_target_power():
+    import httpx,json
+    from fortlev_catalog import PartnerAPI,KitRequest
+    def handler(req):
+        if req.url.path.endswith("/login"):return httpx.Response(200,json={"access_token":"test"})
+        assert json.loads(req.content)=={"voltage":"220","phase":1,"consume":350}
+        return httpx.Response(200,json=[])
+    a=PartnerAPI("test","test",httpx.MockTransport(handler))
+    assert a.candidates(None,1,"220",None,None,consume=350)==[]
+    assert KitRequest(consume=350,phase=1,voltage="220",system="On-grid").consume==350
+    with pytest.raises(ValueError):KitRequest(phase=1,voltage="220",system="On-grid")
+
+def test_consumption_quote_candidate_selection():
+    from fortlev_catalog import matches_sizing
+    s={"power":None,"consume":350,"phase":1,"voltage":"220","system":"On-grid","city":"Recife - PE","surface":"roof"}
+    assert matches_sizing(s,"kwh",5.58,350)
+    assert not matches_sizing(s,"kwh",5.58,400)
+    assert not matches_sizing(s,"kwp",5.58,350)
+    assert matches_sizing({"power":5.5},"kwp",5.5,0)
