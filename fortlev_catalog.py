@@ -7,7 +7,7 @@ from hashlib import sha256
 from decimal import Decimal
 import httpx
 from fastapi import Depends, HTTPException, UploadFile, File, Form, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import Column, String, Text, select, delete
 from openpyxl import load_workbook
 from v272_excel import number, norm
@@ -181,8 +181,9 @@ class PartnerAPI:
             result.extend(j["docs"])
             if page>=int(j["page_quantity"]):return result
         raise ValueError("Limite de páginas excedido")
-    def candidates(self,power,phase,voltage,city,surface):
-        return self.call("POST","/order/",json={"target_power":power,"phase":phase,"voltage":voltage,**({"brazilian_city":city} if city else {}),**({"surface":surface} if surface else {})})
+    def candidates(self,power,phase,voltage,city,surface,consume=None):
+        sizing={"target_power":power} if power is not None else {"consume":consume}
+        return self.call("POST","/order/",json={**sizing,"phase":phase,"voltage":voltage,**({"brazilian_city":city} if city else {}),**({"surface":surface} if surface else {})})
 
 def kit_candidate(order,catalog_images=None):
     catalog_images=catalog_images or {}
@@ -210,12 +211,21 @@ class Credentials(BaseModel):
     password:str=Field(min_length=1,max_length=2000)
 
 class KitRequest(BaseModel):
-    power:float=Field(gt=0,le=1000)
+    power:float|None=Field(default=None,gt=0,le=1000)
+    consume:float|None=Field(default=None,gt=0,le=1e9)
     phase:int=Field(ge=1,le=3)
     voltage:str=Field(pattern="^(127|220|380)$")
     city:str=Field(default="",max_length=160)
     surface:str=Field(default="",max_length=100)
     system:str=Field(pattern="^(On-grid|Híbrido|Off-grid)$")
+    @model_validator(mode="after")
+    def validate_sizing(self):
+        if self.power is None and self.consume is None:raise ValueError("Informe potência alvo ou consumo mensal.")
+        return self
+
+def matches_sizing(selection,mode,power,consume):
+    if mode=="kwh":return selection.get("power") is None and selection.get("consume") is not None and abs(selection["consume"]-consume)<1e-6
+    return selection.get("power") is not None and abs(selection["power"]-power)<1e-6
 
 def install(app,g):
     class Candidate(g["Base"]):
@@ -365,7 +375,7 @@ def install(app,g):
     @app.get("/api/fortlev/surfaces")
     def surfaces(c=Depends(ctx)):
         d,u,_=c;g["req_role"](u,roles);a=client(d,u)
-        return [{"id":ident(s),"name":s["name"]} for s in cached(u.org_id+":surfaces",lambda:a.pages("/surface/"),3600) if s.get("id") and s.get("name") and s.get("is_active",True)]
+        return [{"id":ident(s),"name":s["name"],"family":s.get("family")} for s in cached(u.org_id+":surfaces",lambda:a.pages("/surface/"),3600) if s.get("id") and s.get("name") and s.get("is_active",True)]
     @app.get("/api/fortlev/candidates/{rid}")
     def candidate(rid:str,c=Depends(ctx)):
         g["req_role"](c[1],roles);return lookup(c[0],c[1].org_id,rid)
@@ -385,7 +395,7 @@ def install(app,g):
         if body.surface:
             surfaces=cached(u.org_id+":surfaces",lambda:a.pages("/surface/"),3600)
             if not any(ident(x)==body.surface and x.get("is_active",True) for x in surfaces):raise HTTPException(422,"Estrutura indisponível na Fortlev.")
-        orders=remote(lambda:a.candidates(body.power,body.phase,body.voltage,city_id,body.surface or None))
+        orders=remote(lambda:a.candidates(body.power,body.phase,body.voltage,city_id,body.surface or None) if body.power is not None else a.candidates(None,body.phase,body.voltage,city_id,body.surface or None,consume=body.consume))
         if not isinstance(orders,list):raise HTTPException(502,"Resposta de kits inesperada.")
         result=[]
         catalog_images={}
