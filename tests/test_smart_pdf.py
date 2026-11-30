@@ -191,3 +191,22 @@ def test_placeholder_extra_variables():
         assert k in PLACEHOLDERS
     v=proposal_values({'sellerName':'Ana','price':1000},{'district':'Centro','cep':'50000-000'}, {},'Empresa','','01/01/2026',{})
     assert v['district']=='Centro' and v['cep']=='50000-000' and v['seller']=='Ana'
+
+
+def test_placeholder_above_graphical_rule():
+    import fitz
+    from pdf_templates import placeholder_pdf,rasterize,render,Slot
+    b=BytesIO();c=canvas.Canvas(b,pagesize=(595,842));c.setFont('Helvetica-Bold',18)
+    c.setStrokeColorRGB(.05,.08,.2);c.line(95,504,450,504);c.drawString(100,500,'[cliente]');c.save()
+    raw,slots=placeholder_pdf(b.getvalue())
+    out=render(rasterize(raw),[Slot.model_validate(s) for s in slots],{'client':'Nome completo'}, {})
+    with fitz.open(stream=out,filetype='pdf') as d:
+        span=d[0].get_text('dict')['blocks'][-1]['lines'][0]['spans'][0]
+        assert span['origin'][1]<338-2
+
+def test_document_preview_embedded():
+    from pathlib import Path
+    js=(Path(__file__).resolve().parents[1]/'static'/'app.js').read_text()
+    assert 'Abrir PDF em nova aba' not in js
+    assert 'data-sv299-inline' in js
+    assert '>Revogar link</button>' not in js
