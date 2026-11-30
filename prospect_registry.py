@@ -50,7 +50,7 @@ def municipality_code(raw,city):
             code=str(pick(x,'codigo','codigo_municipio','codigo_receita','id','cod_municipio'))
             if code.isdigit() and len(code)<=7:return code
     return ''
-def company(raw,b,score):
+def company(raw,b,score,active_filter=False,municipality=None):
     if not isinstance(raw,dict):return None
     x=raw
     num=cnpj(pick(x,'cnpj','cnpj_completo'))
@@ -59,9 +59,9 @@ def company(raw,b,score):
     if isinstance(city,dict):city=pick(city,'nome','descricao')
     state=pick(x,'uf','estado')
     if isinstance(state,dict):state=pick(state,'sigla','uf')
-    if norm(city)!=norm(b.city) or str(state).upper()!=b.uf:return None
+    if (norm(city)!=norm(b.city) and not (municipality and str(city)==str(municipality))) or str(state).upper()!=b.uf:return None
     status=str(pick(x,'descricao_situacao_cadastral','situacao_cadastral','situacao','status'))
-    if norm(status) not in ('ativa','ativo','02','2'):return None
+    if norm(status) not in ('ativa','ativo','02','2') and not (active_filter and not status):return None
     code=str(pick(x,'cnae_fiscal','cnae_principal','cnae')).replace('-','').replace('/','').replace('.','')
     if codes(b.segment) and code not in codes(b.segment):return None
     legal=str(pick(x,'razao_social','razaoSocial','nome_empresarial'))[:180]
@@ -77,7 +77,7 @@ def company(raw,b,score):
     if len(phone) not in (10,11,12,13):phone=''
     address=', '.join(str(v) for v in (' '.join(str(pick(x,k)) for k in ('descricao_tipo_de_logradouro','logradouro')).strip(),pick(x,'numero'),pick(x,'bairro'),pick(x,'cep')) if v)
     source=BASE+'/api/v1/cnpj/'+quote(num,safe='')
-    p={'id':'rfb:'+num,'name':name,'legalName':legal,'tradeName':trade,'cnpj':num,'city':b.city,'uf':b.uf,'segment':b.segment,'address':address[:250],'phone':phone,'email':email,'website':'','source':source,'sourceName':'Olho CNPJ · dados da Receita Federal','registration':'ATIVA','cnae':str(pick(x,'cnae_fiscal_descricao','cnae_descricao'))[:200],'cnaeCode':code,'porte':str(pick(x,'porte','descricao_porte'))[:80],'start':str(pick(x,'data_inicio_atividade','data_abertura'))[:20],'sourceDate':str(pick(x,'_atualizado_em','atualizado_em'))[:30],'status':'Encontrada','verified':False,'searchOnly':True}
+    p={'id':'rfb:'+num,'name':name,'legalName':legal,'tradeName':trade,'cnpj':num,'city':b.city,'uf':b.uf,'segment':b.segment,'address':address[:250],'phone':phone,'email':email,'website':'','source':source,'sourceName':'Olho CNPJ · dados da Receita Federal','registration':'ATIVA','cnae':str(pick(x,'cnae_fiscal_descricao','cnae_descricao','cnae_desc'))[:200],'cnaeCode':code,'porte':str(pick(x,'descricao_porte','porte'))[:80],'start':str(pick(x,'data_inicio_atividade','data_abertura','data_inicio'))[:20],'sourceDate':str(pick(x,'_atualizado_em','atualizado_em'))[:30],'status':'Encontrada','verified':False,'searchOnly':True}
     p['fieldSources']={k:source for k in ('cnpj','legalName','tradeName','address','phone','email','cnae','porte','start','registration') if p.get(k)}
     p['score']=score(p)
     return p
