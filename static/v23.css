@@ -191,3 +191,18 @@ html[data-theme=dark] .sv-heat-unseen{--heat-bg:#242d3b;--heat-ink:#bac6d9}
 .v236-proposal .sv-edge-cold,.v236-proposal .sv-edge-frozen{background:linear-gradient(0deg,#65aeda 0 2px,transparent 2px)}
 @keyframes sv268flame{0%{transform:scaleY(.76) skewX(-1.2deg)}100%{transform:scaleY(1) skewX(1.2deg)}}
 @media(prefers-reduced-motion:reduce){.sv268-flame-back,.sv268-flame-front{animation:none!important}}
+
+/* Supplier catalogue / quote comparison */
+.ft-catalog-banner{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px}
+.ft-catalog-banner>div{flex:1;min-width:220px}
+.ft-table-wrap{overflow-x:auto;margin-top:14px}
+.ft-kit-table{width:100%;border-collapse:collapse;text-align:left;min-width:500px}
+.ft-kit-table th{font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;opacity:.72}
+.ft-kit-table td,.ft-kit-table th{padding:13px 10px;border-bottom:1px solid var(--border,rgba(127,127,127,.2));vertical-align:top}
+.ft-kit-table td small{display:block;margin-top:5px;opacity:.84}
+.ft-kit-table td details{margin-top:8px;font-size:.85rem}
+.ft-kit-table tr.ft-best{background:rgba(239,126,40,.075)}
+.ft-fire{color:#e98232;font-weight:700;animation:ft-warm 1.8s ease-in-out infinite alternate}
+@keyframes ft-warm{from{opacity:.8;text-shadow:0 0 0 transparent}to{opacity:1;text-shadow:0 0 10px rgba(240,116,35,.45)}}
+@media(prefers-reduced-motion:reduce){.ft-fire{animation:none}}
+@media(max-width:600px){.ft-catalog-banner>button{flex:1}.ft-kit-table td,.ft-kit-table th{padding:9px 6px}}
