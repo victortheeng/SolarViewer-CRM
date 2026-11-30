@@ -35,3 +35,22 @@ def test_registry_radar_and_optional_save(monkeypatch):
     assert len(calls)==2
     r=c.post('/api/prospect/save-result',json={'resultId':items[0]['id']});assert r.status_code==200,r.text
     assert r.json()['registration']=='ATIVA' and r.json()['cnaeCode']=='4711302'
+
+
+def test_aneel_aggregate_only_and_cache(monkeypatch):
+    import prospecting
+    calls=[]
+    async def fake(self,method,url,**kw):
+        calls.append((url,kw.get('params')))
+        if url.endswith('package_show'):obj={'result':{'resources':[{'datastore_active':True,'id':'12345678-1234-1234-1234-123456789abc'}]}}
+        elif url.endswith('datastore_search'):obj={'result':{'fields':[{'id':k} for k in ('SigUF','NomMunicipio','MdaPotenciaInstaladaKW','SigTipoGeracao')]}}
+        elif url.endswith('datastore_search_sql'):
+            sql=kw['params']['sql'];assert 'COUNT(*)' in sql and 'SUM(' in sql and 'PAULISTA' in sql and 'CPF' not in sql and 'Titular' not in sql
+            obj={'success':True,'result':{'records':[{'quantidade':12,'potencia_kw':'100.5'}]}}
+        else:raise AssertionError(url)
+        return httpx.Response(200,request=httpx.Request(method,url),json=obj)
+    monkeypatch.setattr(prospecting.httpx.AsyncClient,'request',fake)
+    c,_,_=account();url='/api/prospect/market/PE/Paulista'
+    r=c.get(url);assert r.status_code==200,r.text
+    assert r.json()['count']==12 and r.json()['kw']==100.5
+    assert c.get(url).status_code==200 and len(calls)==3
