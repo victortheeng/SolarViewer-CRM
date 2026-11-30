@@ -170,3 +170,24 @@ def test_placeholder_template_and_seller():
     assert q.status_code==200,q.text
     pdf=c.post('/api/pdf-templates/'+t['id']+'/proposal/'+q.json()['id'],json={});assert pdf.status_code==200,pdf.text
     txt=PdfReader(BytesIO(pdf.content)).pages[0].extract_text();assert 'Vendedor Escolhido' in txt and 'Cliente Atual' in txt and '[vendedor]' not in txt
+
+
+def test_placeholder_baseline_and_repeated_tokens():
+    import fitz
+    from pdf_templates import placeholder_pdf, rasterize, render, Slot
+    b=BytesIO();c=canvas.Canvas(b,pagesize=(595,842));c.setFont('Helvetica-Bold',18)
+    c.drawString(100,500,'[cliente]');c.drawString(100,450,'[cliente]');c.save()
+    raw,slots=placeholder_pdf(b.getvalue());assert len(slots)==2
+    out=render(rasterize(raw),[Slot.model_validate(s) for s in slots],{'client':'Nome completo'}, {})
+    with fitz.open(stream=out,filetype='pdf') as d:
+        spans=[s for b in d[0].get_text('dict')['blocks'] for l in b.get('lines',[]) for s in l['spans']]
+        assert len(spans)==2
+        assert all(abs(s['origin'][0]-100)<.1 for s in spans)
+        assert sorted(round(s['origin'][1],1) for s in spans)==[342.0,392.0]
+
+def test_placeholder_extra_variables():
+    from pdf_templates import PLACEHOLDERS,proposal_values
+    for k in ('bairro','cep','cnpj','estado','origem','observacoes','qtd_inversores','marca_modulo','potencia_modulo','sistema','tarifa','irradiacao'):
+        assert k in PLACEHOLDERS
+    v=proposal_values({'sellerName':'Ana','price':1000},{'district':'Centro','cep':'50000-000'}, {},'Empresa','','01/01/2026',{})
+    assert v['district']=='Centro' and v['cep']=='50000-000' and v['seller']=='Ana'
