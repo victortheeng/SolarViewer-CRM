@@ -26,6 +26,8 @@ class Slot(BaseModel):
     color:str=Field(default='#05132f',pattern=r'^#[0-9a-fA-F]{6}$')
     fill:str=Field(default='',pattern=r'^(#[0-9a-fA-F]{6})?$')
     align:Literal['left','center','right']='left'
+    baseline:float|None=Field(default=None,ge=0,le=100)
+    anchor:float|None=Field(default=None,ge=0,lt=100)
     bold:bool=True
     family:Literal['Helvetica','Times','Courier']='Helvetica'
     @model_validator(mode='after')
@@ -45,6 +47,9 @@ class Generate(BaseModel):
 
 PLACEHOLDERS={'cliente':'client','vendedor':'seller','telefone':'phone','email':'email','empresa':'company','cidade':'city','endereco':'address','cpf':'cpf','consumo':'consumption','conexao':'connection','potencia':'kwp','geracao':'generation','qtd_placas':'panels','modulos':'modules','inversores':'inverters','garantia_mod':'moduleWarranty','garantia_inv':'inverterWarranty','telhado':'roof','area':'area','valor_total':'price','pagamento':'payment','data':'date'}
 
+PLACEHOLDERS.update({"bairro":"district","cep":"cep","cnpj":"cnpj","estado":"state","origem":"source","observacoes":"notes","qtd_inversores":"inverterCount","marca_modulo":"moduleBrand","potencia_modulo":"modulePower","marca_inversor":"inverterBrand","potencia_inversor":"inverterPower","sistema":"systemType","tarifa":"tariff","irradiacao":"hsp","perdas":"losses","numero":"addressNumber","complemento":"addressComplement","qtd_modulos":"panels","garantia_modulos":"moduleWarranty","garantia_inversores":"inverterWarranty","modelo_modulo":"moduleModel","modelo_inversor":"inverterModel","desconto":"discountPct","banco":"bank","entrada":"entry","parcelas":"bankMonths","cidade_entrega":"deliveryCity"})
+FIELDS.update({v:k.replace('_',' ').capitalize() for k,v in PLACEHOLDERS.items() if v not in FIELDS})
+
 def placeholder_pdf(raw):
     import fitz
     slots=[]
@@ -53,24 +58,38 @@ def placeholder_pdf(raw):
             if doc.needs_pass or not 1<=len(doc)<=MAX_PAGES:raise ValueError('PDF inválido ou protegido.')
             for n,page in enumerate(doc,1):
                 w,h=page.rect.width,page.rect.height
-                for block in page.get_text('dict',flags=fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES)['blocks']:
+                records=[]
+                for block in page.get_text('rawdict',flags=fitz.TEXTFLAGS_RAWDICT & ~fitz.TEXT_PRESERVE_IMAGES)['blocks']:
                     for line in block.get('lines',[]):
-                        for span in line['spans']:
-                            for match in re.finditer(r'\[([a-zA-Z_][a-zA-Z_0-9]*)\]',span['text']):
-                                token=match.group(1)
-                                if token not in PLACEHOLDERS:raise ValueError('Variável desconhecida: ['+token+'].')
-                                rects=page.search_for(match.group(0),clip=fitz.Rect(span['bbox'])+(-1,-1,1,1))
-                                if not rects:raise ValueError('Variável não localizada: '+token)
-                                r=rects[0];size=span['size'];font=span['font'].lower()
-                                # Reserve free space to the right, without crossing adjacent cards.
-                                right=min(w-12,max(r.x1+3,w-24))
-                                if token in ('potencia','telhado'):right=min(right,w*.46)
-                                if token in ('geracao','area'):right=min(right,w*.93)
-                                for other in page.get_text('blocks'):
-                                    if other[0]>=r.x1 and other[1]<r.y1 and other[3]>r.y0:right=min(right,other[0]-2)
-                                left=max(0,r.x0-1.5);top=max(0,r.y0-1.5);bottom=min(h,r.y1+max(3,size*.35))
-                                slots.append(dict(page=n,key=PLACEHOLDERS[token],x=left/w*100,y=top/h*100,w=(max(r.x1+2,right)-left)/w*100,h=(bottom-top)/h*100,size=size,color='#%06x'%span['color'],bold=bool(span['flags']&16) or any(k in font for k in ('bold','black')),family='Times' if 'times' in font else 'Courier' if 'courier' in font else 'Helvetica',align='left'))
-                                page.add_redact_annot(r,fill=False,cross_out=False)
+                        chars=[(ch,sp) for sp in line['spans'] for ch in sp['chars']]
+                        if chars:records.append((line,chars))
+                for line,chars in records:
+                    text=''.join(ch['c'] for ch,sp in chars)
+                    for match in re.finditer(r'\[([a-zA-Z_][a-zA-Z_0-9]*)\]',text):
+                        token=match.group(1)
+                        if token not in PLACEHOLDERS:raise ValueError('Variável desconhecida: ['+token+'].')
+                        if abs(line['dir'][0]-1)>.01:raise ValueError('Variável rotacionada: '+token)
+                        glyphs=chars[match.start():match.end()]
+                        ch,span=glyphs[0];r=fitz.Rect(ch['bbox'])
+                        for g,_ in glyphs:r|=fitz.Rect(g['bbox'])
+                        ax,by=ch['origin'];size=span['size'];font=span['font'].lower()
+                        right=w-12
+                        for _,others in records:
+                            for g,_ in others:
+                                box=fitz.Rect(g['bbox'])
+                                if g['c'].strip() and box.x0>=r.x1-.01 and box.y0<r.y1 and box.y1>r.y0:
+                                    right=min(right,box.x0-2)
+                        # Respect vertical card edges and horizontal rules in vector layouts.
+                        for drawing in page.get_drawings():
+                            box=drawing['rect']
+                            if box.x0<=ax<box.x1 and box.y0<=by<=box.y1 and box.width<w*.95 and box.x1>=r.x1:
+                                right=min(right,box.x1-3)
+                        if token in ('potencia','telhado') and ax<w*.46 and r.x1<w*.46:right=min(right,w*.46)
+                        if token in ('geracao','area') and r.x1<w*.93:right=min(right,w*.93)
+                        right=min(w,max(r.x1,right))
+                        top=max(0,r.y0);bottom=min(h,r.y1)
+                        slots.append(dict(page=n,key=PLACEHOLDERS[token],x=ax/w*100,y=top/h*100,w=(right-ax)/w*100,h=(bottom-top)/h*100,anchor=ax/w*100,baseline=by/h*100,size=size,color='#%06x'%span['color'],bold=bool(span['flags']&16) or any(k in font for k in ('bold','black')),family='Times' if 'times' in font else 'Courier' if 'courier' in font else 'Helvetica',align='left'))
+                        page.add_redact_annot(fitz.Rect(r.x0+.02,r.y0+.02,r.x1-.02,r.y1-.02),fill=False,cross_out=False)
                 if any(s['page']==n for s in slots):page.apply_redactions(images=0,graphics=0,text=0)
             if not slots:raise ValueError('Nenhuma variável encontrada. Insira campos de texto como [cliente] e [valor_total] no PDF.')
             return doc.tobytes(garbage=4,deflate=True),slots
@@ -122,7 +141,18 @@ def proposal_values(p,client,brand,org,seller,day,snapshot):
         kwp,hsp,loss=float(p['kwp']),float(p['hsp']),float(p['losses'])
         if all(map(math.isfinite,(kwp,hsp,loss))) and kwp>=0 and 0<hsp<=10 and 0<=loss<1:gen=kwp*hsp*30*(1-loss)
     except (KeyError,TypeError,ValueError):pass
-    return {'client':client.get('name'),'phone':client.get('phone'),'email':client.get('email'),'seller':p.get('sellerName') or seller,'connection':(snapshot or {}).get('phases'),'moduleWarranty':p.get('moduleWarranty'),'inverterWarranty':p.get('inverterWarranty'),'area':unit(p.get('installationArea'),'m²',1),'cpf':client.get('cpf'),'company':brand.get('displayName') or org,'city':' / '.join(filter(None,[client.get('city'),client.get('state')])) or (snapshot or {}).get('deliveryCity'),'address':client.get('address'),'consumption':unit(p.get('consumption') or client.get('consumption'),'kWh/mês',0),'kwp':unit(p.get('kwp'),'kWp',2),'generation':unit(gen,'kWh/mês',0),'panels':num(p.get('panels'),0),'modules':equipment(('módulo','modulo','painel'),'moduleModel'),'inverters':equipment(('inversor',),'inverter'),'roof':(snapshot or {}).get('roofType') or p.get('roof'),'price':'R$ '+num(p.get('price')),'payment':p.get('paymentTerms'),'date':day}
+    values={'client':client.get('name'),'phone':client.get('phone'),'email':client.get('email'),'seller':p.get('sellerName') or seller,'connection':(snapshot or {}).get('phases'),'moduleWarranty':p.get('moduleWarranty'),'inverterWarranty':p.get('inverterWarranty'),'area':unit(p.get('installationArea'),'m²',1),'cpf':client.get('cpf'),'company':brand.get('displayName') or org,'city':' / '.join(filter(None,[client.get('city'),client.get('state')])) or (snapshot or {}).get('deliveryCity'),'address':client.get('address'),'consumption':unit(p.get('consumption') or client.get('consumption'),'kWh/mês',0),'kwp':unit(p.get('kwp'),'kWp',2),'generation':unit(gen,'kWh/mês',0),'panels':num(p.get('panels'),0),'modules':equipment(('módulo','modulo','painel'),'moduleModel'),'inverters':equipment(('inversor',),'inverter'),'roof':(snapshot or {}).get('roofType') or p.get('roof'),'price':'R$ '+num(p.get('price')),'payment':p.get('paymentTerms'),'date':day}
+
+    snap=snapshot or {}
+    for k in ('district','cep','cnpj','state','source','addressNumber','addressComplement'):values[k]=client.get(k)
+    for k in ('systemType','discountPct','bank','entry','bankMonths','deliveryCity'):values[k]=snap.get(k)
+    for k in ('notes','tariff','hsp','losses'):values[k]=p.get(k)
+    for prefix,kind in [('module',('módulo','modulo','painel')),('inverter',('inversor',))]:
+        group=[i for i in items if any(k in str(i.get('kind','')).lower() for k in kind)]
+        values[prefix+'Count']=str(sum(i.get('quantity',0) for i in group)) if group else None
+        for field,suffix in [('brand','Brand'),('model','Model'),('power','Power')]:
+            values[prefix+suffix]='; '.join(dict.fromkeys(str(i[field]) for i in group if i.get(field))) or None
+    return values
 
 def lines_for(text,font,size,width):
     lines=[]
@@ -158,6 +188,16 @@ def render(pages,slots,values,custom,demo=False):
             x,y,ww,hh=s.x*w/100,h-(s.y+s.h)*h/100,s.w*w/100,s.h*h/100
             if s.fill:cv.setFillColor(s.fill);cv.rect(x,y,ww,hh,fill=1,stroke=0)
             font=('Times-Bold' if s.bold else 'Times-Roman') if s.family=='Times' else s.family+('-Bold' if s.bold else '');size=s.size;pad=1.5
+            if s.baseline is not None:
+                if value=='Não informado' and s.key not in ('client','seller','price'):continue
+                if value=='Não informado':raise HTTPException(422,'Preencha: '+FIELDS[s.key])
+                value=' '.join(value.split())
+                width=stringWidth(value,font,size)
+                if width>ww:size*=ww/width
+                if size<6:raise HTTPException(422,'Texto não cabe no campo '+FIELDS[s.key]+'. Aumente o espaço no PDF original.')
+                cv.setFillColor(s.color);cv.setFont(font,size)
+                cv.drawString((s.anchor if s.anchor is not None else s.x)*w/100,h*(1-s.baseline/100),value)
+                continue
             if ww<=2*pad or hh<=2*pad:raise HTTPException(422,'Área pequena demais: '+(s.label or FIELDS[s.key]))
             while size>=6:
                 lines=lines_for(value,font,size,ww-2*pad)
@@ -262,7 +302,7 @@ def install(app,g):
     @app.post('/api/pdf-templates/{tid}/preview')
     def preview(tid:str,body:Generate,c=Depends(ctx)):
         d,u,_=c;role(u,admin);t=find(d,u,tid)
-        values={'client':'Cliente de exemplo','phone':'(81) 99999-0000','email':'cliente@exemplo.com','seller':'Vendedor exemplo','company':'Empresa exemplo','city':'Recife / PE','address':'Rua de exemplo, 100','consumption':'600 kWh/mês','kwp':'5,50 kWp','generation':'594 kWh/mês','panels':'10','modules':'10 × Módulo 550 W','inverters':'1 × Inversor 5 kW','roof':'Cerâmico','price':'R$ 25.000,00','payment':'Condições ilustrativas','date':'01/01/2026'}
+        values={'client':'Cliente de exemplo','phone':'(81) 99999-0000','email':'cliente@exemplo.com','seller':'Vendedor exemplo','connection':'Monofásico','moduleWarranty':'10 anos','inverterWarranty':'10 anos','area':'28 m²','company':'Empresa exemplo','city':'Recife / PE','address':'Rua de exemplo, 100','consumption':'600 kWh/mês','kwp':'5,50 kWp','generation':'594 kWh/mês','panels':'10','modules':'10 × Módulo 550 W','inverters':'1 × Inversor 5 kW','roof':'Cerâmico','price':'R$ 25.000,00','payment':'Condições ilustrativas','date':'01/01/2026'}
         return document(t,values,body,True)
     def render_proposal(d,u,tid,rid,body):
         role(u,commercial);t=find(d,u,tid);rec=get(d,u.org_id,'proposals',rid);g['v238_editable'](d,rec);p=json.loads(rec.body);client=json.loads(get(d,u.org_id,'leads',p['leadId']).body);org=d.get(g['Org'],u.org_id)
