@@ -1185,6 +1185,8 @@ from v272_excel import install as install_v272_excel
 install_v272_excel(app,globals())
 from prospecting import install as install_prospecting
 install_prospecting(app,globals())
+from fortlev_catalog import install as install_fortlev_catalog
+install_fortlev_catalog(app,globals())
 
 @app.middleware('http')
 async def security_headers(request:Request,call_next):
