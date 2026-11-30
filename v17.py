@@ -318,7 +318,7 @@ def install(app,g):
             if 'inversor' in kind:inverters.append(x.get('name',''))
         breakdown={}
         if body.commercialVersion==2:
-            if not body.phases or not body.deliveryCity.strip() or not body.roofType or not body.pricingMode:raise HTTPException(422,'Complete dimensionamento e pagamento.')
+            if not body.phases or not body.roofType or not body.pricingMode:raise HTTPException(422,'Complete dimensionamento e pagamento.')
             rules=g['v236_quote_rules'](d,u.org_id);commission=g['v23_prefs'](d,u.org_id).commissionPct
             if body.discountPct>rules.maxDiscountPct and u.role not in {'owner','admin'}:raise HTTPException(403,'Desconto acima do teto da direção.')
             D=lambda x:Decimal(str(x))
@@ -353,7 +353,7 @@ def install(app,g):
         else:
             if u.role=='seller':raise HTTPException(403,'Atualize a página para usar o novo construtor comercial.')
             if body.pricingMode:
-                if not body.phases or not body.deliveryCity.strip() or not body.roofType:raise HTTPException(422,'Informe fases, cidade de entrega e estrutura.')
+                if not body.phases or not body.roofType:raise HTTPException(422,'Informe fases e estrutura.')
                 rules=g['v236_quote_rules'](d,u.org_id)
                 body.labor=rules.labor;body.expenses=rules.expenses;body.marginPct=rules.marginPct
                 base=cent((total+cent(body.labor)+cent(body.expenses))/(1-Decimal(str(body.marginPct))/100))

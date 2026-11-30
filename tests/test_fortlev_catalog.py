@@ -83,6 +83,10 @@ def test_api_routes_and_excel_tenant_isolation(monkeypatch):
     body={"power":5.5,"phase":1,"voltage":"220","city":"Recife - PE","surface":"roof","system":"On-grid"}
     response=c.post("/api/fortlev/kits",json=body);assert response.status_code==200,response.text
     rid=response.json()[0]["id"]
+    for city in ("Recife","Recife/PE","Recife, PE","","endereço sem município"):
+        res=c.post("/api/fortlev/kits",json={**body,"city":city})
+        assert res.status_code==200,res.text
+
     assert other.get("/api/fortlev/candidates/"+rid).status_code==404
     assert c.post("/api/fortlev/kits",json={**body,"system":"Híbrido"}).status_code==422
     lead=record(c,"leads",{"name":"Cliente"})
