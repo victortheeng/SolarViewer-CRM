@@ -234,15 +234,27 @@ def query_kits(a,power,phase,voltage,city,surface,consume=None):
         raise HTTPException(502,"A Fortlev retornou um formato de kits inesperado.")
     return orders
 
+class SurfaceRejected(HTTPException):
+    pass
+
 def kit_upstream_error(code,reason="unknown"):
     if code==404:
         if reason=="city":return HTTPException(422,"A Fortlev não localizou a cidade vinculada à consulta. Confira a cidade cadastrada na conta.")
-        if reason=="surface":return HTTPException(422,"A Fortlev não localizou ou não aceitou a estrutura selecionada. Escolha outra estrutura compatível.")
+        if reason=="surface":return SurfaceRejected(422,"A Fortlev não localizou ou não aceitou a estrutura selecionada. Escolha outra estrutura compatível.")
         return HTTPException(422,"A Fortlev retornou 404 para esta combinação. Não foi possível confirmar um kit compatível. Ajuste a potência ou confira a estrutura, mantendo a fase e tensão reais da instalação.")
     if code in (400,422):return HTTPException(422,f"A Fortlev recusou os parâmetros (HTTP {code}). Confira potência, fase, tensão e estrutura; nenhuma configuração foi alterada automaticamente.")
     if code in (401,403):return HTTPException(502,f"A Fortlev recusou a autorização (HTTP {code}). Confira a conexão da conta.")
     if code==429:return HTTPException(503,"Limite de consultas da Fortlev atingido. Tente novamente mais tarde.")
     return HTTPException(502,f"O gerador de kits da Fortlev respondeu HTTP {code}. Tente novamente; a configuração elétrica foi preservada.")
+
+def surface_available(surface,center):
+    if not isinstance(surface,dict) or not ident(surface) or not surface.get("name") or surface.get("is_active") is False:return False
+    centers={ident(x) for x in (surface.get("distribution_centers") or []) if ident(x)}
+    return not center or not centers or center in centers
+
+def surface_module_compatible(surface,kit):
+    excluded={ident(x) for x in (surface.get("incompatibilities") or []) if ident(x)}
+    return not any(x["id"] in excluded for x in kit["components"] if x["kind"]=="Módulo")
 
 def kit_candidate(order,catalog_images=None):
     catalog_images=catalog_images or {}
@@ -432,22 +444,70 @@ def install(app,g):
                     try:
                         a=client(d,u)
                         probe_surfaces=remote(lambda:a.pages("/surface/"))
-                        surface=next((ident(s) for s in probe_surfaces if s.get("is_active",True) and ident(s)),None)
-                        for power,phase,sid in ((1.94,2,None),(1.94,2,surface),(2.5,2,surface)):
+                        center=region_center(a,oid)
+                        eligible=[s for s in probe_surfaces if surface_available(s,center)]
+                        logging.getLogger("fortlev").warning("Fortlev surface coverage: total=%d eligible=%d center_known=%s",len(probe_surfaces),len(eligible),bool(center))
+                        # Representative valid Brazilian service combinations, not an exhaustive power grid.
+                        probes=[(4.85,p,v,None) for p,v in ((1,"127"),(1,"220"),(2,"220"),(2,"380"),(3,"220"),(3,"380"))]
+                        probes.extend((1.94,2,"220",ident(s)) for s in eligible[:6])
+                        for power,phase,voltage,sid in probes:
                             try:
-                                result=query_kits(a,power,phase,"220",None,sid)
-                                logging.getLogger("fortlev").warning("Fortlev live kit probe: power=%s phase=%s voltage=220 structure=%s returned=%d normalized=%d",power,phase,bool(sid),len(result),sum(kit_candidate(x) is not None for x in result if isinstance(x,dict)))
+                                result=query_kits(a,power,phase,voltage,None,sid)
+                                logging.getLogger("fortlev").warning("Fortlev live matrix: power=%s phase=%s voltage=%s structure=%s returned=%d normalized=%d",power,phase,voltage,bool(sid),len(result),sum(kit_candidate(x) is not None for x in result if isinstance(x,dict)))
                             except HTTPException as err:
-                                logging.getLogger("fortlev").warning("Fortlev live kit probe failed: power=%s phase=%s structure=%s status=%s",power,phase,bool(sid),err.status_code)
+                                logging.getLogger("fortlev").warning("Fortlev live matrix failed: power=%s phase=%s voltage=%s structure=%s status=%s",power,phase,voltage,bool(sid),err.status_code)
                     except HTTPException as exc:
                         logging.getLogger("fortlev").warning("Fortlev live kit probe failed: status=%s",exc.status_code)
             except Exception as exc:
                 logging.getLogger("fortlev").warning("Fortlev live warmup unavailable: %s",type(exc).__name__)
         Thread(target=run,name="fortlev-catalog-warmup",daemon=True).start()
+    def resolve_city(a,oid,raw):
+        if not raw.strip():return None,None
+        parts=re.split(r"\s*[-/,]\s*([A-Za-z]{2})$",raw.strip())
+        city=parts[0].strip();uf=parts[1].upper() if len(parts)>1 else ""
+        try:
+            cities=cached(oid+":cities",lambda:a.pages("/brazilian-city/"),3600)
+            matches=[x for x in cities if norm(x.get("name"))==norm(city) and (not uf or str(x.get("state_abbreviation") or obj(x.get("state")).get("abbreviation") or "").upper()==uf)]
+            if len(matches)==1:return ident(matches[0]) or None,ident(matches[0].get("distribution_center")) or None
+        except (httpx.HTTPError,HTTPException,ValueError,KeyError,TypeError):
+            logging.getLogger("fortlev").warning("Fortlev city lookup unavailable; using account city")
+        return None,None
+    def region_center(a,oid,city_id=None,city_center=None):
+        if city_center:return city_center
+        if city_id and city_id!=ident(a.city):return None
+        return (os.getenv("FORTLEV_DISTRIBUTION_CENTER") if os.getenv("FORTLEV_ORG_ID")==oid else None) or ident(a.city.get("distribution_center")) or None
+    def eligible_surfaces(a,oid,center):
+        return [s for s in cached(oid+":surfaces",lambda:a.pages("/surface/"),3600) if surface_available(s,center)]
     @app.get("/api/fortlev/surfaces")
-    def surfaces(c=Depends(ctx)):
+    def surfaces(city:str="",c=Depends(ctx)):
         d,u,_=c;g["req_role"](u,roles);a=client(d,u)
-        return [{"id":ident(s),"name":s["name"],"family":s.get("family")} for s in cached(u.org_id+":surfaces",lambda:a.pages("/surface/"),3600) if s.get("id") and s.get("name") and s.get("is_active",True)]
+        city_id,city_center=resolve_city(a,u.org_id,city)
+        rows=cached(u.org_id+":surfaces",lambda:a.pages("/surface/"),3600)
+        center=region_center(a,u.org_id,city_id,city_center)
+        return [{"id":ident(s),"name":s["name"],"family":s.get("family")} for s in rows if surface_available(s,center)]
+    @app.post("/api/fortlev/surfaces/check")
+    def check_surfaces(body:KitRequest,offset:int=0,c=Depends(ctx)):
+        d,u,_=c;g["req_role"](u,roles);a=client(d,u)
+        if body.system!="On-grid":raise HTTPException(422,"A API não documenta geração específica de kits híbridos ou off-grid.")
+        if offset<0:raise HTTPException(422,"Página inválida.")
+        city_id,city_center=resolve_city(a,u.org_id,body.city)
+        rows=cached(u.org_id+":surfaces",lambda:a.pages("/surface/"),3600)
+        center=region_center(a,u.org_id,city_id,city_center)
+        rows=[s for s in rows if surface_available(s,center)]
+        rows.sort(key=lambda s:(ident(s)!=body.surface,str(s.get("name",""))))
+        result=[]
+        for s in rows[offset:offset+8]:
+            sid=ident(s);count=0;status="unknown"
+            try:
+                orders=query_kits(a,body.power,body.phase,body.voltage,city_id,sid,body.consume)
+                count=sum(1 for o in orders if isinstance(o,dict) and (p:=kit_candidate(o)) and surface_module_compatible(s,p))
+                status="compatible" if count else "no_match"
+            except SurfaceRejected:status="rejected"
+            except HTTPException as err:
+                if err.status_code==503:break
+            result.append({"id":sid,"name":s["name"],"family":s.get("family"),"status":status,"count":count})
+        return {"items":result,"total":len(rows),"nextOffset":offset+len(result) if result and offset+len(result)<len(rows) else None}
+
     @app.get("/api/fortlev/candidates/{rid}")
     def candidate(rid:str,c=Depends(ctx)):
         g["req_role"](c[1],roles);return lookup(c[0],c[1].org_id,rid)
@@ -455,23 +515,13 @@ def install(app,g):
     def generate(body:KitRequest,c=Depends(ctx)):
         d,u,_=c;g["req_role"](u,roles);a=client(d,u)
         if body.system!="On-grid":raise HTTPException(422,"O gerador Fortlev ainda não documenta seleção de híbrido/off-grid. Não será sugerido kit incompatível.")
-        city_id=None
-        # City is optional. Only send an ID when confidently matched, otherwise
-        # the Fortlev account's registered city is the documented default.
-        if body.city.strip():
-            raw=body.city.strip()
-            parts=re.split(r"\s*[-/,]\s*([A-Za-z]{2})$",raw)
-            city=parts[0].strip()
-            uf=parts[1].upper() if len(parts)>1 else ""
-            try:
-                cities=cached(u.org_id+":cities",lambda:a.pages("/brazilian-city/"),3600)
-                matches=[x for x in cities if norm(x.get("name"))==norm(city) and (not uf or str(x.get("state_abbreviation") or obj(x.get("state")).get("abbreviation") or "").upper()==uf)]
-                if len(matches)==1:city_id=ident(matches[0]) or None
-            except (httpx.HTTPError,HTTPException,ValueError,KeyError,TypeError):
-                logging.getLogger("fortlev").warning("Fortlev city lookup unavailable; using account city")
+        city_id,city_center=resolve_city(a,u.org_id,body.city)
+        selected_surface=None
         if body.surface:
-            surfaces=cached(u.org_id+":surfaces",lambda:a.pages("/surface/"),3600)
-            if not any(ident(x)==body.surface and x.get("is_active",True) for x in surfaces):raise HTTPException(422,"Estrutura indisponível na Fortlev.")
+            rows=cached(u.org_id+":surfaces",lambda:a.pages("/surface/"),3600)
+            center=region_center(a,u.org_id,city_id,city_center)
+            selected_surface=next((s for s in rows if ident(s)==body.surface and surface_available(s,center)),None)
+            if not selected_surface:raise HTTPException(422,"Estrutura indisponível no centro de distribuição desta consulta. Verifique as estruturas compatíveis.")
         orders=query_kits(a,body.power,body.phase,body.voltage,city_id,body.surface or None,body.consume)
         effective_power=body.power
         # A confirmed no-match may have a nearby larger array. Keep phase, voltage
@@ -494,8 +544,8 @@ def install(app,g):
         for order in orders[:100]:
             if not isinstance(order,dict):continue
             p=kit_candidate(order,catalog_images)
-            if p is None:continue
-            p.update(id="ftk-"+uuid.uuid4().hex,expiresAt=time.time()+900,selection=body.model_dump(),requestedPower=body.power,queryPower=effective_power,alternativePower=effective_power!=body.power)
+            if p is None or (selected_surface and not surface_module_compatible(selected_surface,p)):continue
+            p.update(id="ftk-"+uuid.uuid4().hex,expiresAt=time.time()+900,selection=body.model_dump(),requestedPower=body.power,queryPower=effective_power,alternativePower=effective_power!=body.power,surfaceName=selected_surface["name"] if selected_surface else None)
             d.add(Candidate(id=p["id"],org_id=u.org_id,body=json.dumps(p,ensure_ascii=False)));result.append(p)
         d.commit();logging.getLogger("fortlev").warning("Fortlev kit generation: returned=%d normalized=%d",len(orders),len(result));return sorted(result,key=lambda x:x["price"])
     @app.post("/api/fortlev/import-catalog")
