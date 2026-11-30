@@ -328,3 +328,60 @@ def test_kit_404_unknown_not_treated_as_no_match():
     a=PartnerAPI("test","test",httpx.MockTransport(handler))
     with pytest.raises(HTTPException) as exc:query_kits(a,1.94,2,"220",None,"roof")
     assert exc.value.status_code==422 and "404" in exc.value.detail
+
+
+def test_surface_scope_and_module_incompatibility():
+    from fortlev_catalog import surface_available,surface_module_compatible
+    s={"id":"roof","name":"Cerâmico","distribution_centers":["cd1"],"incompatibilities":["m1"]}
+    assert surface_available(s,"cd1")
+    assert not surface_available(s,"cd2")
+    assert not surface_available({**s,"is_active":False},"cd1")
+    assert not surface_module_compatible(s,{"components":[{"id":"m1","kind":"Módulo"}]})
+    assert surface_module_compatible(s,{"components":[{"id":"m2","kind":"Módulo"}]})
+
+def test_surface_checks_and_complete_proposal_flow(monkeypatch):
+    from helpers_v5 import test_account as account
+    from test_v17 import record
+    from fortlev_catalog import PartnerAPI
+    import httpx
+    c,oid,_=account()
+    monkeypatch.setenv("FORTLEV_ORG_ID",oid)
+    monkeypatch.setenv("FORTLEV_USERNAME","fake")
+    monkeypatch.setenv("FORTLEV_PASSWORD","fake")
+    def pages(self,path,params=None):
+        self.city={"id":"city","distribution_center":"cd"}
+        return [{"id":"good","name":"Cerâmico","distribution_centers":["cd"]},{"id":"wrong","name":"Outro CD","distribution_centers":["other"]},{"id":"bad","name":"Incompatível","distribution_centers":["cd"],"incompatibilities":["mod"]},{"id":"rejected","name":"Recusado","distribution_centers":["cd"]}] if path=="/surface/" else []
+    def candidates(self,power,phase,voltage,city,surface,**kwargs):
+        if surface=="rejected":
+            req=httpx.Request("POST","https://fortlevsolar.app/api/partner/order/")
+            raise httpx.HTTPStatusError("error",request=req,response=httpx.Response(404,request=req,json={"detail":"Estrutura não encontrada"}))
+        return [{"final_price":5000,"pv_kits":[{"power":2.17,"pv_kit_components":[{"component":{"id":"mod","name":"Painel","family":"module"},"quantity":4},{"component":{"id":"inv","name":"Inversor","family":"inverter"},"quantity":1}]}]}]
+    monkeypatch.setattr(PartnerAPI,"pages",pages)
+    monkeypatch.setattr(PartnerAPI,"candidates",candidates)
+    body={"power":1.94,"consume":200,"phase":2,"voltage":"220","city":"","surface":"rejected","system":"On-grid"}
+    assert {s["id"] for s in c.get("/api/fortlev/surfaces").json()}=={"good","bad","rejected"}
+    checks=c.post("/api/fortlev/surfaces/check",json=body)
+    assert checks.status_code==200,checks.text
+    assert {s["id"]:s["status"] for s in checks.json()["items"]}=={"good":"compatible","bad":"no_match","rejected":"rejected"}
+    assert c.post("/api/fortlev/kits",json={**body,"surface":"wrong"}).status_code==422
+    assert c.post("/api/fortlev/kits",json={**body,"surface":"bad"}).json()==[]
+    assert c.post("/api/fortlev/kits",json=body).status_code==422
+    for phase,voltage in [(1,"127"),(1,"220"),(2,"220"),(2,"380"),(3,"220"),(3,"380")]:
+        res=c.post("/api/fortlev/kits",json={**body,"surface":"good","phase":phase,"voltage":voltage})
+        assert res.status_code==200 and res.json()[0]["selection"]["phase"]==phase and res.json()[0]["selection"]["voltage"]==voltage
+    kit=c.post("/api/fortlev/kits",json={**body,"surface":"good"}).json()[0]
+    lead=record(c,"leads",{"name":"Cliente fluxo completo","consumption":200})
+    q={"leadId":lead,"kwp":1.94,"consumption":200,"items":[{"equipmentId":kit["id"],"quantity":1}],"commercialVersion":2,"pricingMode":"cash","systemType":"On-grid","sizingMode":"kwh","phases":"Bifásico 127/220 V","deliveryCity":"","roofType":"Cerâmico","fortlevSurface":"good"}
+    assert c.post("/api/v17/quotes",json={**q,"fortlevSurface":"bad"}).status_code==422
+    assert c.post("/api/v17/quotes",json={**q,"phases":"Trifásico 127/220 V"}).status_code==422
+    response=c.post("/api/v17/quotes",json=q)
+    assert response.status_code==201,response.text
+    rid=response.json()["id"]
+    saved=c.get("/api/v17/quotes/"+rid).json()
+    assert saved["equipmentTotal"]==5000 and saved["kwp"]==2.17 and saved["panels"]==4
+    assert c.get("/api/proposals/"+rid+"/pdf").content.startswith(b"%PDF")
+    share=c.post("/api/v17/quotes/"+rid+"/share",json={})
+    assert share.status_code==200,share.text
+    token=share.json()["path"].split("#")[1]
+    assert c.get("/api/v17/public/quote",headers={"x-quote-token":token}).status_code==200
+    assert c.get("/api/v17/public/quote/pdf",headers={"x-quote-token":token}).content.startswith(b"%PDF")
