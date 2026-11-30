@@ -146,7 +146,8 @@ def install(app,g):
         t=d.scalar(select(Template).where(Template.id==tid,Template.org_id==u.org_id))
         if not t:raise HTTPException(404,'Modelo não encontrado')
         return t
-    def meta(t):return {'id':t.id,'name':t.name,'pageCount':int(t.count),'slots':json.loads(t.slots),'fields':FIELDS}
+    def fixed_pages(t):return [i for i,p in enumerate(json.loads(t.pages),1) if p.get('fixed')]
+    def meta(t):return {'id':t.id,'name':t.name,'pageCount':int(t.count),'slots':json.loads(t.slots),'fields':FIELDS,'fixedPages':fixed_pages(t)}
     def validated_slots(raw,count):
         try:slots=[Slot.model_validate(s) for s in raw]
         except Exception:raise HTTPException(422,'Mapeamento inválido.') from None
@@ -156,17 +157,37 @@ def install(app,g):
     def listing(c=Depends(ctx)):
         d,u,_=c;role(u,commercial)
         return [{'id':i,'name':n,'pageCount':int(p),'mapped':bool(json.loads(s))} for i,n,p,s in d.execute(select(Template.id,Template.name,Template.count,Template.slots).where(Template.org_id==u.org_id).order_by(Template.name))]
+    @app.post('/api/pdf-templates/inspect')
+    def inspect(file:UploadFile=File(...),c=Depends(ctx)):
+        d,u,_=c;role(u,admin)
+        raw=file.file.read(MAX_FILE+1)
+        pages=rasterize(raw)
+        thumbs=[]
+        for n,p in enumerate(pages,1):
+            with Image.open(io.BytesIO(base64.b64decode(p['jpeg']))) as im:
+                im.thumbnail((320,400))
+                out=io.BytesIO();im.convert('RGB').save(out,'JPEG',quality=78)
+                thumbs.append({'page':n,'jpeg':base64.b64encode(out.getvalue()).decode()})
+        return Response(json.dumps({'pageCount':len(pages),'pages':thumbs}),media_type='application/json',headers={'Cache-Control':'private, no-store'})
     @app.post('/api/pdf-templates')
-    def upload(file:UploadFile=File(...),name:str=Form(...),mapping:str=Form('[]'),mode:Literal['manual','smart']=Form('manual'),c=Depends(ctx)):
+    def upload(file:UploadFile=File(...),name:str=Form(...),mapping:str=Form('[]'),mode:Literal['manual','smart']=Form('manual'),selectedPages:str|None=Form(None),confirmFixed:bool=Form(False),c=Depends(ctx)):
         d,u,_=c;role(u,admin)
         if not name.strip() or len(name)>100:raise HTTPException(422,'Informe um nome de até 100 caracteres.')
         if d.scalar(select(func.count()).select_from(Template).where(Template.org_id==u.org_id))>=5:raise HTTPException(409,'Limite de cinco modelos por empresa.')
         raw=file.file.read(MAX_FILE+1)
         if not raw.startswith(b'%PDF-') or len(raw)>MAX_FILE:raise HTTPException(422,'Envie um PDF válido de até 7,9 MB.')
+        selected=None
         if mode=='smart':
             if mapping!='[]':raise HTTPException(422,'Importação inteligente não usa mapeamento externo.')
-            raw,suggested=infer_and_scrub(raw);mapping=json.dumps(suggested)
+            if selectedPages is not None:
+                try:selected=json.loads(selectedPages)
+                except (ValueError,TypeError):raise HTTPException(422,'Seleção de páginas inválida.') from None
+                if not isinstance(selected,list):raise HTTPException(422,'Seleção de páginas inválida.')
+            raw,suggested=infer_and_scrub(raw,selected,confirmFixed);mapping=json.dumps(suggested)
         pages=rasterize(raw)
+        if selected is not None:
+            for n,p in enumerate(pages,1):
+                if n not in selected:p['fixed']=True
         try:slots=validated_slots(json.loads(mapping),len(pages))
         except (ValueError,TypeError):raise HTTPException(422,'Arquivo de mapeamento inválido.') from None
         t=Template(org_id=u.org_id,name=name.strip(),pages=json.dumps(pages),count=str(len(pages)),slots=json.dumps([s.model_dump() for s in slots]));d.add(t);d.flush();audit(d,u,u.org_id,'pdf_template.create',{'id':t.id});d.commit();return meta(t)
@@ -181,7 +202,9 @@ def install(app,g):
     @app.put('/api/pdf-templates/{tid}')
     def save(tid:str,body:Mapping,c=Depends(ctx)):
         d,u,_=c;role(u,admin);t=find(d,u,tid)
-        slots=validated_slots([s.model_dump() for s in body.slots],int(t.count));t.name=body.name.strip() or t.name;t.slots=json.dumps([s.model_dump() for s in slots]);audit(d,u,u.org_id,'pdf_template.update',{'id':t.id});d.commit();return meta(t)
+        slots=validated_slots([s.model_dump() for s in body.slots],int(t.count))
+        if any(s.page in fixed_pages(t) for s in slots):raise HTTPException(422,'As páginas fixas não podem receber campos. Reimporte o PDF para alterar a seleção.')
+        t.name=body.name.strip() or t.name;t.slots=json.dumps([s.model_dump() for s in slots]);audit(d,u,u.org_id,'pdf_template.update',{'id':t.id});d.commit();return meta(t)
     @app.delete('/api/pdf-templates/{tid}')
     def remove(tid:str,c=Depends(ctx)):
         d,u,_=c;role(u,admin);t=find(d,u,tid);d.delete(t);audit(d,u,u.org_id,'pdf_template.delete',{'id':tid});d.commit();return {'ok':True}

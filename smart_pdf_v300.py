@@ -82,13 +82,21 @@ def bg_color(pix,rect,w,h):
     points += [pix.pixel(x,y)[:3] for y in range(y0,y1+1,max(1,(y1-y0)//12)) for x in (x0,x1)]
     return tuple(statistics.median(p[i] for p in points)/255 for i in range(3))
 
-def infer_and_scrub(raw):
+def infer_and_scrub(raw,selected=None,confirm_fixed=False):
     try:
         doc=fitz.open(stream=raw,filetype='pdf')
         with doc, fitz.open() as cleaned:
             if doc.needs_pass or not 1<=len(doc)<=10:raise ValueError('PDF protegido ou acima de 10 páginas.')
+            if selected is None:selected=list(range(1,len(doc)+1))
+            if not isinstance(selected,list) or not selected or any(type(n) is not int or not 1<=n<=len(doc) for n in selected) or len(set(selected))!=len(selected):raise ValueError('Selecione pelo menos uma página válida, sem duplicidades.')
+            selected=set(selected)
+            if len(selected)<len(doc) and not confirm_fixed:raise ValueError('Confirme que as páginas fixas não possuem dados de clientes antigos ou valores a atualizar.')
             slots=[]
             for n,page in enumerate(doc,1):
+                if n not in selected:
+                    # Do not inspect, OCR, redact or map static pages. Rasterization later strips active PDF objects.
+                    cleaned.insert_pdf(doc,from_page=n-1,to_page=n-1)
+                    continue
                 if page.rotation or next(iter(page.widgets() or ()),None) is not None or page.first_annot:raise ValueError('PDF com rotação, formulário ou anotações não reconhecido. Exporte a proposta como PDF comum.')
                 w,h=page.rect.width,page.rect.height
                 if not 72<=w<=1440 or not 72<=h<=1440:raise ValueError('Dimensões fora do limite.')
@@ -150,7 +158,7 @@ def infer_and_scrub(raw):
                         page.add_redact_annot(fitz.Rect(r.x0+.02,r.y0+.02,r.x1-.02,r.y1-.02),fill=False,cross_out=False)
                 if targets:page.apply_redactions(images=2 if scanned else 0,graphics=0,text=0)
                 if not scanned:cleaned.insert_pdf(doc,from_page=n-1,to_page=n-1)
-            if not {'client','price'}<={s['key'] for s in slots}:raise ValueError('Não identifiquei nome do cliente e valor da proposta. Use campos com rótulos claros (Cliente:, Valor da proposta:).')
+            if not {'client','price'}<={s['key'] for s in slots}:raise ValueError('Não identifiquei nome do cliente e valor da proposta nas páginas selecionadas. Inclua as páginas que contêm esses dados.')
             if len(slots)>100:raise ValueError('Mais de 100 campos identificados.')
             return cleaned.tobytes(garbage=4,deflate=True),slots
     except HTTPException:raise
