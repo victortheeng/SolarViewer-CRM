@@ -8,7 +8,9 @@ def main():
         print('Registry municipality HTTP',r.status_code,flush=True)
         r.raise_for_status()
         code=municipality_code(r.json(),'Paulista')
-        if not code:raise RuntimeError('Municipality response incompatible')
+        if not code:
+            obj=r.json();print('Municipality structure:',str(obj)[:1600],flush=True)
+            raise RuntimeError('Municipality response incompatible')
         r=c.get(BASE+'/api/v1/filtro',params={'uf':'PE','municipio':code,'cnae':'4711302','limite':10})
         print('Registry filter HTTP',r.status_code,flush=True)
         r.raise_for_status()
@@ -16,5 +18,7 @@ def main():
         candidates=[company(x,q,score) for x in items(r.json())]
         count=sum(x is not None for x in candidates)
         print('Registry accepted company records:',count,flush=True)
-        if count<1:raise RuntimeError('No compatible active company records returned')
+        if count<1:
+            obj=r.json();print('Filter structure:', list(obj) if isinstance(obj,dict) else type(obj).__name__, 'first row keys:',list(items(obj)[0]) if items(obj) and isinstance(items(obj)[0],dict) else [],flush=True)
+            raise RuntimeError('No compatible active company records returned')
 if __name__=='__main__':main()
