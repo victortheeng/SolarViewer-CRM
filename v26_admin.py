@@ -354,14 +354,14 @@ def install(app,g):
 
     class ClickConfig(BaseModel):
         token:str=Field(default='',max_length=2000)
-        template:str=Field(default='',max_length=80)
+        template:str=Field(min_length=8,max_length=80)
         company_name:str=Field(min_length=2,max_length=160)
         company_email:str=Field(min_length=5,max_length=160)
         mode:str=Field(default='production',pattern='^production$')
     def click_config(d,oid):
         return {k:g['read_secret'](d,oid,'clicksign_'+k) for k in ('token','template','company_name','company_email','mode','flow')}
     def configured(cfg):
-        return bool(cfg.get('token') and cfg.get('company_name') and cfg.get('company_email') and cfg['mode']=='production')
+        return bool(cfg.get('token') and cfg.get('template') and cfg.get('company_name') and cfg.get('company_email') and cfg['mode']=='production')
     @app.get('/api/sv26/clicksign-config')
     def get_click_config(c=Depends(ctx)):
         d,u,_=c;role(u,managers);cfg=click_config(d,u.org_id)
@@ -370,12 +370,12 @@ def install(app,g):
     def set_click_config(b:ClickConfig,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin'})
         if not valid_email(b.company_email):raise HTTPException(422,'E-mail do representante inválido.')
-        if b.template and not re.fullmatch(r'[a-zA-Z0-9-]{8,80}',b.template):raise HTTPException(422,'Chave de modelo inválida.')
+        if not re.fullmatch(r'[a-zA-Z0-9-]{8,80}',b.template):raise HTTPException(422,'Chave de modelo inválida.')
         prior=click_config(d,u.org_id)
         if not b.token.strip() and prior['mode']!=b.mode:raise HTTPException(422,'Informe o token do ambiente selecionado.')
         vals=b.model_dump();vals['token']=b.token.strip() or prior['token']
         if not vals['token']:raise HTTPException(422,'Informe o token Clicksign.')
-        cs_request(vals,'GET','/envelopes?page%5Bsize%5D=1')
+        cs_request(vals,'GET','/templates/'+quote(b.template,safe=''))
         Secret=g['SecretSetting']
         for k,val in vals.items():
             key='clicksign_'+k;row=d.scalar(select(Secret).where(Secret.org_id==u.org_id,Secret.key==key));enc=crypto().encrypt(val.encode()).decode()
@@ -462,8 +462,7 @@ def install(app,g):
         return {'templates':result,'more':False}
     class FlowSend(BaseModel):
         prior_checked:bool=False
-        pdf:str=Field(default='',max_length=7000000)
-    def cs_request(cfg,method,path,payload=None):
+    def cs_request(cfg,method,path,payload=None,allow_missing=False):
         host='https://app.clicksign.com'
         stage='consulta da conta'
         if '/documents' in path:stage='documento'
@@ -475,6 +474,7 @@ def install(app,g):
         try:
             with httpx.Client(timeout=httpx.Timeout(12.0,connect=5.0),follow_redirects=False) as client:
                 r=client.request(method,host+'/api/v3'+path,headers={'Authorization':cfg['token'],'Content-Type':'application/vnd.api+json','Accept':'application/vnd.api+json'},json=payload)
+                if allow_missing and r.status_code==404:return None
                 if not r.is_success:
                     code=r.status_code
                     logging.getLogger('uvicorn.error').warning('Clicksign etapa %s HTTP %s',stage,code)
@@ -505,18 +505,14 @@ def install(app,g):
     def send_clicksign(rid:str,b:FlowSend,c=Depends(ctx)):
         d,u,_=c;role(u,managers);x=staff_case(d,u,rid,True);m=meta(d,x)
         cfg=click_config(d,u.org_id)
-        if not configured(cfg):raise HTTPException(409,'Configure o token de produção em Administrativo.')
+        if not configured(cfg):raise HTTPException(409,'Configure o token e o modelo de contrato em Administrativo.')
         pr=profile(d,x);ud=units(x);approved={z.kind for z in docs(d,x) if z.status=='approved'}
         if not m.submitted or pending_groups(d,x)[1][0] or not required_intake(x)<=approved or not pr.name.strip() or not cpf_valid(pr.cpf) or not pr.rg.strip() or not valid_email(pr.email) or not ud.generator.customer_code.strip() or any(not b.customer_code.strip() and (b.number.strip() or b.holder.strip() or b.address.strip() or b.utility.strip() or b.share or 'beneficiary_'+str(i+1) in {z.kind for z in docs(d,x)}) for i,b in enumerate(ud.beneficiaries)):
             raise HTTPException(409,'Confira os dados pessoais, unidades e documentos obrigatórios antes de enviar.')
         prior_job=d.get(ClickJob,rid)
         if d.get(FlowJob,rid):raise HTTPException(409,'Existe uma tentativa ClickFlow. Confira e regularize no painel antes de outro envio.')
-        if prior_job and prior_job.mode!='sandbox':
-            if prior_job.phase!='check' or not b.prior_checked:raise HTTPException(409,'Confira a tentativa anterior no painel Clicksign antes de reenviar.')
-            if prior_job.envelope:
-                remote=cs_request(cfg,'GET',cs_path(prior_job)).get('data',{}).get('attributes',{}).get('status')
-                if remote not in ('canceled','draft'):raise HTTPException(409,'O envelope anterior pode estar ativo. Confira e cancele no painel Clicksign antes de repetir.')
-                if remote=='draft':raise HTTPException(409,'Existe um rascunho anterior na Clicksign. Cancele-o no painel antes de repetir.')
+        if prior_job and prior_job.mode!='sandbox' and (prior_job.phase!='check' or not b.prior_checked):
+            raise HTTPException(409,'Já existe uma tentativa de envio. Confira o status antes de repetir.')
         if x.signature=='signed':raise HTTPException(409,'Contrato já assinado.')
         phone=re.sub(r'\D','',pr.phone or '')
         if len(phone) in (12,13) and phone.startswith('55'):phone=phone[2:]
@@ -526,25 +522,46 @@ def install(app,g):
         prop=g['serialize'](g['get_record'](d,u.org_id,'proposals',rec['proposalId']))
         if prop.get('leadId')!=x.lead_id:raise HTTPException(409,'Vínculo comercial inconsistente.')
         org=d.get(g['Org'],u.org_id)
-        fields={'nome':pr.name,'cpf':pr.cpf,'rg':pr.rg,'rg_issuer':pr.rg_issuer,'rg_issue_date':pr.rg_issue_date,'email':pr.email,'telefone':pr.phone,'endereco':ud.generator.address,'unidade_geradora':ud.generator.number,'codigo_cliente_geradora':ud.generator.customer_code,'codigos_clientes_beneficiarias':'; '.join(b.customer_code for b in ud.beneficiaries if b.customer_code.strip()),'beneficiarias':'; '.join(b.number+' / '+b.holder for b in ud.beneficiaries if b.number.strip()),'valor':('%.2f'%float(rec.get('value') or 0)).replace('.',','),'condicoes_pagamento':prop.get('paymentTerms') or '', 'potencia_kwp':str(prop.get('kwp') or ''),'empresa':org.name,'proposta':rec['proposalId']}
-        if b.pdf:
-            try:raw=base64.b64decode(b.pdf,validate=True)
-            except (ValueError,TypeError):raise HTTPException(422,'PDF inválido.') from None
-            if not raw.startswith(b'%PDF-') or len(raw)>5*1024*1024:raise HTTPException(422,'Selecione um PDF válido de até 5 MB.')
-            doc_attrs={'filename':'Contrato.pdf','content_base64':'data:application/pdf;base64,'+b.pdf}
-        elif cfg.get('template'):
-            doc_attrs={'filename':'Contrato.docx','template':{'key':cfg['template'],'data':fields}}
-        else:raise HTTPException(422,'Selecione um modelo na configuração ou anexe o PDF pronto para assinatura.')
+        fields={'nome':pr.name,'cpf':pr.cpf,'rg':pr.rg,'rg_issuer':pr.rg_issuer,'rg_issue_date':pr.rg_issue_date,'email':pr.email,'telefone':pr.phone,'endereco':ud.generator.address,'unidade_geradora':ud.generator.number,'codigo_cliente_geradora':ud.generator.customer_code,'codigos_clientes_beneficiarias':'; '.join(b.customer_code for b in ud.beneficiaries if b.customer_code.strip()),'beneficiarias':'; '.join(b.number+' / '+b.holder for b in ud.beneficiaries if b.number.strip()),'valor':('%.2f'%float(rec.get('value') or 0)).replace('.',','),'condicoes_pagamento':prop.get('paymentTerms') or '', 'potencia_kwp':str(prop.get('kwp') or ''),'empresa':org.name,'proposta':rec['proposalId'],'representante_nome':cfg['company_name'],'representante_email':cfg['company_email']}
+        doc_attrs={'filename':'Contrato.docx','template':{'key':cfg['template'],'data':fields}}
+        # Validate the selected template before touching an earlier draft.
+        cs_request(cfg,'GET','/templates/'+quote(cfg['template'],safe=''))
+        previous_id=prior_job.envelope if prior_job else None
+        previous_mode=prior_job.mode if prior_job else None
         if prior_job:
             from sqlalchemy import update
-            changed=d.execute(update(ClickJob).where(ClickJob.id==rid,ClickJob.org_id==u.org_id,ClickJob.mode==prior_job.mode,ClickJob.phase==prior_job.phase).values(mode='production',phase='creating',envelope=None,document=None))
-            if changed.rowcount!=1:d.rollback();raise HTTPException(409,'Envio real já iniciado.')
-            audit(d,u,u.org_id,'clicksign.previous_attempt_replaced',{'id':rid,'previous_envelope':prior_job.envelope or ''})
+            changed=d.execute(update(ClickJob).where(ClickJob.id==rid,ClickJob.org_id==u.org_id,ClickJob.mode==previous_mode,ClickJob.phase==prior_job.phase).values(phase='creating'))
+            if changed.rowcount!=1:d.rollback();raise HTTPException(409,'Envio já iniciado.')
             job=prior_job
         else:
             job=ClickJob(id=rid,org_id=u.org_id,mode='production',phase='creating');d.add(job)
         try:d.commit()
         except IntegrityError:d.rollback();raise HTTPException(409,'Envio já iniciado.') from None
+        try:
+            if prior_job and previous_mode=='production':
+                # Only remove the failed draft belonging to this case, never a live or signed envelope.
+                if previous_id:
+                    old_path='/envelopes/'+quote(previous_id,safe='')
+                    old=cs_request(cfg,'GET',old_path,allow_missing=True)
+                    if old is not None:
+                        attrs=old.get('data',{}).get('attributes',{})
+                        state=attrs.get('status')
+                        if state=='draft' and attrs.get('name')=='Contrato SolarViewer '+rid:
+                            cs_request(cfg,'DELETE',old_path,allow_missing=True)
+                            audit(d,u,u.org_id,'clicksign.failed_draft_removed',{'id':rid,'envelope':previous_id})
+                        elif state!='canceled':
+                            raise HTTPException(409,'O envelope anterior não é um rascunho descartável deste CRM. Nenhum contrato novo foi criado.')
+                else:
+                    # A timeout creating the original envelope can leave no local ID: search the exact CRM name.
+                    listing=cs_request(cfg,'GET','/envelopes?filter%5Bname%5D='+quote('Contrato SolarViewer '+rid,safe=''))
+                    rows=listing.get('data')
+                    if not isinstance(rows,list):raise HTTPException(502,'Não foi possível verificar a tentativa anterior.')
+                    if any(row.get('attributes',{}).get('name')=='Contrato SolarViewer '+rid and row.get('attributes',{}).get('status')!='canceled' for row in rows if isinstance(row,dict)) or (listing.get('links') or {}).get('next'):
+                        raise HTTPException(409,'Existe um envelope anterior sem referência local confirmada. Confira na Clicksign antes de repetir.')
+            job.mode='production';job.envelope=None;job.document=None
+            audit(d,u,u.org_id,'clicksign.attempt_started',{'id':rid,'previous_envelope':previous_id or ''});d.commit()
+        except HTTPException:
+            job.phase='check';d.commit();raise
         try:
             job.envelope=cs_id(cs_request(cfg,'POST','/envelopes',cs_payload('envelopes',{'name':'Contrato SolarViewer '+rid,'auto_close':True})));d.commit()
             path=cs_path(job)
