@@ -42,6 +42,9 @@ def pick(x,*keys):
     return ''
 def municipality_code(raw,city):
     for x in items(raw):
+        if isinstance(x,(list,tuple)) and len(x)>=2:
+            if norm(x[1])==norm(city) and str(x[0]).isdigit() and len(str(x[0]))<=7:return str(x[0])
+            continue
         if not isinstance(x,dict):continue
         if norm(pick(x,'nome','municipio','descricao','name'))==norm(city):
             code=str(pick(x,'codigo','codigo_municipio','codigo_receita','id','cod_municipio'))
