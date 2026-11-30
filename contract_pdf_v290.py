@@ -11,8 +11,22 @@ def open_template(raw):
     try:doc=fitz.open(stream=raw,filetype='pdf')
     except Exception:raise TemplateError('PDF inválido.') from None
     try:
-        if doc.is_encrypted or not 1<=len(doc)<=30 or doc.xref_length()>30000 or doc.embfile_count():
-            raise TemplateError('PDF protegido, com anexos ou muito complexo.')
+        if doc.is_encrypted or not 1<=len(doc)<=30 or doc.xref_length()>30000:
+            raise TemplateError('PDF protegido ou muito complexo.')
+        if doc.embfile_count():
+            # Generated templates can include a C2PA content-credentials manifest.
+            # Strip only this metadata; no attachments are passed to the signed contract.
+            if doc.embfile_names()!=['Content Credentials']:
+                raise TemplateError('Remova os anexos do PDF.')
+            manifests=[doc.xref_object(i,compressed=True) for i in range(1,doc.xref_length()) if '/C2PA_Manifest' in doc.xref_object(i,compressed=True)]
+            if len(manifests)!=1 or '/application/c2pa' not in manifests[0]:
+                raise TemplateError('Remova os anexos do PDF.')
+            doc.embfile_del(0)
+            doc.xref_set_key(doc.pdf_catalog(),'AF','null')
+            doc.xref_set_key(doc.pdf_catalog(),'PageMode','null')
+            stripped=doc.tobytes(garbage=4,deflate=True)
+            doc.close();doc=fitz.open(stream=stripped,filetype='pdf')
+            if doc.embfile_count():raise TemplateError('Remova os anexos do PDF.')
         for i in range(1,doc.xref_length()):
             obj=doc.xref_object(i,compressed=True)
             if re.search(r'/(?:JavaScript|JS|Launch|OpenAction|AA|RichMedia|XFA|SubmitForm|ImportData|EmbeddedFile|GoToR)\b',obj):
