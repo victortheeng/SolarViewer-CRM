@@ -52,7 +52,7 @@ with sync_playwright() as p:
  def mock_pages(self,path,params=None):
   if path=='/manufacturer/':return [{'id':'maker-a','name':'Fabricante oficial teste'}]
   if path=='/component/all':return [{'id':'ft-browser-a','name':'Módulo Fortlev teste','manufacturer':'maker-a','image':{'key':'panel.png','path':'https://cdn.example.com/fortlev-panel.png'},'tech_data':{'stc':{'p_max':620}},'family':'module'}]
-  return [{'id':'ft-browser-a','name':'Módulo Fortlev teste','code':'FT-A','family':'module','erp_infos':{'single_price':300,'available_to_reserve':40}},{'id':'ft-browser-b','name':'Inversor Fortlev teste','code':'FT-B','family':'inverter','erp_infos':[{'distribution_center':'cd','single_price':2500,'available_to_reserve':2,'is_active':True}]}]
+  return [{'id':'ft-browser-a','name':'Módulo Fortlev teste','code':'FT-A','family':'module','erp_infos':{'single_price':300,'available_to_reserve':40}},{'id':'ft-browser-b','name':'Inversor Fortlev teste','code':'FT-B','family':'inverter','erp_infos':[{'distribution_center':'cd','single_price':2500,'available_to_reserve':2,'is_active':True}]},{'id':'ft-browser-c','name':'Bateria Fortlev teste','code':'FT-C','family':'battery','erp_infos':{'single_price':4000,'available_to_reserve':1}},{'id':'ft-browser-d','name':'Parafuso Fortlev teste','code':'FT-D','family':'dependency','erp_infos':{'single_price':1,'available_to_reserve':999}},{'id':'ft-browser-e','name':'Estrutura Fortlev teste','code':'FT-E','family':'structure','erp_infos':{'single_price':50,'available_to_reserve':500}}]
  page.route('https://cdn.example.com/fortlev-panel.png',lambda r:r.fulfill(status=200,content_type='image/png',body=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jK5sAAAAASUVORK5CYII=')))
  page.evaluate("location.hash='/marketplace'")
  page.wait_for_selector('[data-ft=connect]')
@@ -69,7 +69,14 @@ with sync_playwright() as p:
   assert '620 W' in product.text_content() and '40 un. disponíveis' in product.text_content()
   assert '300,00' in product.text_content()
   assert product.locator('img').get_attribute('src')=='https://cdn.example.com/fortlev-panel.png'
-  assert '2 com preço' in page.locator('.ft-catalog-banner').text_content()
+  assert '3 com preço' in page.locator('.ft-catalog-banner').text_content()
+  assert page.locator('.v17-product:has-text("Bateria Fortlev teste")').count()==1
+  assert page.locator('.v17-product:has-text("Parafuso Fortlev teste")').count()==0
+  assert page.locator('.v17-product:has-text("Estrutura Fortlev teste")').count()==0
+  assert page.locator('#ft-category option').all_text_contents()==['Todas','Módulo','Inversor','Bateria']
+  page.locator('#ft-category').select_option(label='Bateria')
+  assert page.locator('.v17-product h3').all_text_contents()==['Bateria Fortlev teste']
+  page.locator('#ft-category').select_option('')
   page.locator('#ft-category').select_option(label='Módulo')
   assert page.locator('.v17-product:has-text("Inversor Fortlev teste")').count()==0
   page.locator('#ft-category').select_option('')
