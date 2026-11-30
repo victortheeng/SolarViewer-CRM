@@ -1,6 +1,8 @@
 """Fortlev Partner API: read-only catalogue and non-persistent kit generation."""
 import io, json, math, os, re, time, unicodedata, uuid, zipfile
 from threading import Lock
+from urllib.parse import urlsplit, urljoin
+import logging
 from hashlib import sha256
 from decimal import Decimal
 import httpx
@@ -22,12 +24,66 @@ def numeric(v, positive=False):
         n=float(v)
         return n if math.isfinite(n) and (n>0 if positive else n>=0) else None
     except (ValueError,TypeError,OverflowError):return None
-def normalize_component(c,center):
-    t=obj(c.get("tech_data")); out=obj(t.get("output")); inp=obj(t.get("input"))
-    erp=c.get("erp_infos"); erp=erp if isinstance(erp,list) else [erp] if isinstance(erp,dict) else []
-    e=next((x for x in erp if isinstance(x,dict) and center and ident(x.get("distribution_center"))==center and x.get("is_active") is True),{})
-    manufacturer=c.get("manufacturer")
-    return {"id":"ft-"+ident(c),"externalId":ident(c),"name":str(c.get("name") or c.get("code") or "Componente"),"sku":str(c.get("code") or ""),"brand":str(obj(manufacturer).get("name") or (manufacturer if isinstance(manufacturer,str) else "")),"model":str(c.get("code") or ""),"kind":KINDS.get(c.get("family"),"Outros"),"power":numeric(out.get("nominal_power") if c.get("family")=="inverter" else obj(t.get("stc")).get("p_max"),True),"price":numeric(e.get("single_price"),True),"stock":numeric(e.get("available_to_reserve")),"phases":out.get("ac_phases") or [],"voltages":out.get("ac_nominal_voltages") or [],"maxPvPower":numeric(inp.get("max_pv_power"),True),"batteryInput":bool(t.get("battery_input")),"technology":str(t.get("technology") or ""),"supplier":"Fortlev Solar","source":"fortlev","hasPhoto":False,"updated":c.get("updated_at"),"stockCenter":center}
+def image_url(value):
+    path=obj(value).get("path")
+    if not isinstance(path,str) or not path.strip():return None
+    path=path.strip()
+    if any(ord(x)<32 for x in path) or "\\" in path:return None
+    if path.startswith("/") and not path.startswith("//"):
+        path=urljoin("https://fortlevsolar.app/",path)
+    try:
+        u=urlsplit(path)
+        if u.scheme!="https" or not u.hostname or u.username or u.password:return None
+        return path
+    except ValueError:return None
+
+def erp_for_center(c,center,scoped=False):
+    raw=c.get("erp_infos")
+    entries=[x for x in raw if isinstance(x,dict)] if isinstance(raw,list) else [raw] if isinstance(raw,dict) and raw else []
+    matches=[x for x in entries if center and ident(x.get("distribution_center"))==center]
+    if matches:
+        # A matching explicit centre takes precedence, including inactive stock.
+        return next((x for x in matches if x.get("is_active") is True),matches[0])
+    if scoped and center:
+        if len(entries)==1 and not ident(entries[0].get("distribution_center")):
+            return entries[0]
+        if not entries and not ident(c.get("distribution_center")):
+            return c
+        if not entries and ident(c.get("distribution_center"))==center:return c
+    return {}
+
+def normalize_component(c,center,manufacturers=None,scoped=False):
+    t=obj(c.get("tech_data"));out=obj(t.get("output"));inp=obj(t.get("input"))
+    e=erp_for_center(c,center,scoped)
+    manufacturer=c.get("manufacturer");brand=obj(manufacturer).get("name") or (manufacturers or {}).get(ident(manufacturer),"")
+    power=numeric(out.get("nominal_power"),True) if c.get("family")=="inverter" else numeric(obj(t.get("stc")).get("p_max"),True)
+    if c.get("family")=="inverter" and power is None:power=numeric(t.get("catalog_power"),True)
+    photo=image_url(c.get("image"))
+    active=e.get("is_active")
+    return {"id":"ft-"+ident(c),"externalId":ident(c),"name":str(c.get("name") or c.get("code") or "Componente"),"sku":str(c.get("code") or ""),"brand":str(brand or ""),"model":str(c.get("code") or ""),"kind":KINDS.get(c.get("family"),"Outros"),"power":power,"capacityWh":numeric(t.get("capacity_wh"),True),"price":numeric(e.get("single_price"),True),"stock":numeric(e.get("available_to_reserve")),"inventory":numeric(e.get("inventory")),"futureStock":numeric(e.get("inventory_future")),"futureDate":e.get("inventory_future_expected_date"),"active":active if isinstance(active,bool) else None,"phases":out.get("ac_phases") or [],"voltages":out.get("ac_nominal_voltages") or [],"maxPvPower":numeric(inp.get("max_pv_power"),True),"batteryInput":bool(t.get("battery_input")),"technology":str(t.get("technology") or ""),"supplier":"Fortlev Solar","source":"fortlev","hasPhoto":bool(photo),"imageUrl":photo,"updated":c.get("updated_at"),"stockCenter":center}
+
+def merge_catalog(scoped_rows,all_rows,center,manufacturers):
+    by_id={ident(p):p for p in all_rows if isinstance(p,dict) and ident(p)}
+    result=[];seen=set()
+    for raw in scoped_rows:
+        if not isinstance(raw,dict) or not ident(raw) or ident(raw) in seen:continue
+        rid=ident(raw);seen.add(rid)
+        extra=by_id.get(rid,{})
+        merged={**extra,**{k:v for k,v in raw.items() if v not in (None,"",[],{})}}
+        # Do not copy another centre's ERP data into a centre-scoped result.
+        merged["erp_infos"]=raw.get("erp_infos")
+        for field in ("single_price","available_to_reserve","inventory","inventory_future","inventory_future_expected_date","is_active","distribution_center"):
+            if field in raw:merged[field]=raw[field]
+            else:merged.pop(field,None)
+        p=normalize_component(merged,center,manufacturers,True)
+        fallback=normalize_component(extra,center,manufacturers,False)
+        # Supplement only the exact same component and explicitly matching centre.
+        for key in ("price","stock","inventory","futureStock","futureDate","active"):
+            if p[key] is None:p[key]=fallback[key]
+        result.append(p)
+    for rid,raw in by_id.items():
+        if rid not in seen:result.append(normalize_component(raw,center,manufacturers,False))
+    return result
 def compatible(p,phase,voltage,system,power_w):
     # A preliminary AC/DC screen, not a string or MPPT validation.
     if phase not in p.get("phases",[]) or voltage not in p.get("voltages",[]):return False
@@ -200,7 +256,7 @@ def install(app,g):
                 if key.startswith(u.org_id+":"):cache.pop(key,None)
         return {"configured":False}
     @app.get("/api/fortlev/catalog")
-    def catalogue(c=Depends(ctx)):
+    def catalogue(refresh:bool=False,c=Depends(ctx)):
         d,u,_=c;g["read_kind"]("equipment",u);a=client(d,u)
         remote(a.login)
         center=(os.getenv("FORTLEV_DISTRIBUTION_CENTER") if os.getenv("FORTLEV_ORG_ID")==u.org_id else None) or ident(a.city.get("distribution_center"))
@@ -208,8 +264,24 @@ def install(app,g):
             city=remote(lambda:a.call("GET","/brazilian-city/"+str(a.city["id"])))
             center=ident(obj(city).get("distribution_center"))
         if not center:raise HTTPException(503,"Centro de distribuição Fortlev não identificado.")
-        rows=cached(u.org_id+":catalog:"+center,lambda:a.pages("/component/",{"distribution_center":center}))
-        return [normalize_component(p,center) for p in rows if isinstance(p,dict) and p.get("id")]
+        key=u.org_id+":catalog:"+center
+        def fetch_catalog():
+            rows=a.pages("/component/",{"distribution_center":center})
+            def optional(path):
+                try:return a.pages(path)
+                except (httpx.HTTPError,ValueError,KeyError,TypeError):
+                    logging.getLogger("fortlev").warning("Fortlev catalog enrichment unavailable: %s",path)
+                    return []
+            all_rows=optional("/component/all")
+            manufacturers={ident(m):str(m["name"]) for m in optional("/manufacturer/") if isinstance(m,dict) and ident(m) and m.get("name")}
+            products=merge_catalog(rows,all_rows,center,manufacturers)
+            # Log coverage and field names only; never raw payloads, credentials or tokens.
+            fields=sorted({k for r in rows if isinstance(r,dict) for k in r.keys()})[:60]
+            erp_fields=sorted({k for r in rows if isinstance(r,dict) for e in ([r["erp_infos"]] if isinstance(r.get("erp_infos"),dict) else r.get("erp_infos") or []) if isinstance(e,dict) for k in e.keys()})[:50]
+            logging.getLogger("fortlev").warning("Fortlev catalogue: scoped=%d all=%d manufacturers=%d products=%d prices=%d stocks=%d photos=%d fields=%s erp_fields=%s",len(rows),len(all_rows),len(manufacturers),len(products),sum(p["price"] is not None for p in products),sum(p["stock"] is not None for p in products),sum(p["hasPhoto"] for p in products),fields,erp_fields)
+            return products
+        if refresh:cache.pop(key,None)
+        return cached(key,fetch_catalog)
     @app.get("/api/fortlev/surfaces")
     def surfaces(c=Depends(ctx)):
         d,u,_=c;g["req_role"](u,roles);a=client(d,u)
