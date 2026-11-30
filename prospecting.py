@@ -258,6 +258,34 @@ def install(app,g):
         raw=await call('ibge',d,'GET','https://servicodados.ibge.gov.br/api/v1/localidades/estados/'+uf+'/municipios')
         cities=sorted({text(x.get('nome'),100) for x in raw if isinstance(x,dict) and x.get('nome')})
         store(d,u,'prospect_cities',{'uf':uf,'cities':cities});d.commit();return cities
+    @app.post('/api/prospect/result-details')
+    async def result_details(b:SavedResult,c=Depends(ctx)):
+        role(c);d,u,_=c
+        row=None;cache=None;match=None
+        for candidate in rows(d,u,'prospect_cache'):
+            obj=data(candidate)
+            if obj.get('expires','')<=stamp():continue
+            found=next((p for p in obj.get('results',[]) if p.get('id')==b.resultId and p.get('searchOnly')),None)
+            if found:row,cache,match=candidate,obj,found;break
+        if not match:raise HTTPException(404,'Resultado expirado. Faça uma nova pesquisa.')
+        if match.get('detailsChecked','')>(datetime.now(timezone.utc)-timedelta(days=7)).isoformat():return match
+        k=os.getenv('TAVILY_API_KEY')
+        if not k:raise HTTPException(503,'Tavily não configurado')
+        q=Radar(city=match['city'],uf=match['uf'],segment=match['segment'])
+        query=f'{match["name"]} {q.city} {q.uf} CNPJ razão social endereço telefone e-mail site oficial'
+        raw=await call('tavily',d,'POST','https://api.tavily.com/search',headers={'Authorization':'Bearer '+k},json={'query':query,'search_depth':'basic','max_results':8,'include_answer':False,'include_raw_content':True,'auto_parameters':False})
+        def identity(name):
+            return re.sub(r'\W+',' ',re.sub(r'\b(?:ltda|s/a|sa|me|epp)\b','',normalized(name))).strip()
+        same=[x for x in tavily_companies(raw,q) if identity(x['name'])==identity(match['name']) or (match.get('cnpj') and x.get('cnpj')==match['cnpj'])]
+        compatible=[x for x in same if not (x.get('cnpj') and match.get('cnpj') and x['cnpj']!=match['cnpj']) and not (x.get('phone') and match.get('phone') and re.sub(r'\D','',x['phone'])[-11:]!=re.sub(r'\D','',match['phone'])[-11:])]
+        provenance=match.setdefault('fieldSources',{})
+        for field in ('cnpj','phone','address','email','website','legalName','tradeName'):
+            options={normalized(x[field]):x for x in compatible if x.get(field)}
+            if not match.get(field) and len(options)==1:
+                chosen=next(iter(options.values()));match[field]=chosen[field];provenance[field]=chosen.get('fieldSources',{}).get(field,chosen['source'])
+        match['detailsChecked']=stamp();match['score']=score(match)
+        cache.pop('id',None);row.body=json.dumps(cache,ensure_ascii=False);d.commit()
+        return match
     @app.post('/api/prospect/save-result')
     def save_result(b:SavedResult,c=Depends(ctx)):
         role(c);d,u,_=c
