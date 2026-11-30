@@ -1,6 +1,7 @@
 """Private project documentation: company-scoped staff access and expiring upload links."""
 import hashlib, json, secrets, io, warnings, re, subprocess, sys, tempfile, unicodedata, base64, logging
 import httpx
+from contract_docx_v287 import TemplateError, template_keys, make_pdf
 from urllib.parse import urlparse, quote
 from pathlib import Path
 from datetime import timedelta, date
@@ -65,6 +66,9 @@ def install(app,g):
         __tablename__='sv282_clickflow_jobs'
         id=Column(String,primary_key=True);org_id=Column(String,index=True,nullable=False)
         flow=Column(String,nullable=False);execution=Column(String,nullable=True);phase=Column(String,nullable=False,default='creating')
+    class ContractTemplate(Base):
+        __tablename__='sv287_contract_templates'
+        org_id=Column(String,primary_key=True);name=Column(String,nullable=False);data=Column(LargeBinary,nullable=False);variables=Column(Text,nullable=False)
     Base.metadata.create_all(g['engine'])
     def crypto():
         key=g.get('FERNET')
@@ -352,7 +356,7 @@ def install(app,g):
         if st:st.step='1'
         audit(d,u,u.org_id,'admin.reopen',{'id':rid});d.commit();return {'ok':True}
 
-    click_fields=set(["nome","cpf","rg","rg_issuer","rg_issue_date","email","telefone","endereco","cidade","estado","cep","unidade_geradora","codigo_cliente_geradora","codigos_clientes_beneficiarias","beneficiarias","valor","condicoes_pagamento","potencia_kwp","quantidade_placas","modelo_placa","inversor","empresa","proposta","representante_nome","representante_email","concessionaria","data_contrato"])
+    click_fields=set(["nome","cpf","rg","rg_issuer","rg_issue_date","email","telefone","endereco","cidade","estado","cep","unidade_geradora","codigo_cliente_geradora","codigos_clientes_beneficiarias","beneficiarias","valor","condicoes_pagamento","potencia_kwp","quantidade_placas","modelo_placa","inversor","empresa","proposta","representante_nome","representante_email","concessionaria","data_contrato","modulos_solar","forma_pagamento","detalhe_pagamento","local_data_assinatura"])
     def parse_click_map(raw):
         result={}
         for i,line in enumerate((raw or '').splitlines(),1):
@@ -364,36 +368,58 @@ def install(app,g):
         return result
     class ClickConfig(BaseModel):
         token:str=Field(default='',max_length=2000)
-        template:str=Field(min_length=8,max_length=80)
+        template:str=Field(default='',max_length=80)
         field_map:str=Field(default='',max_length=8000)
         company_name:str=Field(min_length=2,max_length=160)
         company_email:str=Field(min_length=5,max_length=160)
         mode:str=Field(default='production',pattern='^production$')
     def click_config(d,oid):
-        return {k:g['read_secret'](d,oid,'clicksign_'+k) for k in ('token','template','company_name','company_email','mode','flow','field_map')}
+        cfg={k:g['read_secret'](d,oid,'clicksign_'+k) for k in ('token','template','company_name','company_email','mode','flow','field_map')}
+        cfg['local_template']=bool(d.get(ContractTemplate,oid))
+        return cfg
     def configured(cfg):
-        return bool(cfg.get('token') and cfg.get('template') and cfg.get('company_name') and cfg.get('company_email') and cfg['mode']=='production')
+        return bool(cfg.get('token') and (cfg.get('local_template') or cfg.get('template')) and cfg.get('company_name') and cfg.get('company_email') and cfg['mode']=='production')
     @app.get('/api/sv26/clicksign-config')
     def get_click_config(c=Depends(ctx)):
         d,u,_=c;role(u,managers);cfg=click_config(d,u.org_id)
-        return {**{k:v for k,v in cfg.items() if k!='token'},'configured':configured(cfg),'tokenSaved':bool(cfg['token'])}
+        model=d.get(ContractTemplate,u.org_id)
+        return {**{k:v for k,v in cfg.items() if k!='token'},'configured':configured(cfg),'tokenSaved':bool(cfg['token']),'localTemplate':{'name':model.name,'variables':json.loads(model.variables)} if model else None}
     @app.put('/api/sv26/clicksign-config')
     def set_click_config(b:ClickConfig,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin'})
         if not valid_email(b.company_email):raise HTTPException(422,'E-mail do representante inválido.')
-        if not re.fullmatch(r'[a-zA-Z0-9-]{8,80}',b.template):raise HTTPException(422,'Chave de modelo inválida.')
+        if not d.get(ContractTemplate,u.org_id) and not re.fullmatch(r'[a-zA-Z0-9-]{8,80}',b.template):raise HTTPException(422,'Importe o modelo Word ou selecione um modelo da Clicksign.')
         prior=click_config(d,u.org_id)
         if not b.token.strip() and prior['mode']!=b.mode:raise HTTPException(422,'Informe o token do ambiente selecionado.')
         vals=b.model_dump();vals['token']=b.token.strip() or prior['token']
         if not vals['token']:raise HTTPException(422,'Informe o token Clicksign.')
         parse_click_map(b.field_map)
-        cs_request(vals,'GET','/templates/'+quote(b.template,safe=''))
+        if d.get(ContractTemplate,u.org_id):cs_request(vals,'GET','/envelopes?page%5Bsize%5D=1')
+        else:cs_request(vals,'GET','/templates/'+quote(b.template,safe=''))
         Secret=g['SecretSetting']
         for k,val in vals.items():
             key='clicksign_'+k;row=d.scalar(select(Secret).where(Secret.org_id==u.org_id,Secret.key==key));enc=crypto().encrypt(val.encode()).decode()
             if row:row.encrypted_value=enc
             else:d.add(Secret(org_id=u.org_id,key=key,encrypted_value=enc))
         audit(d,u,u.org_id,'clicksign.configure',{});d.commit();return {'ok':True}
+    @app.post('/api/sv26/contract-template')
+    async def upload_contract_template(file:UploadFile=File(...),c=Depends(ctx)):
+        d,u,_=c;role(u,{'owner','admin'})
+        name=(file.filename or '').replace('\\','/').split('/')[-1][:180]
+        if not name.lower().endswith('.docx'):raise HTTPException(422,'Selecione o contrato original em Word (.docx), não PDF.')
+        raw=await file.read(5*1024*1024+1)
+        try:keys=template_keys(raw)
+        except TemplateError as e:raise HTTPException(422,str(e)) from None
+        row=d.get(ContractTemplate,u.org_id)
+        if row:row.name=name;row.data=crypto().encrypt(raw);row.variables=json.dumps(keys,ensure_ascii=False)
+        else:d.add(ContractTemplate(org_id=u.org_id,name=name,data=crypto().encrypt(raw),variables=json.dumps(keys,ensure_ascii=False)))
+        audit(d,u,u.org_id,'contract.template_imported',{'variables':len(keys)});d.commit()
+        return {'name':name,'variables':keys}
+    @app.get('/api/sv26/contract-template')
+    def download_contract_template(c=Depends(ctx)):
+        d,u,_=c;role(u,{'owner','admin'});row=d.get(ContractTemplate,u.org_id)
+        if not row:raise HTTPException(404,'Nenhum modelo importado.')
+        return Response(crypto().decrypt(row.data),media_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',headers={'Content-Disposition':'attachment; filename="modelo-contrato.docx"','Cache-Control':'no-store'})
     class ClickTemplateLookup(BaseModel):
         token:str=Field(default='',max_length=2000)
         mode:str=Field(default='production',pattern='^production$')
@@ -521,18 +547,52 @@ def install(app,g):
         org=d.get(g['Org'],x.org_id)
         lead=g['serialize'](g['get_record'](d,x.org_id,'leads',x.lead_id))
         fields={'nome':pr.name,'cpf':pr.cpf,'rg':pr.rg,'rg_issuer':pr.rg_issuer,'rg_issue_date':pr.rg_issue_date,'email':pr.email,'telefone':pr.phone,'endereco':ud.generator.address or lead.get('address') or '','unidade_geradora':ud.generator.number,'codigo_cliente_geradora':ud.generator.customer_code,'codigos_clientes_beneficiarias':'; '.join(b.customer_code for b in ud.beneficiaries if b.customer_code.strip()),'beneficiarias':'; '.join(b.number+' / '+b.holder for b in ud.beneficiaries if b.number.strip()),'valor':('%.2f'%float(rec.get('value') or 0)).replace('.',','),'condicoes_pagamento':prop.get('paymentTerms') or '', 'potencia_kwp':str(prop.get('kwp') or ''),'empresa':org.name,'proposta':rec['proposalId'],'representante_nome':cfg['company_name'],'representante_email':cfg['company_email'],'cidade':lead.get('city') or '', 'estado':lead.get('state') or '', 'cep':lead.get('cep') or '', 'quantidade_placas':str(prop.get('panels') or ''),'modelo_placa':prop.get('moduleModel') or '', 'inversor':prop.get('inverter') or '', 'concessionaria':ud.generator.utility or prop.get('utility') or '', 'data_contrato':utc().strftime('%d/%m/%Y')}
+        terms=fields['condicoes_pagamento']
+        normalized=unicodedata.normalize('NFKD',str(terms)).encode('ascii','ignore').decode().lower()
+        payment={'cash':'À vista','finance':'Financiamento bancário','financing':'Financiamento bancário','card':'Cartão de crédito'}.get(prop.get('pricingMode'),'')
+        if not payment:
+            if 'financi' in normalized or 'banco' in normalized or 'price' in normalized:payment='Financiamento bancário'
+            elif 'cartao' in normalized:payment='Cartão de crédito'
+            elif 'a vista' in normalized:payment='À vista'
+        fields.update({'modulos_solar':(' '.join([fields['quantidade_placas'],'módulos —',fields['modelo_placa']]) if fields['quantidade_placas'] and fields['modelo_placa'] else ''),'forma_pagamento':payment,'detalhe_pagamento':terms,'local_data_assinatura':(fields['cidade']+' - '+fields['estado']+', '+fields['data_contrato']) if fields['cidade'] and fields['estado'] else ''})
         mapping=parse_click_map(cfg.get('field_map'))
         values={**fields,**{target:fields[source] for target,source in mapping.items()}}
         missing=[target for target,source in mapping.items() if not str(fields[source] or '').strip() and source not in ('beneficiarias','codigos_clientes_beneficiarias')]
         return values,missing
+    def local_contract_values(d,oid,cfg,fields):
+        model=d.get(ContractTemplate,oid)
+        if not model:return None,fields,[]
+        aliases={'nome_do_cliente':'nome','cliente':'nome','cpf_do_cliente':'cpf','endereco_do_cliente':'endereco','email_do_cliente':'email','telefone_do_cliente':'telefone','modulos_solar':'modulos_solar','modulos_solares':'modulos_solar','inverso_solar':'inversor','inversor_solar':'inversor','potencia':'potencia_kwp','valor_do_projeto':'valor','forma_de_pagamento':'forma_pagamento','detalhe_do_pagamento':'detalhe_pagamento','local_e_data_da_ass':'local_data_assinatura','local_e_data_da_assinatura':'local_data_assinatura'}
+        mapping=parse_click_map(cfg.get('field_map'));values={};missing=[]
+        for key in json.loads(model.variables):
+            norm=re.sub(r'[^a-z0-9]+','_',unicodedata.normalize('NFKD',key).encode('ascii','ignore').decode().lower()).strip('_')
+            src=mapping.get(key) or aliases.get(norm,norm)
+            if src not in click_fields or src not in fields:missing.append(key);continue
+            value=fields[src]
+            if not str(value or '').strip() and src not in ('beneficiarias','codigos_clientes_beneficiarias'):missing.append(key);continue
+            values[key]=str(value or '')
+        return model,values,missing
+    def contract_pdf(model,values):
+        try:return make_pdf(crypto().decrypt(model.data),values)
+        except TemplateError as e:raise HTTPException(422,str(e)) from None
+    @app.get('/api/sv26/admin/{rid}/contract-preview.pdf')
+    def preview_contract_pdf(rid:str,c=Depends(ctx)):
+        d,u,_=c;role(u,managers);x=staff_case(d,u,rid);cfg=click_config(d,u.org_id)
+        fields,_=contract_fields(d,x,cfg,profile(d,x),units(x),rid)
+        model,values,missing=local_contract_values(d,u.org_id,cfg,fields)
+        if not model:raise HTTPException(409,'Importe o modelo Word primeiro.')
+        if missing:raise HTTPException(422,'Confira os campos: '+', '.join(missing[:10]))
+        return Response(contract_pdf(model,values),media_type='application/pdf',headers={'Content-Disposition':'inline; filename="contrato-previa.pdf"','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
     @app.get('/api/sv26/admin/{rid}/clicksign-preview')
     def clicksign_preview(rid:str,c=Depends(ctx)):
         d,u,_=c;role(u,managers);x=staff_case(d,u,rid);cfg=click_config(d,u.org_id)
         if not configured(cfg):raise HTTPException(409,'Configure o modelo fixo na Clicksign antes de conferir.')
         fields,missing=contract_fields(d,x,cfg,profile(d,x),units(x),rid)
+        model,local_values,local_missing=local_contract_values(d,u.org_id,cfg,fields)
+        if model:return {'fields':local_values,'missing':local_missing,'mapped':True,'local':True}
         mapping=parse_click_map(cfg.get('field_map'))
         visible={k:fields[k] for k in mapping} if mapping else fields
-        return {'fields':visible,'missing':missing,'mapped':bool(mapping)}
+        return {'fields':visible,'missing':missing,'mapped':bool(mapping),'local':False}
     @app.post('/api/sv26/admin/{rid}/clicksign-send')
     def send_clicksign(rid:str,b:FlowSend,c=Depends(ctx)):
         d,u,_=c;role(u,managers);x=staff_case(d,u,rid,True);m=meta(d,x)
@@ -554,10 +614,15 @@ def install(app,g):
         if len(phone) in (12,13) and phone.startswith('55'):phone=phone[2:]
         if not re.fullmatch(r'[1-9]\d9\d{8}',phone):raise HTTPException(422,'Informe o telefone/WhatsApp do cliente com DDD nos dados cadastrais antes de enviar.')
         fields,missing=contract_fields(d,x,cfg,pr,ud,rid)
-        if missing:raise HTTPException(422,'Preencha os dados obrigatórios do contrato: '+', '.join(missing[:10]))
-        doc_attrs={'filename':'Contrato.docx','template':{'key':cfg['template'],'data':fields}}
-        # Validate the selected template before touching an earlier draft.
-        cs_request(cfg,'GET','/templates/'+quote(cfg['template'],safe=''))
+        model,local_values,local_missing=local_contract_values(d,u.org_id,cfg,fields)
+        if model:
+            if local_missing:raise HTTPException(422,'Confira as variáveis obrigatórias: '+', '.join(local_missing[:10]))
+            pdf=contract_pdf(model,local_values)
+            doc_attrs={'filename':'Contrato.pdf','content_base64':'data:application/pdf;base64,'+base64.b64encode(pdf).decode('ascii')}
+        else:
+            if missing:raise HTTPException(422,'Preencha os dados obrigatórios do contrato: '+', '.join(missing[:10]))
+            doc_attrs={'filename':'Contrato.docx','template':{'key':cfg['template'],'data':fields}}
+            cs_request(cfg,'GET','/templates/'+quote(cfg['template'],safe=''))
         previous_id=prior_job.envelope if prior_job else None
         previous_mode=prior_job.mode if prior_job else None
         if prior_job:
@@ -618,7 +683,7 @@ def install(app,g):
         d,u,_=c;role(u,managers);x=staff_case(d,u,rid);job=d.get(ClickJob,rid)
         flow=d.get(FlowJob,rid);live_job=job if job and job.mode=='production' else None
         old_check=bool(not flow and live_job and live_job.phase=='check')
-        return {'phase':flow.phase if flow else (live_job.phase if live_job and not old_check else ''), 'mode':'production', 'configured':configured(click_config(d,u.org_id)), 'legacyTest':bool(job and job.mode=='sandbox'), 'priorCheck':old_check, 'flowJob':bool(flow),'hasTemplate':bool(click_config(d,u.org_id).get('template'))}
+        return {'phase':flow.phase if flow else (live_job.phase if live_job and not old_check else ''), 'mode':'production', 'configured':configured(click_config(d,u.org_id)), 'legacyTest':bool(job and job.mode=='sandbox'), 'priorCheck':old_check, 'flowJob':bool(flow),'hasTemplate':bool(click_config(d,u.org_id).get('template') or d.get(ContractTemplate,u.org_id))}
     @app.post('/api/sv26/admin/{rid}/clicksign-sync')
     def sync_clicksign(rid:str,c=Depends(ctx)):
         d,u,_=c;role(u,managers);x=staff_case(d,u,rid,True);job=d.get(ClickJob,rid);cfg=click_config(d,u.org_id)
