@@ -331,6 +331,29 @@ def install(app,g):
             return products
         if refresh:cache.pop(key,None)
         return cached(key,fetch_catalog)
+    @app.on_event("startup")
+    def warm_connected_catalog():
+        # Read-only cache warmup for a uniquely connected account. Never enumerate
+        # or disclose commercial data across organizations; skip ambiguous setups.
+        if os.getenv("FORTLEV_CATALOG_WARMUP","1")!="1":return
+        from threading import Thread
+        def run():
+            try:
+                with g["SessionLocal"]() as d:
+                    Secret=g["SecretSetting"]
+                    orgs=set(d.scalars(select(Secret.org_id).where(Secret.key=="fortlev_username")))
+                    if os.getenv("FORTLEV_ORG_ID") and os.getenv("FORTLEV_USERNAME") and os.getenv("FORTLEV_PASSWORD"):
+                        orgs.add(os.getenv("FORTLEV_ORG_ID"))
+                    if len(orgs)!=1:return
+                    oid=next(iter(orgs))
+                    User=g["User"]
+                    u=d.scalar(select(User).where(User.org_id==oid,User.role=="owner").limit(1))
+                    if not u or not configured(d,u):return
+                    products=catalogue(refresh=True,c=(d,u,None))
+                    logging.getLogger("fortlev").warning("Fortlev live warmup completed: products=%d prices=%d stocks=%d photos=%d",len(products),sum(p["price"] is not None for p in products),sum(p["stock"] is not None for p in products),sum(p["hasPhoto"] for p in products))
+            except Exception as exc:
+                logging.getLogger("fortlev").warning("Fortlev live warmup unavailable: %s",type(exc).__name__)
+        Thread(target=run,name="fortlev-catalog-warmup",daemon=True).start()
     @app.get("/api/fortlev/surfaces")
     def surfaces(c=Depends(ctx)):
         d,u,_=c;g["req_role"](u,roles);a=client(d,u)
