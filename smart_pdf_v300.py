@@ -1,0 +1,106 @@
+"""Detect labeled commercial fields and redact their original glyphs before rasterization.
+No external AI, no transfer of old customer information. Unsupported layouts fail closed.
+"""
+import re, unicodedata
+import fitz
+from fastapi import HTTPException
+
+ALIASES={
+ 'client':('nome do cliente','nome completo','nome do contratante','cliente','contratante','proposta para','elaborada para'),
+ 'phone':('telefone / whatsapp','telefone','whatsapp','celular','contato'),
+ 'email':('e-mail','email','correio eletronico'),
+ 'city':('cidade / uf','cidade/uf','cidade','municipio','local da instalacao'),
+ 'address':('endereco de instalacao','endereco','logradouro'),
+ 'seller':('vendedor responsavel','consultor comercial','consultor','vendedor'),
+ 'consumption':('consumo medio mensal','consumo mensal','consumo medio','consumo'),
+ 'kwp':('potencia instalada dos modulos','potencia do sistema','potencia instalada','potencia fotovoltaica','potencia total','potencia do gerador'),
+ 'generation':('geracao mensal estimada','geracao media mensal','geracao estimada','geracao mensal','producao mensal'),
+ 'panels':('quantidade de modulos','quantidade de placas','numero de modulos','numero de placas'),
+ 'modules':('modulos fotovoltaicos','modulos solares','modelo dos modulos','modelo das placas','placas solares','modulos','placas'),
+ 'inverters':('modelo do inversor','inversores','inversor'),
+ 'roof':('tipo de estrutura','tipo de telhado','telhado','estrutura'),
+ 'price':('valor total da proposta','valor da proposta','valor total do projeto','valor total do investimento','investimento total','valor do sistema','investimento','valor total','preco total','valor a vista'),
+ 'payment':('condicoes de pagamento','condicao de pagamento','forma de pagamento','pagamento'),
+ 'date':('data da proposta','data de emissao','data'),
+}
+def normalized(s):
+    return ''.join(c for c in unicodedata.normalize('NFD',s.casefold()) if not unicodedata.combining(c))
+LABELS=sorted(((a,k) for k,aa in ALIASES.items() for a in aa),key=lambda z:-len(z[0]))
+SUSPECT=re.compile(r'R\$\s*\d|\b\d[\d.,]*\s*(?:kWp|kWh|kW|Wp)\b|\b\d{2}/\d{2}/\d{2,4}\b|\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b|(?:\(\d{2}\)|\b\d{2})\s*\d{4,5}[- ]?\d{4}\b|\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b|\b(?:CPF|CEP|RG|parcelas?|validade|economia mensal|economia anual|payback)\s*[:\-]|\b\d+\s*[xX]\s*(?:de\s*)?R\$',re.I)
+def line_records(page):
+    out=[]
+    for block in page.get_text('rawdict',flags=fitz.TEXTFLAGS_RAWDICT & ~fitz.TEXT_PRESERVE_IMAGES)['blocks']:
+        for line in block.get('lines',[]):
+            if abs(line['dir'][0]-1)>0.01:raise ValueError('Texto rotacionado exige importação manual.')
+            chars=[(ch,sp) for sp in line['spans'] for ch in sp['chars']]
+            if not chars:continue
+            s=''.join(ch['c'] for ch,_ in chars)
+            if s.strip():out.append((fitz.Rect(line['bbox']),s,chars))
+    return sorted(out,key=lambda l:(round(l[0].y0,1),l[0].x0))
+def label(s):
+    n=normalized(s).strip()
+    for a,k in LABELS:
+        if n==a or re.fullmatch(re.escape(a)+r'\s*[:\-–—]\s*',n):return k,None
+        m=re.match(re.escape(a)+r'\s*[:\-–—]\s*(?=\S)',n)
+        if m:return k,m.end()+len(s)-len(s.lstrip())
+    return None,None
+def infer_and_scrub(raw):
+    try:
+        doc=fitz.open(stream=raw,filetype='pdf')
+        with doc:
+            if doc.needs_pass or not 1<=len(doc)<=10:raise ValueError('PDF protegido ou acima de 10 páginas.')
+            slots=[]
+            for n,page in enumerate(doc,1):
+                if page.rotation or page.widgets() or page.first_annot:raise ValueError('PDF com rotação, formulário ou anotações exige importação manual.')
+                w,h=page.rect.width,page.rect.height
+                if not 72<=w<=1440 or not 72<=h<=1440:raise ValueError('Dimensões fora do limite.')
+                lines=line_records(page)
+                if not lines:raise ValueError(f'Página {n} sem texto selecionável; use um PDF exportado com texto ou a importação manual.')
+                targets={}
+                for i,(rect,s,chars) in enumerate(lines):
+                    k,start=label(s)
+                    if not k:continue
+                    if start is None:
+                        candidates=[(j,l) for j,l in enumerate(lines) if j!=i and l[0].y0>=rect.y1-1 and l[0].y0-rect.y1<=max(18,rect.height*2) and abs(l[0].x0-rect.x0)<=max(14,rect.width*.15)]
+                        if not candidates:raise ValueError(f'Não foi possível identificar o valor de {k} na página {n}.')
+                        j,l=min(candidates,key=lambda a:a[1][0].y0)
+                        if label(l[1])[0]:raise ValueError(f'Campo {k} sem valor na página {n}.')
+                        targets[j]=(k,0)
+                    else:targets[i]=(k,start)
+                for i,(rect,s,chars) in enumerate(lines):
+                    if i not in targets:
+                        if SUSPECT.search(s):raise ValueError(f'Dado comercial ou pessoal não identificado na página {n}. Revise o PDF ou use o modo manual com fundo em branco.')
+                        continue
+                    k,start=targets[i]
+                    value=s[start:].strip()
+                    if not value or start>=len(chars):raise ValueError(f'Campo vazio na página {n}.')
+                    # Multiple labeled values on one line cannot safely be replaced as one field.
+                    if any(re.search(r'\b'+re.escape(a)+r'\s*:',normalized(value)) for a,_ in LABELS):raise ValueError(f'Campos agrupados na página {n}; use um modelo com campos separados.')
+                    if re.search(r'\b(?:CPF|RG|CEP)\s*:',value,re.I):raise ValueError(f'Dado pessoal não mapeado na página {n}.')
+                    glyphs=chars[start:]
+                    r=fitz.Rect(glyphs[0][0]['bbox'])
+                    for ch,_ in glyphs:r|=fitz.Rect(ch['bbox'])
+                    sp=glyphs[0][1];size=float(sp['size'])
+                    if not 6<=size<=72:raise ValueError(f'Fonte fora do limite na página {n}.')
+                    # Reserve horizontal space up to the next text on the same row.
+                    right=min(w-5,max(r.x1+4,w-24))
+                    bottom=min(h-1,r.y1+max(3,size*.35))
+                    for j,(other,_,__) in enumerate(lines):
+                        if i==j:continue
+                        if other.x0>=r.x1-0.5 and other.y0<r.y1 and other.y1>r.y0:right=min(right,other.x0-2)
+                        if other.y0>=r.y1-0.5 and other.x1>r.x0 and other.x0<right:bottom=min(bottom,other.y0-1)
+                    left=max(0,r.x0-1.5);top=max(0,r.y0-1.5)
+                    if right-left<8 or bottom-top<8:raise ValueError(f'Área insuficiente na página {n}.')
+                    color='#%06x'%int(sp['color']&0xffffff)
+                    font=str(sp.get('font','')).lower()
+                    family='Times' if any(x in font for x in ('times','bookman','serif','garamond')) and 'sans' not in font else 'Courier' if 'courier' in font else 'Helvetica'
+                    slots.append(dict(page=n,key=k,x=left/w*100,y=top/h*100,w=(right-left)/w*100,h=(bottom-top)/h*100,size=size,color=color,bold=bool(sp.get('flags',0)&16),family=family,fill='',align='left'))
+                    # Remove original glyphs, not a white rectangle: keep the background and graphics.
+                    page.add_redact_annot(fitz.Rect(r.x0+.02,r.y0+.02,r.x1-.02,r.y1-.02),fill=False,cross_out=False)
+                if targets:page.apply_redactions(images=0,graphics=0,text=0)
+            if not {'client','price'}<={s['key'] for s in slots}:raise ValueError('Não identifiquei nome do cliente e valor da proposta. Use campos com rótulos claros (Cliente:, Valor da proposta:).')
+            if len(slots)>100:raise ValueError('Mais de 100 campos identificados.')
+            return doc.tobytes(garbage=4,deflate=True),slots
+    except HTTPException:raise
+    except ValueError as e:raise HTTPException(422,str(e)) from None
+    except Exception:raise HTTPException(422,'Não foi possível reconhecer o texto do PDF. Utilize um PDF com texto selecionável.') from None

@@ -9,6 +9,7 @@ from reportlab.pdfgen import canvas
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from PIL import Image
+from smart_pdf_v300 import infer_and_scrub
 
 FIELDS = {'client':'Cliente','phone':'Telefone / WhatsApp','email':'E-mail','seller':'Vendedor responsável','company':'Empresa','city':'Cidade / UF','address':'Endereço','consumption':'Consumo mensal','kwp':'Potência instalada','generation':'Geração mensal estimada','panels':'Quantidade de módulos','modules':'Módulos selecionados','inverters':'Inversores selecionados','roof':'Tipo de telhado','price':'Valor da proposta','payment':'Condições de pagamento','date':'Data da proposta','custom':'Campo personalizado'}
 LOCK=threading.Lock()
@@ -26,6 +27,7 @@ class Slot(BaseModel):
     fill:str=Field(default='',pattern=r'^(#[0-9a-fA-F]{6})?$')
     align:Literal['left','center','right']='left'
     bold:bool=True
+    family:Literal['Helvetica','Times','Courier']='Helvetica'
     @model_validator(mode='after')
     def valid(self):
         if self.key not in FIELDS or self.x+self.w>100.00001 or self.y+self.h>100.00001:raise ValueError('Campo ou posição inválida')
@@ -119,7 +121,7 @@ def render(pages,slots,values,custom,demo=False):
             except UnicodeEncodeError:raise HTTPException(422,'Use caracteres compatíveis com o PDF no campo '+(s.label or FIELDS[s.key])) from None
             x,y,ww,hh=s.x*w/100,h-(s.y+s.h)*h/100,s.w*w/100,s.h*h/100
             if s.fill:cv.setFillColor(s.fill);cv.rect(x,y,ww,hh,fill=1,stroke=0)
-            font='Helvetica-Bold' if s.bold else 'Helvetica';size=s.size;pad=1.5
+            font=('Times-Bold' if s.bold else 'Times-Roman') if s.family=='Times' else s.family+('-Bold' if s.bold else '');size=s.size;pad=1.5
             if ww<=2*pad or hh<=2*pad:raise HTTPException(422,'Área pequena demais: '+(s.label or FIELDS[s.key]))
             while size>=6:
                 lines=lines_for(value,font,size,ww-2*pad)
@@ -155,11 +157,16 @@ def install(app,g):
         d,u,_=c;role(u,commercial)
         return [{'id':i,'name':n,'pageCount':int(p),'mapped':bool(json.loads(s))} for i,n,p,s in d.execute(select(Template.id,Template.name,Template.count,Template.slots).where(Template.org_id==u.org_id).order_by(Template.name))]
     @app.post('/api/pdf-templates')
-    def upload(file:UploadFile=File(...),name:str=Form(...),mapping:str=Form('[]'),c=Depends(ctx)):
+    def upload(file:UploadFile=File(...),name:str=Form(...),mapping:str=Form('[]'),mode:Literal['manual','smart']=Form('manual'),c=Depends(ctx)):
         d,u,_=c;role(u,admin)
         if not name.strip() or len(name)>100:raise HTTPException(422,'Informe um nome de até 100 caracteres.')
         if d.scalar(select(func.count()).select_from(Template).where(Template.org_id==u.org_id))>=5:raise HTTPException(409,'Limite de cinco modelos por empresa.')
-        raw=file.file.read(MAX_FILE+1);pages=rasterize(raw)
+        raw=file.file.read(MAX_FILE+1)
+        if not raw.startswith(b'%PDF-') or len(raw)>MAX_FILE:raise HTTPException(422,'Envie um PDF válido de até 7,9 MB.')
+        if mode=='smart':
+            if mapping!='[]':raise HTTPException(422,'Importação inteligente não usa mapeamento externo.')
+            raw,suggested=infer_and_scrub(raw);mapping=json.dumps(suggested)
+        pages=rasterize(raw)
         try:slots=validated_slots(json.loads(mapping),len(pages))
         except (ValueError,TypeError):raise HTTPException(422,'Arquivo de mapeamento inválido.') from None
         t=Template(org_id=u.org_id,name=name.strip(),pages=json.dumps(pages),count=str(len(pages)),slots=json.dumps([s.model_dump() for s in slots]));d.add(t);d.flush();audit(d,u,u.org_id,'pdf_template.create',{'id':t.id});d.commit();return meta(t)
@@ -183,7 +190,7 @@ def install(app,g):
     @app.post('/api/pdf-templates/{tid}/preview')
     def preview(tid:str,body:Generate,c=Depends(ctx)):
         d,u,_=c;role(u,admin);t=find(d,u,tid)
-        values={'client':'Cliente de exemplo','seller':'Vendedor exemplo','company':'Empresa exemplo','city':'Recife / PE','address':'Rua de exemplo, 100','consumption':'600 kWh/mês','kwp':'5,50 kWp','generation':'594 kWh/mês','panels':'10','modules':'10 × Módulo 550 W','inverters':'1 × Inversor 5 kW','roof':'Cerâmico','price':'R$ 25.000,00','payment':'Condições ilustrativas','date':'01/01/2026'}
+        values={'client':'Cliente de exemplo','phone':'(81) 99999-0000','email':'cliente@exemplo.com','seller':'Vendedor exemplo','company':'Empresa exemplo','city':'Recife / PE','address':'Rua de exemplo, 100','consumption':'600 kWh/mês','kwp':'5,50 kWp','generation':'594 kWh/mês','panels':'10','modules':'10 × Módulo 550 W','inverters':'1 × Inversor 5 kW','roof':'Cerâmico','price':'R$ 25.000,00','payment':'Condições ilustrativas','date':'01/01/2026'}
         return document(t,values,body,True)
     def render_proposal(d,u,tid,rid,body):
         role(u,commercial);t=find(d,u,tid);rec=get(d,u.org_id,'proposals',rid);g['v238_editable'](d,rec);p=json.loads(rec.body);client=json.loads(get(d,u.org_id,'leads',p['leadId']).body);org=d.get(g['Org'],u.org_id)

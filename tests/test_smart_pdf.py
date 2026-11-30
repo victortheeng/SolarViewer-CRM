@@ -19,6 +19,13 @@ def test_smart_import_and_share_current_customer():
     c,_,_=account();other,_,_=account()
     uploaded=smart(c);assert uploaded.status_code==200,uploaded.text
     t=uploaded.json();assert {'client','phone','kwp','price','payment'}<=set(s['key'] for s in t['slots'])
+    # The original background itself must not retain the old value as pixels.
+    from PIL import Image
+    bg=c.get('/api/pdf-templates/'+t['id']+'/page/1')
+    im=Image.open(BytesIO(bg.content)).convert('L')
+    s=next(s for s in t['slots'] if s['key']=='client')
+    crop=im.crop((int((s['x']+.5)*im.width/100),int(s['y']*im.height/100),int((s['x']+s['w']-1)*im.width/100),int((s['y']+s['h'])*im.height/100)))
+    assert min(crop.getdata())>180
     lead=record(c,'leads',{'name':'Cliente Atual','phone':'81999991111'})
     eq=record(c,'equipment',{'name':'Painel','price':500,'stock':10})
     q=c.post('/api/v17/quotes',json={'leadId':lead,'kwp':3,'items':[{'equipmentId':eq,'quantity':2}],'paymentTerms':'Entrada de R$ 500,00'}).json()
