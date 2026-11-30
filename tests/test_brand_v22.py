@@ -47,3 +47,18 @@ def test_platform_proposal_compact_and_editable_copy():
     txt=' '.join(p.extract_text() for p in pages)
     for t in ('Maria','Cliente Teste','Instalação especializada','Aceite e agendamento','15.000,00','Energia inteligente'):assert t in txt
     assert 'Captação personalizada' not in txt and 'Garantia conforme contrato' not in txt
+
+
+def test_premium_proposal_typical_one_page():
+    import fitz
+    from branded_pdf import proposal_document
+    p={'price':25000,'kwp':6.2,'consumption':650,'hsp':4.3,'losses':.2,'sellerName':'Consultor de exemplo','installationArea':28,'paymentTerms':'Pagamento à vista via Pix'}
+    snapshot={'systemType':'On-grid','phases':'Monofásico 220 V','deliveryCity':'Recife - PE','roofType':'Fibrocimento','items':[{'name':'Módulo fotovoltaico bifacial','model':'620 Wp','quantity':10},{'name':'Inversor fotovoltaico','model':'5 kW','quantity':1}]}
+    raw=proposal_document({'displayName':'Empresa exemplo','color':'#4B287D','secondaryColor':'#9570DE'},'Empresa',p,{'name':'Cliente de demonstração'},snapshot,'abc','30/11/2026',demo=True,valid_until='15/12/2026').getvalue()
+    with fitz.open(stream=raw,filetype='pdf') as d:
+        assert len(d)==1
+        page=d[0];txt=page.get_text()
+        for term in ('25.000,00','6,20 kWp','Equipamentos fornecidos','Pagamento à vista via Pix','Cliente de demonstração'):assert term in txt
+        assert txt.index('INVESTIMENTO TOTAL')<txt.index('Equipamentos fornecidos')
+        for x0,y0,x1,y1,*_ in page.get_text('blocks'):
+            assert 0<=x0<x1<=page.rect.width and 0<=y0<y1<=page.rect.height
