@@ -84,6 +84,43 @@ def merge_catalog(scoped_rows,all_rows,center,manufacturers):
     for rid,raw in by_id.items():
         if rid not in seen:result.append(normalize_component(raw,center,manufacturers,False))
     return result
+def merge_single_products(products,rows,center,manufacturers):
+    """Join the official commercial listing by component ID, never by name.
+    A serialized line's quantity is an order quantity, not inventory.
+    """
+    by_id={p["externalId"]:p for p in products}
+    for raw in rows:
+        if not isinstance(raw,dict):continue
+        component=obj(raw.get("component")) or raw
+        rid=ident(component)
+        if not rid:continue
+        source=ident(raw.get("source_distribution_center") or raw.get("distribution_center"))
+        if source and source!=center:continue
+        if rid not in by_id:
+            p=normalize_component(component,center,manufacturers,True)
+            products.append(p);by_id[rid]=p
+        p=by_id[rid]
+        p["commercialListed"]=True
+        line=normalize_component(component,center,manufacturers,True)
+        erp=erp_for_center(raw,center,True)
+        for key,field in (("price","single_price"),("stock","available_to_reserve"),("inventory","inventory"),("futureStock","inventory_future")):
+            value=numeric(erp.get(field),key=="price")
+            if value is None:value=line.get(key)
+            if value is not None:p[key]=value
+        # The documented serialized line supplies total final_price and quantity.
+        q=numeric(raw.get("quantity"),True);total=numeric(raw.get("final_price"),True)
+        if q and total is not None and isinstance(raw.get("component"),dict):
+            p["price"]=round(total/q,2)
+        if p.get("price") is None:
+            # A listing can explicitly expose a unit price rather than a serialized line.
+            p["price"]=numeric(raw.get("single_price"),True) or numeric(raw.get("unit_price"),True)
+        if p.get("stock") is None:p["stock"]=numeric(raw.get("available_to_reserve"))
+        if not p.get("futureDate"):p["futureDate"]=raw.get("inventory_future_expected_date") or line.get("futureDate")
+        for key in ("imageUrl","brand","power","capacityWh"):
+            if not p.get(key) and line.get(key):p[key]=line[key]
+        p["hasPhoto"]=bool(p.get("imageUrl"))
+    return products
+
 def compatible(p,phase,voltage,system,power_w):
     # A preliminary AC/DC screen, not a string or MPPT validation.
     if phase not in p.get("phases",[]) or voltage not in p.get("voltages",[]):return False
@@ -275,6 +312,18 @@ def install(app,g):
             all_rows=optional("/component/all")
             manufacturers={ident(m):str(m["name"]) for m in optional("/manufacturer/") if isinstance(m,dict) and ident(m) and m.get("name")}
             products=merge_catalog(rows,all_rows,center,manufacturers)
+            city_id=ident(a.city)
+            commercial=[]
+            if city_id:
+                try:
+                    commercial=a.pages("/order/single/list-products",{"distribution_center":center,"city_id":city_id})
+                    products=merge_single_products(products,commercial,center,manufacturers)
+                except (httpx.HTTPError,ValueError,KeyError,TypeError):
+                    logging.getLogger("fortlev").warning("Fortlev commercial listing unavailable")
+            else:logging.getLogger("fortlev").warning("Fortlev commercial listing: city ID absent from login")
+            commercial_fields=sorted({k for r in commercial if isinstance(r,dict) for k in r})[:60]
+            nested_fields=sorted({k for r in commercial if isinstance(r,dict) for k in obj(r.get("component"))})[:60]
+            logging.getLogger("fortlev").warning("Fortlev commercial listing: rows=%d fields=%s component_fields=%s prices=%d stocks=%d",len(commercial),commercial_fields,nested_fields,sum(p["price"] is not None for p in products),sum(p["stock"] is not None for p in products))
             # Log coverage and field names only; never raw payloads, credentials or tokens.
             fields=sorted({k for r in rows if isinstance(r,dict) for k in r.keys()})[:60]
             erp_fields=sorted({k for r in rows if isinstance(r,dict) for e in ([r["erp_infos"]] if isinstance(r.get("erp_infos"),dict) else r.get("erp_infos") or []) if isinstance(e,dict) for k in e.keys()})[:50]
