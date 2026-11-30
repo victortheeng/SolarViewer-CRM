@@ -55,3 +55,16 @@ def test_aneel_aggregate_only_and_cache(monkeypatch):
     r=c.get(url);assert r.status_code==200,r.text
     assert r.json()['count']==12 and r.json()['kw']==100.5
     assert c.get(url).status_code==200 and len(calls)==3
+
+
+def test_batch_exact_identity_and_business_contact():
+    from prospect_registry import enrich_batch
+    b=Radar(city='Paulista',uf='PE',segment='Supermercados')
+    raw={'cnpj':'06990590000123','razao_social':'Mercado A','municipio':'Paulista','uf':'PE','situacao':'ATIVA','cnae':4711302}
+    first=company(raw,b,score)
+    full={**raw,'logradouro':'Rua Exemplo','numero':'7','ddd_telefone_1':'8133334444','email':'contato@example.org','qsa':[{'nome':'Não importar'}]}
+    wrong={**full,'cnpj':'00000000000191','email':'vendas@wrong.example'}
+    result=enrich_batch([first],{'resultados':[wrong,full]},b,score)
+    assert result[0]['phone']=='8133334444' and result[0]['email']=='contato@example.org'
+    assert 'Rua Exemplo' in result[0]['address'] and 'qsa' not in result[0]
+    assert result[0]['fieldSources']['phone'].endswith('06990590000123')

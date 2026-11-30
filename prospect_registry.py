@@ -29,7 +29,7 @@ def codes(segment):
 def items(obj):
     if isinstance(obj,list):return obj
     if not isinstance(obj,dict):return []
-    for k in ('empresas','estabelecimentos','resultados','results','items','itens','dados','data','municipios','registros'):
+    for k in ('empresas','estabelecimentos','encontrados','resultados','results','items','itens','dados','data','municipios','registros'):
         if isinstance(obj.get(k),list):return obj[k]
         if isinstance(obj.get(k),dict):
             result=items(obj[k])
@@ -81,3 +81,27 @@ def company(raw,b,score,active_filter=False,municipality=None):
     p['fieldSources']={k:source for k in ('cnpj','legalName','tradeName','address','phone','email','cnae','porte','start','registration') if p.get(k)}
     p['score']=score(p)
     return p
+
+def enrich_batch(found,raw,b,score):
+    """Merge by exact CNPJ, municipality and UF; never by response position."""
+    indexed={p['cnpj']:p for p in found}
+    records=items(raw)
+    if not records and isinstance(raw,dict):
+        for key in ('resultados','dados','data','empresas','encontrados'):
+            if isinstance(raw.get(key),dict):
+                records=list(raw[key].values());break
+    for record in records[:30]:
+        if not isinstance(record,dict):continue
+        if isinstance(record.get('data'),dict):record=record['data']
+        elif isinstance(record.get('empresa'),dict):record=record['empresa']
+        p=company(record,b,score)
+        if not p or p['cnpj'] not in indexed:continue
+        target=indexed[p['cnpj']]
+        for field in ('legalName','tradeName','phone','email','address','porte','cnae','start','registration','sourceDate'):
+            if p.get(field):
+                target[field]=p[field]
+                target.setdefault('fieldSources',{})[field]=p['source']
+        target['registryBatchChecked']=True
+        target['cnpjSource']='Olho CNPJ'
+        target['score']=score(target)
+    return found

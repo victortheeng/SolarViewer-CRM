@@ -8,7 +8,7 @@ from pydantic import BaseModel,Field
 from sqlalchemy import Table,Column,String,Integer,MetaData,select,update
 from sqlalchemy.exc import IntegrityError
 
-CAPS={'tavily':900,'hunter':45,'cnpj':500,'ibge':100,'osm':60,'registry':180,'prospect_ai':90,'aneel':30}
+CAPS={'tavily':900,'hunter':45,'cnpj':500,'ibge':100,'osm':60,'registry':180,'registry_batch':40,'prospect_ai':90,'aneel':30}
 SEGMENTS={'Supermercados':40,'Padarias':36,'Academias':32,'Indústrias':40,'Restaurantes':32,'Farmácias':28,'Hotéis e pousadas':38,'Postos de combustível':30,'Outros':15}
 class Radar(BaseModel):
     city:str=Field(min_length=2,max_length=100)
@@ -165,7 +165,7 @@ def install(app,g):
         except (httpx.HTTPError,ValueError):raise HTTPException(502,'Fonte externa indisponível ou credencial inválida.') from None
     def registry_enabled():return os.getenv('SV_REGISTRY_ENABLED','0').strip().lower() in ('1','true','yes')
     async def registry_search(d,u,b):
-        from prospect_registry import BASE,codes,items,municipality_code,company
+        from prospect_registry import BASE,codes,items,municipality_code,company,enrich_batch
         if not registry_enabled():return []
         cnaes=codes(b.segment)
         if not cnaes:return []
@@ -184,7 +184,14 @@ def install(app,g):
             for item in items(raw)[:30]:
                 p=company(item,b,score,active_filter=True,municipality=code)
                 if p and not any(x['cnpj']==p['cnpj'] for x in found):found.append(p)
-                if len(found)>=10:return found
+                if len(found)>=10:break
+            if len(found)>=10:break
+        if found and os.getenv('SV_REGISTRY_BATCH_ENABLED','0')=='1':
+            try:
+                raw=await call('registry_batch',d,'POST',BASE+'/api/v1/lote',json={'cnpjs':[p['cnpj'] for p in found]})
+                found=enrich_batch(found,raw,b,score)
+            except HTTPException:
+                pass
         return found
     def merge_companies(registry,web):
         from prospect_registry import norm
@@ -216,7 +223,7 @@ def install(app,g):
     @app.get('/api/prospect/usage')
     def usage(c=Depends(ctx)):
         role(c);d,u,_=c
-        return [{'name':k,'used':d.scalar(select(quota.c.used).where(quota.c.key==key(k))) or 0,'limit':cap(k),'configured':bool(os.getenv(k.upper()+'_API_KEY')) if k in ('tavily','hunter') else registry_enabled() if k=='registry' else bool(os.getenv('GROQ_API_KEY')) if k=='prospect_ai' else True,'period':'mês UTC','scope':'global da plataforma'} for k in CAPS]+[{'name':'groq','configured':bool(os.getenv('GROQ_API_KEY')),'period':'limites existentes de IA','used':None,'limit':None},{'name':'google','configured':False,'period':'desativado','used':None,'limit':None}]
+        return [{'name':k,'used':d.scalar(select(quota.c.used).where(quota.c.key==key(k))) or 0,'limit':cap(k),'configured':bool(os.getenv(k.upper()+'_API_KEY')) if k in ('tavily','hunter') else registry_enabled() if k=='registry' else registry_enabled() and os.getenv('SV_REGISTRY_BATCH_ENABLED','0')=='1' if k=='registry_batch' else bool(os.getenv('GROQ_API_KEY')) if k=='prospect_ai' else True,'period':'mês UTC','scope':'global da plataforma'} for k in CAPS]+[{'name':'groq','configured':bool(os.getenv('GROQ_API_KEY')),'period':'limites existentes de IA','used':None,'limit':None},{'name':'google','configured':False,'period':'desativado','used':None,'limit':None}]
     @app.get('/api/prospect')
     def listing(c=Depends(ctx)):
         role(c);d,u,_=c;return [data(r) for r in rows(d,u)]
@@ -242,7 +249,7 @@ def install(app,g):
         if b.structured:
             companies=local[:10]
             if len(companies)>=10 or not b.web:return {'companies':companies,'source':'Base própria','notice':''}
-            digest='structured-v320:'+hashlib.sha256((normalized(b.segment)+'|'+normalized(b.city)+'|'+b.uf).encode()).hexdigest()
+            digest='structured-v321:'+hashlib.sha256((normalized(b.segment)+'|'+normalized(b.city)+'|'+b.uf).encode()).hexdigest()
             cached=None
             for row in rows(d,u,'prospect_cache'):
                 x=data(row)
