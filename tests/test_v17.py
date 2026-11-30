@@ -67,3 +67,16 @@ def test_work_photo_scope():
     r=c.post('/api/v17/work/'+rid+'/photos',files={'file':('ok.png',img.getvalue(),'image/png')});assert r.status_code==200,r.text
     assert c.get('/api/v17/work/'+rid+'/photos/'+r.json()['id']).headers['content-type']=='image/jpeg'
     assert other.get('/api/v17/work/'+rid+'/photos').status_code==404
+
+def test_quote_with_basic_customer_is_atomic_and_idempotent():
+    c,_,_=account()
+    eq=record(c,'equipment',{'name':'Painel','price':500,'stock':10})
+    payload={'requestId':'quick-customer-test-0001','quickClient':{'name':'Cliente Exemplo','phone':'(81) 99999-1234'},'kwp':3,'items':[{'equipmentId':eq,'quantity':2}]}
+    assert c.post('/api/v17/quotes',json={**payload,'items':[{'equipmentId':eq,'quantity':11}]}).status_code==422
+    assert c.get('/api/r/leads').json()==[]
+    first=c.post('/api/v17/quotes',json=payload);assert first.status_code==201,first.text
+    q=first.json();assert c.post('/api/v17/quotes',json=payload).json()['id']==q['id']
+    leads=c.get('/api/r/leads').json();assert len(leads)==1 and leads[0]['id']==q['leadId']
+    assert leads[0]['name']=='Cliente Exemplo' and leads[0]['phone']=='(81) 99999-1234'
+    assert 'source' not in leads[0]
+    assert c.post('/api/v17/quotes',json={**payload,'requestId':'quick-customer-test-0002','leadId':q['leadId']}).status_code==422

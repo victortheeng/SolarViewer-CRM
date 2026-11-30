@@ -1,5 +1,5 @@
 """V17: internal visual catalog, immutable quotations and explicit workflow handoff."""
-import base64, hashlib, io, json, secrets, warnings
+import base64, hashlib, io, json, secrets, warnings, re
 from datetime import timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from fastapi import Depends, HTTPException, Request, UploadFile, File
@@ -12,10 +12,14 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 class Item(BaseModel):
     equipmentId:str=Field(min_length=1,max_length=80)
     quantity:int=Field(gt=0,le=10000)
+class QuickClient(BaseModel):
+    name:str=Field(min_length=3,max_length=160)
+    phone:str=Field(min_length=8,max_length=40)
 class Quote(BaseModel):
     requestId:str|None=Field(default=None,min_length=16,max_length=100)
     revisesId:str|None=Field(default=None,min_length=1,max_length=80)
-    leadId:str=Field(min_length=1,max_length=80)
+    leadId:str|None=Field(default=None,min_length=1,max_length=80)
+    quickClient:QuickClient|None=None
     kwp:float=Field(gt=0,le=100000)
     consumption:float=Field(default=0,ge=0,le=1e9)
     tariff:float=Field(default=0,ge=0,le=100)
@@ -237,10 +241,16 @@ def install(app,g):
     @app.post('/api/v17/quotes',status_code=201)
     def create(body:Quote,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager','seller'})
+        if bool(body.leadId)==bool(body.quickClient):raise HTTPException(422,'Selecione um lead existente ou informe nome e telefone do novo cliente.')
+        if body.quickClient:
+            if body.revisesId:raise HTTPException(422,'Uma revisão deve manter o cliente original.')
+            name=' '.join(body.quickClient.name.split());phone=body.quickClient.phone.strip()
+            if len(name.split())<2 or len(name)<3 or not re.fullmatch(r'[+0-9() .-]+',phone) or not 10<=len(re.sub(r'\D','',phone))<=15:raise HTTPException(422,'Informe nome completo e telefone válido com DDD.')
         claim=None
         if body.requestId:
             key=hashlib.sha256((u.org_id+':'+u.id+':'+body.requestId).encode()).hexdigest()
             excluded={'requestId'} if body.revisesId else {'requestId','revisesId'}
+            if not body.quickClient:excluded.add('quickClient')
             if not body.pricingMode:excluded|={'pricingMode','extraDiscount','systemType','sizingMode','phases','deliveryCity','roofType'}
             fingerprint=hashlib.sha256(json.dumps(body.model_dump(exclude=excluded),sort_keys=True).encode()).hexdigest()
             def existing_response(row):
@@ -254,7 +264,7 @@ def install(app,g):
                 d.rollback();previous=d.get(QuoteRequest,key)
                 if previous:return existing_response(previous)
                 raise HTTPException(409,'Solicitação em processamento. Tente novamente.') from None
-        get(d,u.org_id,'leads',body.leadId)
+        if body.leadId:get(d,u.org_id,'leads',body.leadId)
         if body.revisesId:
             previous,old=safe_quote(d,u,body.revisesId);ensure_editable(d,previous)
             if old['leadId']!=body.leadId:raise HTTPException(422,'Uma revisão deve manter o cliente original.')
@@ -324,6 +334,11 @@ def install(app,g):
                 installment=principal/n if rate==0 else principal*rate/(1-(1+rate)**(-n))
                 body.paymentTerms=f'Entrada R$ {entry:.2f} + {n}x de R$ {cent(installment):.2f} (estimativa Price, juros {rules.financeRate}% a.m.; sem CET, IOF e tarifas). {rules.financeTerms}'
         if price<=0 or price>Decimal('1000000000'):raise HTTPException(422,'Preço final inválido.')
+        if body.quickClient:
+            # Create only after quote validation, in the same transaction as the proposal.
+            data={'name':name,'phone':phone,'owner':u.name,'stage':'Novo lead','pipelinePhase':'initial'}
+            lead=Record(org_id=u.org_id,kind='leads',body=json.dumps(data,ensure_ascii=False));d.add(lead);d.flush();body.leadId=lead.id
+            audit(d,u,u.org_id,'leads.create_from_quote',{'id':lead.id})
         p={'leadId':body.leadId,'kwp':body.kwp,'consumption':body.consumption,'tariff':body.tariff,'hsp':body.hsp,'losses':body.losses,'price':float(price),'cost':float(cost),'status':'Rascunho','panels':panels,'moduleModel':', '.join(models)[:300],'inverter':', '.join(inverters)[:300],'paymentTerms':body.paymentTerms,'notes':body.notes}
         r=Record(org_id=u.org_id,kind='proposals',body=json.dumps(p,ensure_ascii=False));d.add(r);d.flush();init_validity(d,r)
         s={**p,'id':r.id,'items':items,'equipmentTotal':float(total),'labor':body.labor,'expenses':body.expenses,'marginPct':body.marginPct,'discount':body.discount,'quotedAt':utc().isoformat()+'Z','revisesId':body.revisesId,'costBreakdown':breakdown,**body.model_dump(include={'pricingMode','extraDiscount','systemType','sizingMode','phases','deliveryCity','roofType','commercialVersion','discountPct','bank','entry','bankRate','bankMonths','cardBrand','cardMonths','passCardFee','criticalKwhDay','autonomyDays','batteryDod','batteryEfficiency'})}
