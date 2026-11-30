@@ -97,6 +97,33 @@ with sync_playwright() as p:
   assert page.locator('.v17-product h3').first.text_content()=='Módulo Fortlev teste'
   page.locator('[data-ft=refresh]').click()
   page.wait_for_selector('.v17-product:has-text("Inversor Fortlev teste")')
+  def mock_candidates(self,*args):
+   return [{"final_price":5000,"freight_value":100,"expiring_date":"2026-12-03","pv_kits":[{"power":5.58,"pv_kit_components":[{"component":{"id":"ft-browser-a","name":"Módulo Fortlev teste","family":"module","image":{"path":"https://cdn.example.com/fortlev-panel.png"}},"quantity":9},{"component":{"id":"ft-browser-b","name":"Inversor Fortlev teste","family":"inverter"},"quantity":1},{"component":{"id":"rail","name":"Trilho teste","family":"structure"},"quantity":2}]}]}]
+  with patch.object(PartnerAPI,'candidates',mock_candidates):
+   page.evaluate("location.hash='/kits'")
+   page.wait_for_selector('#ft-kit-search')
+   page.locator('#ft-kit-search [name=power]').fill('5.5')
+   page.locator('#ft-kit-search [type=submit]').click()
+   page.wait_for_selector('.ft-kit-card')
+   assert page.locator('.ft-kit-card').count()==1
+   assert '5.000,00' in page.locator('.ft-kit-card').text_content()
+   assert '9 módulos' in page.locator('.ft-kit-card').text_content()
+   assert 'Melhor preço' in page.locator('.ft-kit-card').text_content()
+   assert page.locator('.ft-kit-card img').get_attribute('src')=='https://cdn.example.com/fortlev-panel.png'
+   page.locator('[data-ft-kit-detail]').click()
+   page.wait_for_selector('.ft-kit-component-list:has-text("Trilho teste")')
+   page.locator('#modal [data-act=close]').click()
+   page.locator('[data-ft-kit-select]').click()
+   page.wait_for_selector('.ft-kit-selected')
+   page.locator('#modal [data-act=close]').click()
+   page.locator('#ft-kit-filter').fill('não existe')
+   assert page.locator('.ft-kit-card').count()==0
+   page.locator('#ft-kit-filter').fill('')
+   assert page.locator('.ft-kit-card').count()==1
+   page.locator('#ft-standalone-sort').select_option('power')
+  page.evaluate("location.hash='/marketplace'")
+  page.wait_for_selector('[data-ft=connect]')
+
   page.locator('[data-ft=connect]').click()
   page.wait_for_selector('[data-ft=disconnect]')
   page.locator('[data-ft=disconnect]').click()
