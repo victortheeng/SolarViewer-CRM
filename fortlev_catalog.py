@@ -384,14 +384,19 @@ def install(app,g):
         d,u,_=c;g["req_role"](u,roles);a=client(d,u)
         if body.system!="On-grid":raise HTTPException(422,"O gerador Fortlev ainda não documenta seleção de híbrido/off-grid. Não será sugerido kit incompatível.")
         city_id=None
+        # City is optional. Only send an ID when confidently matched, otherwise
+        # the Fortlev account's registered city is the documented default.
         if body.city.strip():
-            parts=body.city.rsplit(" - ",1)
-            if len(parts)!=2:raise HTTPException(422,"Informe a cidade no formato Município - UF.")
-            city,uf=parts
-            cities=cached(u.org_id+":cities",lambda:a.pages("/brazilian-city/"),3600)
-            matches=[x for x in cities if norm(x.get("name"))==norm(city) and str(x.get("state_abbreviation") or obj(x.get("state")).get("abbreviation") or "").upper()==uf.strip().upper()]
-            if len(matches)!=1 or not matches[0].get("id"):raise HTTPException(422,"Município não identificado na Fortlev.")
-            city_id=ident(matches[0])
+            raw=body.city.strip()
+            parts=re.split(r"\s*[-/,]\s*([A-Za-z]{2})$",raw)
+            city=parts[0].strip()
+            uf=parts[1].upper() if len(parts)>1 else ""
+            try:
+                cities=cached(u.org_id+":cities",lambda:a.pages("/brazilian-city/"),3600)
+                matches=[x for x in cities if norm(x.get("name"))==norm(city) and (not uf or str(x.get("state_abbreviation") or obj(x.get("state")).get("abbreviation") or "").upper()==uf)]
+                if len(matches)==1:city_id=ident(matches[0]) or None
+            except (httpx.HTTPError,HTTPException,ValueError,KeyError,TypeError):
+                logging.getLogger("fortlev").warning("Fortlev city lookup unavailable; using account city")
         if body.surface:
             surfaces=cached(u.org_id+":surfaces",lambda:a.pages("/surface/"),3600)
             if not any(ident(x)==body.surface and x.get("is_active",True) for x in surfaces):raise HTTPException(422,"Estrutura indisponível na Fortlev.")
