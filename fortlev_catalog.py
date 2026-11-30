@@ -88,6 +88,7 @@ def merge_single_products(products,rows,center,manufacturers):
     """Join the official commercial listing by component ID, never by name.
     A serialized line's quantity is an order quantity, not inventory.
     """
+    products=[dict(p) for p in products]
     by_id={p["externalId"]:p for p in products}
     for raw in rows:
         if not isinstance(raw,dict):continue
