@@ -13,6 +13,7 @@ def test_registry_filters_and_privacy():
     assert company({**raw,'cnae_fiscal':9313100},b,score) is None
     assert company({**raw,'email':'pessoa@example.org'},b,score)['email']==''
     assert municipality_code({'municipios':[{'nome':'Paulista','codigo':'1234'}]},'Paulista')=='1234'
+    assert municipality_code([[1234,'PAULISTA',100]],'Paulista')=='1234'
     assert codes('Academias')==('9313100',)
 
 def test_registry_radar_and_optional_save(monkeypatch):
@@ -25,7 +26,7 @@ def test_registry_radar_and_optional_save(monkeypatch):
         if url.endswith('/municipios'):obj={'municipios':[{'nome':'Paulista','codigo':'1234'}]}
         elif url.endswith('/filtro'):
             assert kw['params']['municipio']=='1234' and kw['params']['cnae']=='4711302'
-            obj={'empresas':[{'cnpj':f'{i:014d}','razao_social':f'Mercado {i}','municipio':'Paulista','uf':'PE','situacao':'ATIVA','cnae':4711302,'logradouro':'Rua Teste','numero':str(i)} for i in range(100,110)]}
+            obj={'itens':[{'cnpj':f'{i:014d}','razao_social':f'Mercado {i}','municipio':'Paulista','uf':'PE','situacao':'ATIVA','cnae':4711302,'logradouro':'Rua Teste','numero':str(i)} for i in range(100,110)]}
         else:raise AssertionError(url)
         return httpx.Response(200,request=httpx.Request(method,url),json=obj)
     monkeypatch.setattr(prospecting.httpx.AsyncClient,'request',fake)
