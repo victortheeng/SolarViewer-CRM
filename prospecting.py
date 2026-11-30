@@ -140,7 +140,7 @@ def install(app,g):
     @app.post('/api/prospect/radar')
     async def radar(b:Radar,c=Depends(ctx)):
         role(c);d,u,_=c
-            local=[data(r) for r in rows(d,u) if data(r).get('city','').casefold()==b.city.casefold() and data(r).get('uf')==b.uf and data(r).get('segment','').casefold()==b.segment.casefold()]
+        local=[data(r) for r in rows(d,u) if data(r).get('city','').casefold()==b.city.casefold() and data(r).get('uf')==b.uf and data(r).get('segment','').casefold()==b.segment.casefold()]
         if not b.web:return {'local':local,'results':[],'source':'Base própria'}
         k=os.getenv('TAVILY_API_KEY')
         if not k:raise HTTPException(503,'Tavily não configurado')
