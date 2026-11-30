@@ -111,6 +111,18 @@ class BrandInput(BaseModel):
     intro:str=Field(default='',max_length=2000)
     footer:str=Field(default='',max_length=250)
     guarantees:str=Field(default='',max_length=2000)
+    pdfSubtitle:str=Field(default='',max_length=180)
+    howTitle:str=Field(default='',max_length=120)
+    howText:str=Field(default='',max_length=2000)
+    guaranteeTitle:str=Field(default='',max_length=120)
+    systemTitle:str=Field(default='',max_length=120)
+    includedText:str=Field(default='',max_length=2000)
+    investmentTitle:str=Field(default='',max_length=120)
+    nextSteps:str=Field(default='',max_length=2000)
+    showHow:bool=True
+    showGuarantees:bool=True
+    showIncluded:bool=True
+    showNextSteps:bool=True
     showGeneration:bool=True
     showEquipment:bool=True
     showPhotos:bool=True
