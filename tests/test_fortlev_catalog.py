@@ -28,3 +28,74 @@ def test_excel_catalog():
     w.active.append(["A1","Painel","Módulo","X","A",620,500,0])
     b=io.BytesIO();w.save(b)
     assert parse_catalog(b.getvalue())[0]["stock"]==0
+
+
+def test_official_generation_never_saves_order():
+    import httpx
+    from fortlev_catalog import PartnerAPI
+    seen=[]
+    def handler(req):
+        seen.append(req)
+        if req.url.path.endswith("/user/login"):
+            assert req.headers["content-type"].startswith("application/x-www-form-urlencoded")
+            assert b"username=test%40example.com" in req.content
+            return httpx.Response(200,json={"access_token":"fake-test-token"})
+        assert req.headers["authorization"]=="Bearer fake-test-token"
+        assert req.url.path=="/api/partner/order/"
+        import json
+        assert json.loads(req.content)=={"target_power":5,"phase":1,"voltage":"220","brazilian_city":"city","surface":"roof"}
+        return httpx.Response(200,json=[])
+    a=PartnerAPI("test@example.com","test-password",httpx.MockTransport(handler))
+    assert a.candidates(5,1,"220","city","roof")==[]
+    assert len(seen)==2 and all(not r.url.path.endswith("/save") for r in seen)
+
+def test_pagination():
+    import httpx
+    from fortlev_catalog import PartnerAPI
+    def handler(req):
+        if req.url.path.endswith("/login"):return httpx.Response(200,json={"access_token":"fake"})
+        page=int(req.url.params["current_page"])
+        return httpx.Response(200,json={"docs":[{"id":str(page)}],"page_quantity":2})
+    a=PartnerAPI("fake","fake",httpx.MockTransport(handler))
+    assert a.pages("/component/",{"distribution_center":"center"})==[{"id":"1"},{"id":"2"}]
+
+def test_kit_total_is_authoritative():
+    from fortlev_catalog import kit_candidate
+    order={"final_price":9200,"full_price":9500,"pv_kits":[{"power":5.58,"pv_kit_components":[{"component":{"id":"mod","name":"Painel","family":"module"},"quantity":9},{"component":{"id":"inv","name":"Inversor","family":"inverter"},"quantity":1},{"component":{"id":"rail","name":"Trilho","family":"structure"},"quantity":2}]}]}
+    p=kit_candidate(order)
+    assert p["price"]==9200 and p["panels"]==9 and len(p["components"])==3
+    assert not p["stockVerified"]
+
+def test_api_routes_and_excel_tenant_isolation(monkeypatch):
+    from helpers_v5 import test_account as account
+    from test_v17 import record
+    import io
+    from openpyxl import Workbook
+    from fortlev_catalog import PartnerAPI
+    c,oid,_=account(); other,_,_=account()
+    monkeypatch.setenv("FORTLEV_ORG_ID",oid);monkeypatch.setenv("FORTLEV_USERNAME","fake");monkeypatch.setenv("FORTLEV_PASSWORD","fake")
+    def fake_pages(self,path,params=None):
+        return {"/brazilian-city/":[{"id":"city","name":"Recife","state_abbreviation":"PE"}],"/surface/":[{"id":"roof","name":"Cerâmico","is_active":True}]}.get(path,[])
+    monkeypatch.setattr(PartnerAPI,"pages",fake_pages)
+    monkeypatch.setattr(PartnerAPI,"candidates",lambda *a:[{"final_price":5000,"pv_kits":[{"power":5.58,"pv_kit_components":[{"component":{"id":"mod","name":"Painel","family":"module"},"quantity":9},{"component":{"id":"inv","name":"Inversor","family":"inverter"},"quantity":1}]}]}])
+    assert c.get("/api/fortlev/status").json()["configured"]
+    assert not other.get("/api/fortlev/status").json()["configured"]
+    body={"power":5.5,"phase":1,"voltage":"220","city":"Recife - PE","surface":"roof","system":"On-grid"}
+    response=c.post("/api/fortlev/kits",json=body);assert response.status_code==200,response.text
+    rid=response.json()[0]["id"]
+    assert other.get("/api/fortlev/candidates/"+rid).status_code==404
+    assert c.post("/api/fortlev/kits",json={**body,"system":"Híbrido"}).status_code==422
+    lead=record(c,"leads",{"name":"Cliente"})
+    q={"leadId":lead,"kwp":5.5,"items":[{"equipmentId":rid,"quantity":1}],"commercialVersion":2,"pricingMode":"cash","systemType":"On-grid","sizingMode":"kwp","phases":"Monofásico 220 V","deliveryCity":"Recife - PE","roofType":"Cerâmico","fortlevSurface":"roof"}
+    assert c.post("/api/v17/quotes",json={**q,"kwp":8}).status_code==422
+    response=c.post("/api/v17/quotes",json=q);assert response.status_code==201,response.text
+    saved=c.get("/api/v17/quotes/"+response.json()["id"]).json()
+    assert saved["equipmentTotal"]==5000 and saved["panels"]==9 and saved["kwp"]==5.58
+    assert len(saved["items"][0]["kitComponents"])==2
+    w=Workbook();w.active.append(["SKU","Nome","Tipo","Preço","Estoque"]);w.active.append(["AA","Painel","Módulo",500,20]);b=io.BytesIO();w.save(b)
+    files={"file":("catalog.xlsx",b.getvalue(),"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")}
+    response=c.post("/api/fortlev/import-catalog",data={"supplier":"Distribuidor X"},files=files);assert response.status_code==200,response.text
+    assert response.json()["added"]==1
+    assert c.post("/api/fortlev/import-catalog",data={"supplier":"Distribuidor X"},files=files).json()["updated"]==1
+    assert any(x["sku"]=="AA" for x in c.get("/api/v17/catalog").json())
+    assert not any(x["sku"]=="AA" for x in other.get("/api/v17/catalog").json())
