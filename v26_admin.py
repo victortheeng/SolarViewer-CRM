@@ -352,14 +352,25 @@ def install(app,g):
         if st:st.step='1'
         audit(d,u,u.org_id,'admin.reopen',{'id':rid});d.commit();return {'ok':True}
 
+    click_fields=set(["nome","cpf","rg","rg_issuer","rg_issue_date","email","telefone","endereco","cidade","estado","cep","unidade_geradora","codigo_cliente_geradora","codigos_clientes_beneficiarias","beneficiarias","valor","condicoes_pagamento","potencia_kwp","quantidade_placas","modelo_placa","inversor","empresa","proposta","representante_nome","representante_email","concessionaria","data_contrato"])
+    def parse_click_map(raw):
+        result={}
+        for i,line in enumerate((raw or '').splitlines(),1):
+            if not line.strip():continue
+            if '=' not in line:raise HTTPException(422,'Vínculo de variável inválido na linha '+str(i)+'. Use variável do modelo=campo CRM.')
+            target,source=(v.strip() for v in line.split('=',1))
+            if not target or len(target)>120 or any(c in target for c in '{}\r\n') or source not in click_fields or target in result:raise HTTPException(422,'Vínculo de variável inválido na linha '+str(i)+'. Confira os nomes e campos do CRM.')
+            result[target]=source
+        return result
     class ClickConfig(BaseModel):
         token:str=Field(default='',max_length=2000)
         template:str=Field(min_length=8,max_length=80)
+        field_map:str=Field(default='',max_length=8000)
         company_name:str=Field(min_length=2,max_length=160)
         company_email:str=Field(min_length=5,max_length=160)
         mode:str=Field(default='production',pattern='^production$')
     def click_config(d,oid):
-        return {k:g['read_secret'](d,oid,'clicksign_'+k) for k in ('token','template','company_name','company_email','mode','flow')}
+        return {k:g['read_secret'](d,oid,'clicksign_'+k) for k in ('token','template','company_name','company_email','mode','flow','field_map')}
     def configured(cfg):
         return bool(cfg.get('token') and cfg.get('template') and cfg.get('company_name') and cfg.get('company_email') and cfg['mode']=='production')
     @app.get('/api/sv26/clicksign-config')
@@ -375,6 +386,7 @@ def install(app,g):
         if not b.token.strip() and prior['mode']!=b.mode:raise HTTPException(422,'Informe o token do ambiente selecionado.')
         vals=b.model_dump();vals['token']=b.token.strip() or prior['token']
         if not vals['token']:raise HTTPException(422,'Informe o token Clicksign.')
+        parse_click_map(b.field_map)
         cs_request(vals,'GET','/templates/'+quote(b.template,safe=''))
         Secret=g['SecretSetting']
         for k,val in vals.items():
@@ -501,6 +513,26 @@ def install(app,g):
     def cs_path(job):
         if not job.envelope:raise HTTPException(409,'Envelope ainda não confirmado. Confira o painel Clicksign.')
         return '/envelopes/'+quote(job.envelope,safe='')
+    def contract_fields(d,x,cfg,pr,ud,rid):
+        rec=g['serialize'](g['get_record'](d,x.org_id,'contracts',rid))
+        if not rec.get('proposalId'):raise HTTPException(422,'Contrato sem proposta vinculada.')
+        prop=g['serialize'](g['get_record'](d,x.org_id,'proposals',rec['proposalId']))
+        if prop.get('leadId')!=x.lead_id:raise HTTPException(409,'Vínculo comercial inconsistente.')
+        org=d.get(g['Org'],x.org_id)
+        lead=g['serialize'](g['get_record'](d,x.org_id,'leads',x.lead_id))
+        fields={'nome':pr.name,'cpf':pr.cpf,'rg':pr.rg,'rg_issuer':pr.rg_issuer,'rg_issue_date':pr.rg_issue_date,'email':pr.email,'telefone':pr.phone,'endereco':ud.generator.address or lead.get('address') or '','unidade_geradora':ud.generator.number,'codigo_cliente_geradora':ud.generator.customer_code,'codigos_clientes_beneficiarias':'; '.join(b.customer_code for b in ud.beneficiaries if b.customer_code.strip()),'beneficiarias':'; '.join(b.number+' / '+b.holder for b in ud.beneficiaries if b.number.strip()),'valor':('%.2f'%float(rec.get('value') or 0)).replace('.',','),'condicoes_pagamento':prop.get('paymentTerms') or '', 'potencia_kwp':str(prop.get('kwp') or ''),'empresa':org.name,'proposta':rec['proposalId'],'representante_nome':cfg['company_name'],'representante_email':cfg['company_email'],'cidade':lead.get('city') or '', 'estado':lead.get('state') or '', 'cep':lead.get('cep') or '', 'quantidade_placas':str(prop.get('panels') or ''),'modelo_placa':prop.get('moduleModel') or '', 'inversor':prop.get('inverter') or '', 'concessionaria':ud.generator.utility or prop.get('utility') or '', 'data_contrato':utc().strftime('%d/%m/%Y')}
+        mapping=parse_click_map(cfg.get('field_map'))
+        values={**fields,**{target:fields[source] for target,source in mapping.items()}}
+        missing=[target for target,source in mapping.items() if not str(fields[source] or '').strip() and source not in ('beneficiarias','codigos_clientes_beneficiarias')]
+        return values,missing
+    @app.get('/api/sv26/admin/{rid}/clicksign-preview')
+    def clicksign_preview(rid:str,c=Depends(ctx)):
+        d,u,_=c;role(u,managers);x=staff_case(d,u,rid);cfg=click_config(d,u.org_id)
+        if not configured(cfg):raise HTTPException(409,'Configure o modelo fixo na Clicksign antes de conferir.')
+        fields,missing=contract_fields(d,x,cfg,profile(d,x),units(x),rid)
+        mapping=parse_click_map(cfg.get('field_map'))
+        visible={k:fields[k] for k in mapping} if mapping else fields
+        return {'fields':visible,'missing':missing,'mapped':bool(mapping)}
     @app.post('/api/sv26/admin/{rid}/clicksign-send')
     def send_clicksign(rid:str,b:FlowSend,c=Depends(ctx)):
         d,u,_=c;role(u,managers);x=staff_case(d,u,rid,True);m=meta(d,x)
@@ -521,12 +553,8 @@ def install(app,g):
         phone=re.sub(r'\D','',pr.phone or '')
         if len(phone) in (12,13) and phone.startswith('55'):phone=phone[2:]
         if not re.fullmatch(r'[1-9]\d9\d{8}',phone):raise HTTPException(422,'Informe o telefone/WhatsApp do cliente com DDD nos dados cadastrais antes de enviar.')
-        rec=g['serialize'](g['get_record'](d,u.org_id,'contracts',rid))
-        if not rec.get('proposalId'):raise HTTPException(422,'Contrato sem proposta vinculada.')
-        prop=g['serialize'](g['get_record'](d,u.org_id,'proposals',rec['proposalId']))
-        if prop.get('leadId')!=x.lead_id:raise HTTPException(409,'Vínculo comercial inconsistente.')
-        org=d.get(g['Org'],u.org_id)
-        fields={'nome':pr.name,'cpf':pr.cpf,'rg':pr.rg,'rg_issuer':pr.rg_issuer,'rg_issue_date':pr.rg_issue_date,'email':pr.email,'telefone':pr.phone,'endereco':ud.generator.address,'unidade_geradora':ud.generator.number,'codigo_cliente_geradora':ud.generator.customer_code,'codigos_clientes_beneficiarias':'; '.join(b.customer_code for b in ud.beneficiaries if b.customer_code.strip()),'beneficiarias':'; '.join(b.number+' / '+b.holder for b in ud.beneficiaries if b.number.strip()),'valor':('%.2f'%float(rec.get('value') or 0)).replace('.',','),'condicoes_pagamento':prop.get('paymentTerms') or '', 'potencia_kwp':str(prop.get('kwp') or ''),'empresa':org.name,'proposta':rec['proposalId'],'representante_nome':cfg['company_name'],'representante_email':cfg['company_email']}
+        fields,missing=contract_fields(d,x,cfg,pr,ud,rid)
+        if missing:raise HTTPException(422,'Preencha os dados obrigatórios do contrato: '+', '.join(missing[:10]))
         doc_attrs={'filename':'Contrato.docx','template':{'key':cfg['template'],'data':fields}}
         # Validate the selected template before touching an earlier draft.
         cs_request(cfg,'GET','/templates/'+quote(cfg['template'],safe=''))
