@@ -8,7 +8,7 @@ from pydantic import BaseModel,Field
 from sqlalchemy import Table,Column,String,Integer,MetaData,select,update
 from sqlalchemy.exc import IntegrityError
 
-CAPS={'tavily':900,'hunter':45,'cnpj':500,'ibge':100,'osm':60,'registry':180,'prospect_ai':90}
+CAPS={'tavily':900,'hunter':45,'cnpj':500,'ibge':100,'osm':60,'registry':180,'prospect_ai':90,'aneel':30}
 SEGMENTS={'Supermercados':40,'Padarias':36,'Academias':32,'Indústrias':40,'Restaurantes':32,'Farmácias':28,'Hotéis e pousadas':38,'Postos de combustível':30,'Outros':15}
 class Radar(BaseModel):
     city:str=Field(min_length=2,max_length=100)
@@ -296,6 +296,36 @@ def install(app,g):
         for row in rows(d,u,'prospect_cache')[99:]:d.delete(row)
         store(d,u,'prospect_cache',{'key':digest,'expires':(datetime.now(timezone.utc)+timedelta(days=7)).isoformat(),'results':results});d.commit()
         return {'local':local,'results':results,'source':'Tavily — resultados para conferência'}
+    @app.get('/api/prospect/market/{uf}/{city}')
+    async def market(uf:str,city:str,c=Depends(ctx)):
+        role(c);d,u,_=c
+        if not re.fullmatch(r'[A-Z]{2}',uf) or not 2<=len(city)<=100 or not re.fullmatch(r"[\w\s.'\-]+",city):raise HTTPException(422,'Município inválido')
+        for row in rows(d,u,'prospect_market'):
+            x=data(row)
+            if x.get('uf')==uf and normalized(x.get('city'))==normalized(city) and x.get('expires','')>stamp():return x
+        base='https://dadosabertos.aneel.gov.br/api/3/action/'
+        pkg=await call('aneel',d,'GET',base+'package_show',params={'id':'relacao-de-empreendimentos-de-geracao-distribuida'})
+        resources=(pkg.get('result') or {}).get('resources') or []
+        # Never download the national dataset nor retrieve individual consumer records.
+        resource=next((x for x in resources if x.get('datastore_active') and re.fullmatch(r'[a-f0-9-]{36}',str(x.get('id','')))),None)
+        if not resource:raise HTTPException(503,'A ANEEL não disponibilizou tabela consultável neste momento.')
+        rid=resource['id']
+        meta=await call('aneel',d,'GET',base+'datastore_search',params={'resource_id':rid,'limit':0})
+        names={x.get('id') for x in (meta.get('result') or {}).get('fields',[]) if isinstance(x,dict)}
+        required={'SigUF','NomMunicipio','MdaPotenciaInstaladaKW','SigTipoGeracao'}
+        if not required.issubset(names):raise HTTPException(503,'Estrutura da fonte ANEEL indisponível para agregação segura.')
+        escaped=city.upper().replace("'","''")
+        sql='SELECT COUNT(*) AS quantidade, SUM(CAST("MdaPotenciaInstaladaKW" AS numeric)) AS potencia_kw FROM "'+rid+'" WHERE UPPER("SigUF") = \''+uf+'\' AND UPPER("NomMunicipio") = \''+escaped+'\' AND "SigTipoGeracao" = \'UFV\''
+        raw=await call('aneel',d,'GET',base+'datastore_search_sql',params={'sql':sql})
+        rr=(raw.get('result') or {}).get('records') or []
+        if not raw.get('success') or len(rr)!=1:raise HTTPException(503,'Indicadores ANEEL não disponíveis')
+        try:count=int(rr[0]['quantidade']);kw=float(rr[0]['potencia_kw'] or 0)
+        except (KeyError,ValueError,TypeError):raise HTTPException(503,'Indicadores ANEEL inválidos') from None
+        import math
+        if count<0 or not math.isfinite(kw) or kw<0:raise HTTPException(503,'Indicadores ANEEL inválidos')
+        x={'uf':uf,'city':city,'count':count,'kw':kw,'source':'ANEEL · dados abertos MMGD','sourceUrl':'https://dadosabertos.aneel.gov.br/dataset/relacao-de-empreendimentos-de-geracao-distribuida','at':stamp(),'expires':(datetime.now(timezone.utc)+timedelta(days=7)).isoformat(),'notice':'Agregado municipal, não identifica empresas com energia solar nem estima mercado disponível.'}
+        for row in rows(d,u,'prospect_market')[49:]:d.delete(row)
+        store(d,u,'prospect_market',x);d.commit();return x
     @app.get('/api/prospect/municipalities/{uf}')
     async def cities(uf:str,c=Depends(ctx)):
         role(c);d,u,_=c
