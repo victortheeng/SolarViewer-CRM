@@ -20,6 +20,8 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y tesseract-ocr tesseract-ocr-por
       - run: pip install -r requirements.txt -r requirements-dev.txt
       - run: node --check static/app.js && node --check static/quote.js
+      - run: python -m playwright install --with-deps chromium
+      - run: python tests/browser_v23.py
       - run: python -m pytest -q tests/test_integrations_v3.py
       - run: python -m pytest -q tests/test_brand_v22.py
       - run: python -m pytest -q tests/test_v17.py tests/test_v235_pipeline.py tests/test_pdf_templates.py tests/test_smart_pdf.py
