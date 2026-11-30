@@ -6,7 +6,12 @@ def test_free_address_archive_conversion_and_map():
     lid=record(c,'leads',{'name':'Lead 232','address':'Rua A, 25, Recife - PE','city':'Recife','state':'PE','latitude':-8.05,'longitude':-34.9})
     assert c.patch('/api/r/leads/'+lid,json={'data':{'address':'Rua B, 77, Recife - PE'}}).json()['address']=='Rua B, 77, Recife - PE'
     eq=record(c,'equipment',{'name':'Módulo','price':500,'stock':10})
-    assert c.post('/api/v17/quotes',json={'leadId':lid,'kwp':3,'items':[{'equipmentId':eq,'quantity':4}]}).status_code==201
+    quote=c.post('/api/v17/quotes',json={'leadId':lid,'kwp':3,'items':[{'equipmentId':eq,'quantity':4}]})
+    assert quote.status_code==201,quote.text
+    # Drafts must not convert a lead until the commercial team confirms delivery.
+    assert c.get('/api/r/leads',params={'leadFilter':'won'}).json()==[]
+    assert c.get('/api/r/leads',params={'leadFilter':'active'}).json()[0]['id']==lid
+    assert c.post('/api/v23/proposals/'+quote.json()['id']+'/delivered',json={}).status_code==200
     assert c.get('/api/r/leads',params={'leadFilter':'won'}).json()[0]['id']==lid
     assert c.get('/api/r/leads/'+lid).json()['stage']!='Fechado'
     assert c.post('/api/v23/leads/'+lid+'/lost',json={'reason':'Mudança de planos'}).status_code==200

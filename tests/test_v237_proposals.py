@@ -18,7 +18,10 @@ def test_proposal_metrics_count_whole_company_and_distinguish_sale():
         r=c.post('/api/v17/quotes',json={'leadId':lead,'kwp':2,'items':[{'equipmentId':eq,'quantity':4}]});assert r.status_code==201,r.text;return r.json()['id']
     q=quote();old=quote();sold=quote();record(other,'leads',{'name':'Outro'})
     with server.SessionLocal() as d:
-        r=d.get(server.Record,old);r.created=server.utc()-timedelta(days=11);d.commit()
+        # Expiration is stored independently from creation to support renewal.
+        from sqlalchemy import text
+        d.execute(text('UPDATE v23_quote_activity SET expires=:expiry WHERE id=:id AND org_id=:org'),{'expiry':server.utc()-timedelta(days=1),'id':old,'org':oid})
+        d.commit()
     assert metrics(c)==list(zip(labels,[3,0,0,1,0]))
     link=c.post('/api/v17/quotes/'+q+'/share',json={}).json()['path'];h={'x-quote-token':link.split('#')[1]}
     assert c.post('/api/v23/public/quote/activity?first=true',headers=h).status_code==200
