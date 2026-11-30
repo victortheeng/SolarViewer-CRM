@@ -50,7 +50,10 @@ with sync_playwright() as p:
  def mock_login(self):
   self.token='browser-mock';self.city={'distribution_center':'cd'}
  def mock_pages(self,path,params=None):
-  return [{'id':'ft-browser-a','name':'Módulo Fortlev teste','code':'FT-A','family':'module','erp_infos':[{'distribution_center':'cd','single_price':300,'available_to_reserve':40,'is_active':True}]},{'id':'ft-browser-b','name':'Inversor Fortlev teste','code':'FT-B','family':'inverter','erp_infos':[{'distribution_center':'cd','single_price':2500,'available_to_reserve':2,'is_active':True}]}]
+  if path=='/manufacturer/':return [{'id':'maker-a','name':'Fabricante oficial teste'}]
+  if path=='/component/all':return [{'id':'ft-browser-a','name':'Módulo Fortlev teste','manufacturer':'maker-a','image':{'key':'panel.png','path':'https://cdn.example.com/fortlev-panel.png'},'tech_data':{'stc':{'p_max':620}},'family':'module'}]
+  return [{'id':'ft-browser-a','name':'Módulo Fortlev teste','code':'FT-A','family':'module','erp_infos':{'single_price':300,'available_to_reserve':40}},{'id':'ft-browser-b','name':'Inversor Fortlev teste','code':'FT-B','family':'inverter','erp_infos':[{'distribution_center':'cd','single_price':2500,'available_to_reserve':2,'is_active':True}]}]
+ page.route('https://cdn.example.com/fortlev-panel.png',lambda r:r.fulfill(status=200,content_type='image/png',body=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jK5sAAAAASUVORK5CYII=')))
  page.evaluate("location.hash='/marketplace'")
  page.wait_for_selector('[data-ft=connect]')
  page.wait_for_selector('.v17-product:has-text("Módulo teste 550 W")')
@@ -61,6 +64,16 @@ with sync_playwright() as p:
   page.locator('#ft-connect [name=password]').fill('browser-test-not-real')
   page.locator('#ft-connect [type=submit]').click()
   page.wait_for_selector('.v17-product:has-text("Módulo Fortlev teste")')
+  product=page.locator('.v17-product:has-text("Módulo Fortlev teste")')
+  assert 'Fabricante oficial teste' in product.text_content()
+  assert '620 W' in product.text_content() and '40 un. disponíveis' in product.text_content()
+  assert '300,00' in product.text_content()
+  assert product.locator('img').get_attribute('src')=='https://cdn.example.com/fortlev-panel.png'
+  assert '2 com preço' in page.locator('.ft-catalog-banner').text_content()
+  page.locator('#ft-category').select_option(label='Módulo')
+  assert page.locator('.v17-product:has-text("Inversor Fortlev teste")').count()==0
+  page.locator('#ft-category').select_option('')
+
   page.locator('#v17-filter').select_option(label='Fortlev Solar')
   page.locator('#v17-sort').select_option('price')
   assert page.locator('.v17-product h3').first.text_content()=='Módulo Fortlev teste'
