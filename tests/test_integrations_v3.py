@@ -69,3 +69,19 @@ def test_catalog_import_updates_without_duplication():
     assert b.post('/api/import/supplier-catalog',json={'supplierId':supplier,'csvText':rows}).status_code==404
 
 
+
+
+def test_cnpj_public_fallback(monkeypatch):
+    import v16, httpx
+    c=account();calls=[]
+    async def fake_get(self,url,**kwargs):
+        calls.append(url)
+        req=httpx.Request('GET',url)
+        if 'brasilapi' in url:return httpx.Response(503,request=req)
+        return httpx.Response(200,request=req,json={'razao_social':'Empresa Exemplo','estabelecimento':{'nome_fantasia':'Loja Exemplo','cidade':{'nome':'Recife'},'estado':{'sigla':'PE'},'logradouro':'Rua Exemplo','numero':'10','bairro':'Centro','cep':'50000000','situacao_cadastral':'Ativa'},'socios':[{'nome':'Não retornar'}]})
+    monkeypatch.setattr(v16.httpx.AsyncClient,'get',fake_get)
+    r=c.get('/api/v16/lookup/cnpj/06990590000123')
+    assert r.status_code==200,r.text
+    x=r.json();assert x['source']=='OpenCNPJ' and x['municipio']=='Recife' and x['uf']=='PE' and x['nome_fantasia']=='Loja Exemplo'
+    assert 'socios' not in x and len(calls)==2
+    assert c.get('/api/v16/lookup/cnpj/123').status_code==422
