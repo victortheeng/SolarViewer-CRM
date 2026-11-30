@@ -129,6 +129,7 @@ def test_prospect_cadence_social_and_open_segment():
 
 def test_prospect_structured_search_ten_and_details(monkeypatch):
     import prospecting,httpx
+    monkeypatch.delenv('TAVILY_API_KEY',raising=False)
     c=account();calls=[]
     async def fake(self,method,url,**kw):
         calls.append(kw)
@@ -141,3 +142,16 @@ def test_prospect_structured_search_ten_and_details(monkeypatch):
     assert c.get('/api/prospect').json()==[]
     assert 'BR-PE' in calls[0]['data']['data'] and 'supermarket' in calls[0]['data']['data']
     assert c.post('/api/prospect/radar',json=body).json()['companies']==rows and len(calls)==1
+
+
+def test_tavily_search_results_become_company_rows(monkeypatch):
+    import prospecting,httpx
+    monkeypatch.setenv('TAVILY_API_KEY','unit-test-key');monkeypatch.setenv('SV_TAVILY_LIMIT','900')
+    async def fake(self,method,url,**kw):
+        assert 'tavily' in url
+        return httpx.Response(200,request=httpx.Request(method,url),json={'results':[{'title':f'Academia {i} – Paulista – Wellhub','url':f'https://example.org/academia-{i}','content':'Paulista PE. Telefone (81) 98551-4873'} for i in range(1,13)]})
+    monkeypatch.setattr(prospecting.httpx.AsyncClient,'request',fake)
+    c=account();r=c.post('/api/prospect/radar',json={'city':'Paulista','uf':'PE','segment':'Academias','web':True,'structured':True});assert r.status_code==200,r.text
+    x=r.json()['companies'];assert len(x)==10 and x[0]['name']=='Academia 1' and x[0]['phone']=='(81) 98551-4873'
+    assert all(y['sourceName']=='Tavily' and y['source'].startswith('https://') and y['searchOnly'] for y in x)
+    assert c.get('/api/prospect').json()==[]
