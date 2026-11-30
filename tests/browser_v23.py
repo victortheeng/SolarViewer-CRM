@@ -48,7 +48,7 @@ with sync_playwright() as p:
  page.locator('[data-prospect-action=new]').click();page.wait_for_selector('#svp-edit')
  page.locator('#svp-edit [name=name]').fill('Empresa de prospecção teste');page.locator('#svp-edit [name=city]').fill('Recife');page.locator('#svp-edit [name=uf]').select_option('PE');page.locator('#svp-edit [type=submit]').click()
  page.wait_for_selector('.svp-card:has-text("Empresa de prospecção teste")')
- page.locator('.svp-card [data-prospect-action=profile]').click();page.wait_for_selector('.svp-profile')
+ page.locator('.svp-card [data-prospect-action=profile]').click();page.wait_for_selector('.svp-profile');page.locator('#modal [data-act=close]').click()
  page.evaluate("location.hash='/api-center'");page.wait_for_selector('.svp-usage');assert not any('staged is not defined' in e for e in errors)
  print('Prospecting scope and navigation OK',flush=True)
 
