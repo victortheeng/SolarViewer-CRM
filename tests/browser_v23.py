@@ -44,6 +44,14 @@ with sync_playwright() as p:
  browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH') or None,headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
  page=mount(browser.new_page(viewport={'width':1440,'height':1000}));page.locator('#auth-form [name=email]').fill('test@example.com');page.locator('#auth-form [name=password]').fill('S3nhasupersegura2026!');page.locator('#auth-form [type=submit]').click();page.wait_for_selector('.layout .content h1')
  page.on('dialog',lambda d:d.accept())
+ page.evaluate("location.hash='/prospecting'");page.wait_for_selector('#svp-radar')
+ page.locator('[data-prospect-action=new]').click();page.wait_for_selector('#svp-edit')
+ page.locator('#svp-edit [name=name]').fill('Empresa de prospecção teste');page.locator('#svp-edit [name=city]').fill('Recife');page.locator('#svp-edit [name=uf]').select_option('PE');page.locator('#svp-edit [type=submit]').click()
+ page.wait_for_selector('.svp-card:has-text("Empresa de prospecção teste")')
+ page.locator('.svp-card [data-prospect-action=profile]').click();page.wait_for_selector('.svp-profile')
+ page.evaluate("location.hash='/api-center'");page.wait_for_selector('.svp-usage');assert not any('staged is not defined' in e for e in errors)
+ print('Prospecting scope and navigation OK',flush=True)
+
  page.evaluate("location.hash='/leads'");page.wait_for_selector('[data-v22-page=next]');assert page.locator('.v23-card').count()==100
  page.locator('#table-search').fill('antigo V22');page.wait_for_function("document.querySelector('.v23-card-open')?.textContent.includes('Cliente antigo V22') && document.querySelectorAll('.v23-card').length===1")
  page.locator('[data-v23=profile]').click();page.locator('[data-v23=contact]').click();page.locator('#v23-contact [name=situation]').fill('Cliente pediu retorno');page.locator('#v23-contact button').click();page.wait_for_selector('.v23-card-open:has-text("Cliente pediu retorno")');assert page.locator('.v23-ring b').text_content()=='0';page.screenshot(path=str(root/'test-previews'/'v23_leads.png'))
