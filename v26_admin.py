@@ -356,7 +356,7 @@ def install(app,g):
         if st:st.step='1'
         audit(d,u,u.org_id,'admin.reopen',{'id':rid});d.commit();return {'ok':True}
 
-    click_fields=set(["nome","cpf","rg","rg_issuer","rg_issue_date","email","telefone","endereco","cidade","estado","cep","unidade_geradora","codigo_cliente_geradora","codigos_clientes_beneficiarias","beneficiarias","valor","condicoes_pagamento","potencia_kwp","quantidade_placas","modelo_placa","inversor","empresa","proposta","representante_nome","representante_email","concessionaria","data_contrato","modulos_solar","forma_pagamento","detalhe_pagamento","local_data_assinatura"])
+    click_fields=set(["nome","cpf","rg","rg_issuer","rg_issue_date","email","telefone","endereco","cidade","estado","cep","unidade_geradora","codigo_cliente_geradora","codigos_clientes_beneficiarias","beneficiarias","valor","condicoes_pagamento","potencia_kwp","quantidade_placas","modelo_placa","inversor","empresa","proposta","representante_nome","representante_email","representante_whatsapp","concessionaria","data_contrato","modulos_solar","forma_pagamento","detalhe_pagamento","local_data_assinatura"])
     def parse_click_map(raw):
         result={}
         for i,line in enumerate((raw or '').splitlines(),1):
@@ -371,16 +371,26 @@ def install(app,g):
         if len(name.split())<2 or any(c.isnumeric() for c in name) or any(not any(c.isalpha() for c in part) for part in name.split()):
             raise HTTPException(422,'Nome do '+label+' inválido para assinatura. Informe nome e sobrenome reais, sem números.')
         return name
+    def clicksign_company_phone(value):
+        phone=re.sub(r'[^0-9]','',str(value or ''))
+        if len(phone) in (12,13) and phone.startswith('55'):phone=phone[2:]
+        if not re.fullmatch(r'[1-9]\d9\d{8}',phone):raise HTTPException(422,'Informe o WhatsApp da empresa com DDD e 9 dígitos em Configurar Clicksign.')
+        return phone
     class ClickConfig(BaseModel):
         token:str=Field(default='',max_length=2000)
         template:str=Field(default='',max_length=80)
         field_map:str=Field(default='',max_length=8000)
         company_name:str=Field(min_length=2,max_length=160)
         company_email:str=Field(min_length=5,max_length=160)
+        company_phone:str=Field(default='',max_length=40)
+        company_legal_name:str=Field(default='',max_length=160)
         mode:str=Field(default='production',pattern='^production$')
     def click_config(d,oid):
-        cfg={k:g['read_secret'](d,oid,'clicksign_'+k) for k in ('token','template','company_name','company_email','mode','flow','field_map')}
+        cfg={k:g['read_secret'](d,oid,'clicksign_'+k) for k in ('token','template','company_name','company_email','company_phone','company_legal_name','mode','flow','field_map')}
         cfg['local_template']=bool(d.get(ContractTemplate,oid))
+        if not cfg.get('company_legal_name'):
+            org=d.get(g['Org'],oid)
+            cfg['company_legal_name']=org.name if org else ''
         return cfg
     def configured(cfg):
         return bool(cfg.get('token') and (cfg.get('local_template') or cfg.get('template')) and cfg.get('company_name') and cfg.get('company_email') and cfg['mode']=='production')
@@ -398,6 +408,9 @@ def install(app,g):
         if not b.token.strip() and prior['mode']!=b.mode:raise HTTPException(422,'Informe o token do ambiente selecionado.')
         vals=b.model_dump();vals['token']=b.token.strip() or prior['token']
         vals['company_name']=clicksign_person_name(b.company_name,'representante da empresa')
+        vals['company_phone']=clicksign_company_phone(b.company_phone)
+        vals['company_legal_name']=' '.join(b.company_legal_name.split()) or prior.get('company_legal_name','')
+        if not vals['company_legal_name']:raise HTTPException(422,'Informe a razão social da empresa.')
         if not vals['token']:raise HTTPException(422,'Informe o token Clicksign.')
         parse_click_map(b.field_map)
         if d.get(ContractTemplate,u.org_id):cs_request(vals,'GET','/envelopes?page%5Bsize%5D=1')
@@ -552,7 +565,7 @@ def install(app,g):
         if prop.get('leadId')!=x.lead_id:raise HTTPException(409,'Vínculo comercial inconsistente.')
         org=d.get(g['Org'],x.org_id)
         lead=g['serialize'](g['get_record'](d,x.org_id,'leads',x.lead_id))
-        fields={'nome':pr.name,'cpf':pr.cpf,'rg':pr.rg,'rg_issuer':pr.rg_issuer,'rg_issue_date':pr.rg_issue_date,'email':pr.email,'telefone':pr.phone,'endereco':ud.generator.address or lead.get('address') or '','unidade_geradora':ud.generator.number,'codigo_cliente_geradora':ud.generator.customer_code,'codigos_clientes_beneficiarias':'; '.join(b.customer_code for b in ud.beneficiaries if b.customer_code.strip()),'beneficiarias':'; '.join(b.number+' / '+b.holder for b in ud.beneficiaries if b.number.strip()),'valor':('%.2f'%float(rec.get('value') or 0)).replace('.',','),'condicoes_pagamento':prop.get('paymentTerms') or '', 'potencia_kwp':str(prop.get('kwp') or ''),'empresa':org.name,'proposta':rec['proposalId'],'representante_nome':cfg['company_name'],'representante_email':cfg['company_email'],'cidade':lead.get('city') or '', 'estado':lead.get('state') or '', 'cep':lead.get('cep') or '', 'quantidade_placas':str(prop.get('panels') or ''),'modelo_placa':prop.get('moduleModel') or '', 'inversor':prop.get('inverter') or '', 'concessionaria':ud.generator.utility or prop.get('utility') or '', 'data_contrato':utc().strftime('%d/%m/%Y')}
+        fields={'nome':pr.name,'cpf':pr.cpf,'rg':pr.rg,'rg_issuer':pr.rg_issuer,'rg_issue_date':pr.rg_issue_date,'email':pr.email,'telefone':pr.phone,'endereco':ud.generator.address or lead.get('address') or '','unidade_geradora':ud.generator.number,'codigo_cliente_geradora':ud.generator.customer_code,'codigos_clientes_beneficiarias':'; '.join(b.customer_code for b in ud.beneficiaries if b.customer_code.strip()),'beneficiarias':'; '.join(b.number+' / '+b.holder for b in ud.beneficiaries if b.number.strip()),'valor':('%.2f'%float(rec.get('value') or 0)).replace('.',','),'condicoes_pagamento':prop.get('paymentTerms') or '', 'potencia_kwp':str(prop.get('kwp') or ''),'empresa':cfg.get('company_legal_name') or org.name,'proposta':rec['proposalId'],'representante_nome':cfg['company_name'],'representante_email':cfg['company_email'],'representante_whatsapp':cfg.get('company_phone') or '','cidade':lead.get('city') or '', 'estado':lead.get('state') or '', 'cep':lead.get('cep') or '', 'quantidade_placas':str(prop.get('panels') or ''),'modelo_placa':prop.get('moduleModel') or '', 'inversor':prop.get('inverter') or '', 'concessionaria':ud.generator.utility or prop.get('utility') or '', 'data_contrato':utc().strftime('%d/%m/%Y')}
         terms=fields['condicoes_pagamento']
         normalized=unicodedata.normalize('NFKD',str(terms)).encode('ascii','ignore').decode().lower()
         payment={'cash':'À vista','finance':'Financiamento bancário','financing':'Financiamento bancário','card':'Cartão de crédito'}.get(prop.get('pricingMode'),'')
@@ -614,6 +627,7 @@ def install(app,g):
         if x.signature=='signed':raise HTTPException(409,'Contrato já assinado.')
         customer_name=clicksign_person_name(pr.name,'cliente')
         representative_name=clicksign_person_name(cfg['company_name'],'representante da empresa')
+        company_phone=clicksign_company_phone(cfg.get('company_phone'))
         # API v3 expects the Brazilian CPF as a string in its canonical masked format.
         cpf_digits=re.sub(r'[^0-9]','',pr.cpf or '')
         if not cpf_valid(cpf_digits):raise HTTPException(422,'Confira o CPF válido do cliente antes de enviar.')
@@ -671,11 +685,11 @@ def install(app,g):
             job.envelope=cs_id(cs_request(cfg,'POST','/envelopes',cs_payload('envelopes',{'name':'Contrato SolarViewer '+rid,'auto_close':True})));d.commit()
             path=cs_path(job)
             job.document=cs_id(cs_request(cfg,'POST',path+'/documents',cs_payload('documents',doc_attrs)));d.commit()
-            for attrs,auth,party in [({'name':customer_name,'email':pr.email,'phone_number':phone,'has_documentation':True,'documentation':cpf_clicksign,'communicate_events':{'signature_request':'whatsapp','signature_reminder':'none','document_signed':'whatsapp'}},'whatsapp','cliente'),({'name':representative_name,'email':cfg['company_email'],'communicate_events':{'signature_request':'email','signature_reminder':'email','document_signed':'email'}},'email','representante da empresa')]:
+            for attrs,auth,party in [({'name':customer_name,'email':pr.email,'phone_number':phone,'has_documentation':True,'documentation':cpf_clicksign,'communicate_events':{'signature_request':'whatsapp','signature_reminder':'none','document_signed':'whatsapp'}},'whatsapp','cliente'),({'name':representative_name,'email':cfg['company_email'],'phone_number':company_phone,'communicate_events':{'signature_request':'whatsapp','signature_reminder':'none','document_signed':'whatsapp'}},'whatsapp','representante da empresa')]:
                 try:signer=cs_id(cs_request(cfg,'POST',path+'/signers',cs_payload('signers',attrs)))
                 except HTTPException as e:raise HTTPException(e.status_code,'Falha no signatário ('+party+'): '+str(e.detail)) from None
                 rel={'document':{'data':{'type':'documents','id':job.document}},'signer':{'data':{'type':'signers','id':signer}}}
-                cs_request(cfg,'POST',path+'/requirements',cs_payload('requirements',{'action':'agree','role':'sign'},rel))
+                cs_request(cfg,'POST',path+'/requirements',cs_payload('requirements',{'action':'agree','role':'legal_representative' if party=='representante da empresa' else 'sign'},rel))
                 cs_request(cfg,'POST',path+'/requirements',cs_payload('requirements',{'action':'provide_evidence','auth':auth},rel))
             cs_request(cfg,'PATCH',path,{'data':{'id':job.envelope,'type':'envelopes','attributes':{'status':'running'}}})
             job.phase='active';x.signature='sent';x.signature_ref=job.envelope;d.commit()
@@ -692,7 +706,7 @@ def install(app,g):
         d,u,_=c;role(u,managers);x=staff_case(d,u,rid);job=d.get(ClickJob,rid)
         flow=d.get(FlowJob,rid);live_job=job if job and job.mode=='production' else None
         old_check=bool(not flow and live_job and live_job.phase=='check')
-        return {'phase':flow.phase if flow else (live_job.phase if live_job and not old_check else ''), 'mode':'production', 'configured':configured(click_config(d,u.org_id)), 'legacyTest':bool(job and job.mode=='sandbox'), 'priorCheck':old_check, 'flowJob':bool(flow),'hasTemplate':bool(click_config(d,u.org_id).get('template') or d.get(ContractTemplate,u.org_id))}
+        return {'phase':flow.phase if flow else (live_job.phase if live_job and not old_check else ''), 'mode':'production', 'configured':configured(click_config(d,u.org_id)), 'legacyTest':bool(job and job.mode=='sandbox'), 'priorCheck':old_check, 'flowJob':bool(flow),'hasTemplate':bool(click_config(d,u.org_id).get('template') or d.get(ContractTemplate,u.org_id)), 'companyPhoneConfigured':bool(click_config(d,u.org_id).get('company_phone'))}
     @app.post('/api/sv26/admin/{rid}/clicksign-sync')
     def sync_clicksign(rid:str,c=Depends(ctx)):
         d,u,_=c;role(u,managers);x=staff_case(d,u,rid,True);job=d.get(ClickJob,rid);cfg=click_config(d,u.org_id)
