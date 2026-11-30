@@ -44,6 +44,39 @@ with sync_playwright() as p:
  browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH') or None,headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
  page=mount(browser.new_page(viewport={'width':1440,'height':1000}));page.locator('#auth-form [name=email]').fill('test@example.com');page.locator('#auth-form [name=password]').fill('S3nhasupersegura2026!');page.locator('#auth-form [type=submit]').click();page.wait_for_selector('.layout .content h1')
  page.on('dialog',lambda d:d.accept())
+ # Regression: Fortlev handlers must share the CRM application scope.
+ from unittest.mock import patch
+ from fortlev_catalog import PartnerAPI
+ def mock_login(self):
+  self.token='browser-mock';self.city={'distribution_center':'cd'}
+ def mock_pages(self,path,params=None):
+  return [{'id':'ft-browser-a','name':'Módulo Fortlev teste','code':'FT-A','family':'module','erp_infos':[{'distribution_center':'cd','single_price':300,'available_to_reserve':40,'is_active':True}]},{'id':'ft-browser-b','name':'Inversor Fortlev teste','code':'FT-B','family':'inverter','erp_infos':[{'distribution_center':'cd','single_price':2500,'available_to_reserve':2,'is_active':True}]}]
+ page.evaluate("location.hash='/marketplace'")
+ page.wait_for_selector('[data-ft=connect]')
+ page.wait_for_selector('.v17-product:has-text("Módulo teste 550 W")')
+ page.locator('[data-ft=connect]').click()
+ page.wait_for_selector('#ft-connect')
+ with patch.object(PartnerAPI,'login',mock_login),patch.object(PartnerAPI,'pages',mock_pages):
+  page.locator('#ft-connect [name=username]').fill('mock@example.com')
+  page.locator('#ft-connect [name=password]').fill('browser-test-not-real')
+  page.locator('#ft-connect [type=submit]').click()
+  page.wait_for_selector('.v17-product:has-text("Módulo Fortlev teste")')
+  page.locator('#v17-filter').select_option(label='Fortlev Solar')
+  page.locator('#v17-sort').select_option('price')
+  assert page.locator('.v17-product h3').first.text_content()=='Módulo Fortlev teste'
+  page.locator('#v17-sort').select_option('stock')
+  assert page.locator('.v17-product h3').first.text_content()=='Módulo Fortlev teste'
+  page.locator('[data-ft=refresh]').click()
+  page.wait_for_selector('.v17-product:has-text("Inversor Fortlev teste")')
+  page.locator('[data-ft=connect]').click()
+  page.wait_for_selector('[data-ft=disconnect]')
+  page.locator('[data-ft=disconnect]').click()
+  page.wait_for_selector('[data-ft=connect]:has-text("Conectar Fortlev")')
+  page.locator('#v17-filter').select_option('')
+  page.wait_for_selector('.v17-product:has-text("Módulo teste 550 W")')
+ assert not any('is not defined' in e for e in errors),errors
+ print('Fortlev catalog, connection, filters, refresh and disconnect OK',flush=True)
+
  page.evaluate("location.hash='/prospecting'");page.wait_for_selector('#svp-radar')
  # The bridge intercepts fetch; seed the actual tenant's saved records so no live provider is required.
  with server.SessionLocal() as d:
