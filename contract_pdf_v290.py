@@ -2,6 +2,7 @@
 import re
 import fitz
 from contract_docx_v287 import TemplateError
+from contract_original_v292 import render_original, MARK
 
 LIMIT=5*1024*1024
 
@@ -57,11 +58,16 @@ def fill_pdf(raw,values):
     doc,keys=open_template(raw)
     try:
         for page in doc:
-            widgets=[(w.field_name,fitz.Rect(w.rect)) for w in page.widgets() or []]
-            for key,rect in widgets:
+            widgets=[(w.field_name,fitz.Rect(w.rect),w.field_label or '',w.text_fontsize,w.text_color) for w in page.widgets() or []]
+            for key,rect,label,size,color in widgets:
                 if key not in values:raise TemplateError('Campo não vinculado: '+key)
                 text=str(values[key]).strip()
                 if len(text)>3000:raise TemplateError('Texto muito longo no campo '+key)
+                if label.startswith(MARK+' | '):
+                    if not 5<=size<=18:raise TemplateError('Tamanho de fonte inválido no campo '+key)
+                    try:render_original(page,key,rect,text,size,tuple(color or (0,0,0)))
+                    except ValueError as e:raise TemplateError(str(e)) from None
+                    continue
                 # Do not let a PDF field overlap fixed clauses; fail if text cannot fit at readable size.
                 for size in (11,10.5,10,9.5,9,8.5,8):
                     shape=page.new_shape()
