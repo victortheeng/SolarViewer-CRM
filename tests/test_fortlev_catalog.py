@@ -126,3 +126,36 @@ def test_secure_connect_credentials(monkeypatch):
         assert "mock-password" not in row.encrypted_value
     assert c.delete("/api/fortlev/connect").status_code==200
     assert not c.get("/api/fortlev/status").json()["configured"]
+
+
+def test_scoped_erp_and_photo():
+    p=normalize_component({"id":"m1","name":"Painel","code":"M1","family":"module","manufacturer":"brand-id","image":{"key":"panel.jpg","path":"https://cdn.example.com/panel.jpg"},"tech_data":{"stc":{"p_max":620}},"erp_infos":{"single_price":399.9,"available_to_reserve":0}},"cd",manufacturers={"brand-id":"Fabricante"},scoped=True)
+    assert p["price"]==399.9 and p["stock"]==0 and p["power"]==620
+    assert p["brand"]=="Fabricante" and p["imageUrl"]=="https://cdn.example.com/panel.jpg" and p["hasPhoto"]
+
+def test_flat_scoped_erp_and_inactive():
+    p=normalize_component({"id":"x","name":"Item","family":"dependency","single_price":10.5,"available_to_reserve":12,"is_active":False},"cd",scoped=True)
+    assert p["price"]==10.5 and p["stock"]==12 and p["active"] is False
+    assert normalize_component({"id":"x","single_price":10,"available_to_reserve":12},"cd")["price"] is None
+
+def test_no_cross_center_or_cost_as_price():
+    p=normalize_component({"id":"x","erp_infos":[{"distribution_center":"other","single_price":100,"available_to_reserve":12}],"single_price":10},"cd",scoped=True)
+    assert p["price"] is None and p["stock"] is None
+    p=normalize_component({"id":"x","erp_infos":{"distribution_center":"cd","cost_price":80,"inventory":15,"reserved":2}},"cd",scoped=True)
+    assert p["price"] is None and p["stock"] is None and p["inventory"]==15
+
+def test_merge_catalog_preserves_scoped_values():
+    from fortlev_catalog import merge_catalog
+    scoped=[{"id":"x","name":"Painel","erp_infos":{"single_price":120,"available_to_reserve":3}}]
+    all_rows=[{"id":"x","image":{"path":"/media/photo.jpg","key":"photo"},"manufacturer":"m","erp_infos":[{"distribution_center":"wrong","single_price":1,"available_to_reserve":999}]},{"id":"y","name":"Outro","erp_infos":{"distribution_center":"cd","single_price":20,"available_to_reserve":0}}]
+    products=merge_catalog(scoped,all_rows,"cd",{"m":"Marca"})
+    assert products[0]["price"]==120 and products[0]["stock"]==3
+    assert products[0]["imageUrl"]=="https://fortlevsolar.app/media/photo.jpg" and products[0]["brand"]=="Marca"
+    assert products[1]["price"]==20 and products[1]["stock"]==0
+
+def test_image_validation():
+    from fortlev_catalog import image_url
+    assert image_url({"path":"javascript:alert(1)"}) is None
+    assert image_url({"path":"http://cdn.example.com/a.png"}) is None
+    assert image_url({"path":"https://user:password@cdn.example.com/a.png"}) is None
+    assert image_url({"path":"https://cdn.example.com/a.png"})=="https://cdn.example.com/a.png"

@@ -206,3 +206,10 @@ html[data-theme=dark] .sv-heat-unseen{--heat-bg:#242d3b;--heat-ink:#bac6d9}
 @keyframes ft-warm{from{opacity:.8;text-shadow:0 0 0 transparent}to{opacity:1;text-shadow:0 0 10px rgba(240,116,35,.45)}}
 @media(prefers-reduced-motion:reduce){.ft-fire{animation:none}}
 @media(max-width:600px){.ft-catalog-banner>button{flex:1}.ft-kit-table td,.ft-kit-table th{padding:9px 6px}}
+
+/* Official catalogue photos, status and filters */
+.ft-product-photo{position:relative;background:var(--surface,#171c28);overflow:hidden}
+.ft-product-photo img[data-ft-photo]{width:100%;height:100%;object-fit:contain;display:block;padding:12px;background:#fff}
+.ft-product-photo img[data-ft-photo]+span{display:none}
+.ft-available{display:flex!important;align-items:center;gap:8px;align-self:end;padding:10px 0}
+.ft-available input{width:auto!important;flex:none}
