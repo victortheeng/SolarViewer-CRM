@@ -92,7 +92,9 @@ def enrich_batch(found,raw,b,score):
                 records=list(raw[key].values());break
     for record in records[:30]:
         if not isinstance(record,dict):continue
-        if isinstance(record.get('data'),dict):record=record['data']
+        if record.get('ok') is False:continue
+        if isinstance(record.get('dados'),dict):record=record['dados']
+        elif isinstance(record.get('data'),dict):record=record['data']
         elif isinstance(record.get('empresa'),dict):record=record['empresa']
         p=company(record,b,score)
         if not p or p['cnpj'] not in indexed:continue
