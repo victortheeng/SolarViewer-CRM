@@ -378,8 +378,11 @@ def clean(kind:str,body:dict, partial=False):
     return result
 
 def sv_traffic(x):
-    source=str(x.get('source') or '').strip().casefold()
-    return source in {'instagram','facebook','whatsapp','google ads','google','site','internet','tiktok','outros canais digitais'}
+    """Legacy filter name: all selected origins except door-to-door enter Leads.
+    Preserve the previous routing for historical records without an origin.
+    """
+    source=' '.join(str(x.get('source') or '').casefold().split())
+    return bool(source) and source!='porta a porta'
 
 def mark_lead_converted(d,u,lid):
     lead=get_record(d,u.org_id,'leads',lid);ld=json.loads(lead.body)

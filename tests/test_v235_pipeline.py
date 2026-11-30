@@ -27,3 +27,14 @@ def test_new_pipeline_lifecycle_and_isolation():
     assert move('initial').status_code==409
     assert c.get('/api/v23/finance').json()['receivable']==2000
     assert c.get('/api/dashboard').json()['pipeline']['Fechado']==1
+
+def test_origin_routes_only_door_to_door_directly_to_pipeline():
+    c,_,_=account()
+    door=record(c,'leads',{'name':'Visita presencial','source':'Porta a porta'})
+    normal=[record(c,'leads',{'name':'Lead '+origin,'source':origin}) for origin in ('Instagram','Indicação','Prospecção presencial','Cliente recorrente','WhatsApp','Outros')]
+    board={x['id'] for x in c.get('/api/r/leads?trafficOnly=true').json()}
+    pipeline={x['id']:x['pipelineStage'] for x in c.get('/api/v23/pipeline').json()['rows']}
+    assert door not in board
+    assert pipeline[door]=='initial'
+    assert set(normal)<=board
+    assert not set(normal)&pipeline.keys()
