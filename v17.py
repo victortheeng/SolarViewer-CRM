@@ -288,8 +288,19 @@ def install(app,g):
             if old['leadId']!=body.leadId:raise HTTPException(422,'Uma revisão deve manter o cliente original.')
         quantities={}
         for it in body.items:quantities[it.equipmentId]=quantities.get(it.equipmentId,0)+it.quantity
-        total=Decimal(0);items=[];panels=0;models=[];inverters=[]
+        total=Decimal(0);items=[];panels=0;models=[];inverters=[];fortlev_power=None
         for rid,q in quantities.items():
+            if rid.startswith('ftk-'):
+                if q!=1 or fortlev_power is not None:raise HTTPException(422,'Selecione apenas um kit Fortlev por proposta.')
+                x=g['fortlev_quote_item'](d,u.org_id,rid)
+                selected=x['selection']
+                phase={'Monofásico':1,'Bifásico':2,'Trifásico':3}.get(body.phases.split(' ')[0])
+                voltage=body.phases.split(' ')[-2].split('/')[-1] if ' V' in body.phases else ''
+                if selected['phase']!=phase or selected['voltage']!=voltage or selected['system']!=body.systemType or selected['city']!=body.deliveryCity.strip():
+                    raise HTTPException(422,'Dimensionamento alterado. Gere novamente o kit Fortlev.')
+                fortlev_power=x['power']/1000;total+=cent(x['price']);panels+=x['panels'];models.append(x['module']);inverters.append(x['inverter'])
+                items.append({'equipmentId':rid,'name':x['name']+' • '+x['module']+' • '+x['inverter'],'quantity':1,'unitPrice':x['price'],'supplier':'Fortlev Solar','photo':None,'brand':'','model':'','power':x['power'],'kind':x['kind'],'kitComponents':x['components']})
+                continue
             imported=rid.startswith('xls-')
             x=g['sv272_excel_item'](d,u.org_id,rid) if imported else serial(get(d,u.org_id,'equipment',rid))
             try:
@@ -320,7 +331,8 @@ def install(app,g):
             commission_value=cent(price*com);cost=direct+tax_value+commission_value
             body.expenses=float(infra+engineering+tax_value+commission_value);body.marginPct=rules.marginPct;body.discount=float(base-price)
             watts=sum(D(i.get('power') or 0)*i['quantity'] for i in items if 'modulo' in str(i['kind']).lower() or 'módulo' in str(i['kind']).lower() or 'painel' in str(i['kind']).lower())
-            if watts>0:body.kwp=float(watts/1000)
+            if fortlev_power is not None:body.kwp=fortlev_power+float(watts/1000)
+            elif watts>0:body.kwp=float(watts/1000)
             breakdown={'material':float(total),'infrastructure':float(infra),'engineering':float(engineering),'tax':float(tax_value),'commission':float(commission_value),'basePrice':float(base),'netProfit':float(price-cost),'taxBase':rules.taxBase}
             if body.pricingMode=='cash':body.paymentTerms=f'À vista: R$ {price:.2f} (desconto {body.discountPct:g}%).'
             elif body.pricingMode=='finance':
