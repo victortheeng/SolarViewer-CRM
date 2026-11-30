@@ -158,7 +158,7 @@ def infer_and_scrub(raw,selected=None,confirm_fixed=False):
                         page.add_redact_annot(fitz.Rect(r.x0+.02,r.y0+.02,r.x1-.02,r.y1-.02),fill=False,cross_out=False)
                 if targets:page.apply_redactions(images=2 if scanned else 0,graphics=0,text=0)
                 if not scanned:cleaned.insert_pdf(doc,from_page=n-1,to_page=n-1)
-            if not {'client','price'}<={s['key'] for s in slots}:raise ValueError('Não identifiquei nome do cliente e valor da proposta nas páginas selecionadas. Inclua as páginas que contêm esses dados.')
+            if review_items is None and not {'client','price'}<={s['key'] for s in slots}:raise ValueError('Não identifiquei nome do cliente e valor da proposta nas páginas selecionadas. Inclua as páginas que contêm esses dados.')
             if len(slots)>100:raise ValueError('Mais de 100 campos identificados.')
             return cleaned.tobytes(garbage=4,deflate=True),slots
     except HTTPException:raise

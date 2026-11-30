@@ -11,7 +11,7 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 from PIL import Image
 from smart_pdf_v300 import infer_and_scrub
 
-FIELDS = {'client':'Cliente','phone':'Telefone / WhatsApp','email':'E-mail','seller':'Vendedor responsável','company':'Empresa','city':'Cidade / UF','address':'Endereço','consumption':'Consumo mensal','kwp':'Potência instalada','generation':'Geração mensal estimada','panels':'Quantidade de módulos','modules':'Módulos selecionados','inverters':'Inversores selecionados','roof':'Tipo de telhado','price':'Valor da proposta','payment':'Condições de pagamento','date':'Data da proposta','custom':'Campo personalizado'}
+FIELDS = {'client':'Cliente','phone':'Telefone / WhatsApp','email':'E-mail','seller':'Vendedor responsável','company':'Empresa','city':'Cidade / UF','address':'Endereço','consumption':'Consumo mensal','kwp':'Potência instalada','generation':'Geração mensal estimada','panels':'Quantidade de módulos','modules':'Módulos selecionados','inverters':'Inversores selecionados','roof':'Tipo de telhado','price':'Valor da proposta','payment':'Condições de pagamento','date':'Data da proposta','custom':'Campo personalizado','review':'Campo a conferir'}
 LOCK=threading.Lock()
 MAX_PAGES=10
 MAX_FILE=8*1024*1024-65536
@@ -107,6 +107,8 @@ def lines_for(text,font,size,width):
     return lines
 
 def render(pages,slots,values,custom,demo=False):
+    if any(s.key=='review' for s in slots) or (any(p.get('reviewMode') for p in pages) and not {'client','price'}<={s.key for s in slots}):
+        raise HTTPException(422,'Conclua a revisão do modelo em Configurações antes de gerar ou compartilhar.')
     if not slots:raise HTTPException(422,'Mapeie e salve pelo menos um campo antes de gerar.')
     out=io.BytesIO();cv=canvas.Canvas(out);cv.setTitle('Proposta comercial personalizada')
     for n,page in enumerate(pages,1):
@@ -147,7 +149,12 @@ def install(app,g):
         if not t:raise HTTPException(404,'Modelo não encontrado')
         return t
     def fixed_pages(t):return [i for i,p in enumerate(json.loads(t.pages),1) if p.get('fixed')]
-    def meta(t):return {'id':t.id,'name':t.name,'pageCount':int(t.count),'slots':json.loads(t.slots),'fields':FIELDS,'fixedPages':fixed_pages(t)}
+    def review_required(slots,pages):
+        keys={s['key'] for s in slots}
+        return 'review' in keys or (any(p.get('reviewMode') for p in pages) and not {'client','price'}<=keys)
+    def meta(t):
+        slots=json.loads(t.slots);pages=json.loads(t.pages)
+        return {'id':t.id,'name':t.name,'pageCount':int(t.count),'slots':slots,'fields':FIELDS,'fixedPages':fixed_pages(t),'reviewRequired':review_required(slots,pages)}
     def validated_slots(raw,count):
         try:slots=[Slot.model_validate(s) for s in raw]
         except Exception:raise HTTPException(422,'Mapeamento inválido.') from None
@@ -156,7 +163,7 @@ def install(app,g):
     @app.get('/api/pdf-templates')
     def listing(c=Depends(ctx)):
         d,u,_=c;role(u,commercial)
-        return [{'id':i,'name':n,'pageCount':int(p),'mapped':bool(json.loads(s))} for i,n,p,s in d.execute(select(Template.id,Template.name,Template.count,Template.slots).where(Template.org_id==u.org_id).order_by(Template.name))]
+        return [{'id':i,'name':n,'pageCount':int(p),'mapped':bool(json.loads(s)) and not review_required(json.loads(s),json.loads(pg)),'reviewRequired':review_required(json.loads(s),json.loads(pg))} for i,n,p,s,pg in d.execute(select(Template.id,Template.name,Template.count,Template.slots,Template.pages).where(Template.org_id==u.org_id).order_by(Template.name))]
     @app.post('/api/pdf-templates/inspect')
     def inspect(file:UploadFile=File(...),c=Depends(ctx)):
         d,u,_=c;role(u,admin)
@@ -170,27 +177,32 @@ def install(app,g):
                 thumbs.append({'page':n,'jpeg':base64.b64encode(out.getvalue()).decode()})
         return Response(json.dumps({'pageCount':len(pages),'pages':thumbs}),media_type='application/json',headers={'Cache-Control':'private, no-store'})
     @app.post('/api/pdf-templates')
-    def upload(file:UploadFile=File(...),name:str=Form(...),mapping:str=Form('[]'),mode:Literal['manual','smart']=Form('manual'),selectedPages:str|None=Form(None),confirmFixed:bool=Form(False),c=Depends(ctx)):
+    def upload(file:UploadFile=File(...),name:str=Form(...),mapping:str=Form('[]'),mode:Literal['manual','smart']=Form('manual'),selectedPages:str|None=Form(None),confirmFixed:bool=Form(False),reviewUnknown:bool=Form(False),c=Depends(ctx)):
         d,u,_=c;role(u,admin)
         if not name.strip() or len(name)>100:raise HTTPException(422,'Informe um nome de até 100 caracteres.')
         if d.scalar(select(func.count()).select_from(Template).where(Template.org_id==u.org_id))>=5:raise HTTPException(409,'Limite de cinco modelos por empresa.')
         raw=file.file.read(MAX_FILE+1)
         if not raw.startswith(b'%PDF-') or len(raw)>MAX_FILE:raise HTTPException(422,'Envie um PDF válido de até 7,9 MB.')
         selected=None
+        review_items=[] if mode=='smart' and reviewUnknown else None
         if mode=='smart':
             if mapping!='[]':raise HTTPException(422,'Importação inteligente não usa mapeamento externo.')
             if selectedPages is not None:
                 try:selected=json.loads(selectedPages)
                 except (ValueError,TypeError):raise HTTPException(422,'Seleção de páginas inválida.') from None
                 if not isinstance(selected,list):raise HTTPException(422,'Seleção de páginas inválida.')
-            raw,suggested=infer_and_scrub(raw,selected,confirmFixed);mapping=json.dumps(suggested)
+            raw,suggested=infer_and_scrub(raw,selected,confirmFixed,review_items);mapping=json.dumps(suggested)
         pages=rasterize(raw)
+        if review_items is not None:
+            pages[0]['reviewMode']=True
         if selected is not None:
             for n,p in enumerate(pages,1):
                 if n not in selected:p['fixed']=True
         try:slots=validated_slots(json.loads(mapping),len(pages))
         except (ValueError,TypeError):raise HTTPException(422,'Arquivo de mapeamento inválido.') from None
-        t=Template(org_id=u.org_id,name=name.strip(),pages=json.dumps(pages),count=str(len(pages)),slots=json.dumps([s.model_dump() for s in slots]));d.add(t);d.flush();audit(d,u,u.org_id,'pdf_template.create',{'id':t.id});d.commit();return meta(t)
+        t=Template(org_id=u.org_id,name=name.strip(),pages=json.dumps(pages),count=str(len(pages)),slots=json.dumps([s.model_dump() for s in slots]));d.add(t);d.flush();audit(d,u,u.org_id,'pdf_template.create',{'id':t.id});d.commit();result=meta(t)
+        if review_items is not None:result['reviewItems']=review_items
+        return Response(json.dumps(result,ensure_ascii=False),media_type='application/json',headers={'Cache-Control':'private, no-store'})
     @app.get('/api/pdf-templates/{tid}')
     def details(tid:str,c=Depends(ctx)):
         d,u,_=c;role(u,commercial);return meta(find(d,u,tid))
