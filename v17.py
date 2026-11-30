@@ -34,6 +34,10 @@ class Quote(BaseModel):
     expenses:float=Field(default=0,ge=0,le=1e8)
     marginPct:float=Field(default=0,ge=0,le=90)
     discount:float=Field(default=0,ge=0,le=1e8)
+    sellerName:str=Field(default='',max_length=160)
+    moduleWarranty:str=Field(default='',max_length=80)
+    inverterWarranty:str=Field(default='',max_length=80)
+    installationArea:float|None=Field(default=None,gt=0,le=1000000)
     paymentTerms:str=Field(default='',max_length=500)
     notes:str=Field(default='',max_length=1000)
     pricingMode:str|None=Field(default=None,pattern='^(cash|finance|custom|card)$')
@@ -353,7 +357,7 @@ def install(app,g):
             data={'name':name,'phone':phone,'owner':u.name,'stage':'Novo lead','pipelinePhase':'initial'}
             lead=Record(org_id=u.org_id,kind='leads',body=json.dumps(data,ensure_ascii=False));d.add(lead);d.flush();body.leadId=lead.id
             audit(d,u,u.org_id,'leads.create_from_quote',{'id':lead.id})
-        p={'leadId':body.leadId,'kwp':body.kwp,'consumption':body.consumption,'tariff':body.tariff,'hsp':body.hsp,'losses':body.losses,'price':float(price),'cost':float(cost),'status':'Rascunho','panels':panels,'moduleModel':', '.join(models)[:300],'inverter':', '.join(inverters)[:300],'paymentTerms':body.paymentTerms,'notes':body.notes}
+        p={'sellerName':body.sellerName.strip(),'moduleWarranty':body.moduleWarranty.strip(),'inverterWarranty':body.inverterWarranty.strip(),'installationArea':body.installationArea,'leadId':body.leadId,'kwp':body.kwp,'consumption':body.consumption,'tariff':body.tariff,'hsp':body.hsp,'losses':body.losses,'price':float(price),'cost':float(cost),'status':'Rascunho','panels':panels,'moduleModel':', '.join(models)[:300],'inverter':', '.join(inverters)[:300],'paymentTerms':body.paymentTerms,'notes':body.notes}
         r=Record(org_id=u.org_id,kind='proposals',body=json.dumps(p,ensure_ascii=False));d.add(r);d.flush();init_validity(d,r)
         s={**p,'id':r.id,'items':items,'equipmentTotal':float(total),'labor':body.labor,'expenses':body.expenses,'marginPct':body.marginPct,'discount':body.discount,'quotedAt':utc().isoformat()+'Z','revisesId':body.revisesId,'costBreakdown':breakdown,**body.model_dump(include={'pricingMode','extraDiscount','systemType','sizingMode','phases','deliveryCity','roofType','commercialVersion','discountPct','bank','entry','bankRate','bankMonths','cardBrand','cardMonths','passCardFee','criticalKwhDay','autonomyDays','batteryDod','batteryEfficiency'})}
         d.add(Snapshot(id=r.id,org_id=u.org_id,body=json.dumps(s,ensure_ascii=False)))
