@@ -2,6 +2,7 @@
 import hashlib, json, secrets, io, warnings, re, subprocess, sys, tempfile, unicodedata, base64, logging
 import httpx
 from contract_docx_v287 import TemplateError, template_keys, make_pdf
+from contract_pdf_v290 import pdf_template_keys, fill_pdf
 from urllib.parse import urlparse, quote
 from pathlib import Path
 from datetime import timedelta, date
@@ -356,7 +357,7 @@ def install(app,g):
         if st:st.step='1'
         audit(d,u,u.org_id,'admin.reopen',{'id':rid});d.commit();return {'ok':True}
 
-    click_fields=set(["nome","cpf","rg","rg_issuer","rg_issue_date","email","telefone","endereco","cidade","estado","cep","unidade_geradora","codigo_cliente_geradora","codigos_clientes_beneficiarias","beneficiarias","valor","condicoes_pagamento","potencia_kwp","quantidade_placas","modelo_placa","inversor","empresa","proposta","representante_nome","representante_email","representante_whatsapp","concessionaria","data_contrato","modulos_solar","forma_pagamento","detalhe_pagamento","local_data_assinatura"])
+    click_fields=set(["nome","cpf","rg","rg_issuer","rg_issue_date","email","telefone","endereco","cidade","estado","cep","unidade_geradora","codigo_cliente_geradora","codigos_clientes_beneficiarias","beneficiarias","valor","condicoes_pagamento","potencia_kwp","quantidade_placas","modelo_placa","inversor","empresa","proposta","representante_nome","representante_email","representante_whatsapp","concessionaria","data_contrato","modulos_solar","forma_pagamento","detalhe_pagamento","local_data_assinatura","contratante_bloco","equipamentos_bloco","pagamento_bloco","resumo_cliente","resumo_endereco","resumo_equipamentos","resumo_pagamento","assinatura_cliente_bloco"])
     def parse_click_map(raw):
         result={}
         for i,line in enumerate((raw or '').splitlines(),1):
@@ -403,12 +404,12 @@ def install(app,g):
     def set_click_config(b:ClickConfig,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin'})
         if not valid_email(b.company_email):raise HTTPException(422,'E-mail do representante inválido.')
-        if not d.get(ContractTemplate,u.org_id) and not re.fullmatch(r'[a-zA-Z0-9-]{8,80}',b.template):raise HTTPException(422,'Importe o modelo Word ou selecione um modelo da Clicksign.')
+        if not d.get(ContractTemplate,u.org_id) and not re.fullmatch(r'[a-zA-Z0-9-]{8,80}',b.template):raise HTTPException(422,'Importe o modelo PDF preenchível ou selecione um modelo da Clicksign.')
         prior=click_config(d,u.org_id)
         if not b.token.strip() and prior['mode']!=b.mode:raise HTTPException(422,'Informe o token do ambiente selecionado.')
         vals=b.model_dump();vals['token']=b.token.strip() or prior['token']
         vals['company_name']=clicksign_person_name(b.company_name,'representante da empresa')
-        vals['company_phone']=clicksign_company_phone(b.company_phone)
+        vals['company_phone']=''
         vals['company_legal_name']=' '.join(b.company_legal_name.split()) or prior.get('company_legal_name','')
         if not vals['company_legal_name']:raise HTTPException(422,'Informe a razão social da empresa.')
         if not vals['token']:raise HTTPException(422,'Informe o token Clicksign.')
@@ -425,9 +426,9 @@ def install(app,g):
     async def upload_contract_template(file:UploadFile=File(...),c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin'})
         name=(file.filename or '').replace('\\','/').split('/')[-1][:180]
-        if not name.lower().endswith('.docx'):raise HTTPException(422,'Selecione o contrato original em Word (.docx), não PDF.')
+        if not name.lower().endswith(('.pdf','.docx')):raise HTTPException(422,'Selecione um PDF preenchível ou um Word com variáveis.')
         raw=await file.read(5*1024*1024+1)
-        try:keys=template_keys(raw)
+        try:keys=pdf_template_keys(raw) if name.lower().endswith('.pdf') else template_keys(raw)
         except TemplateError as e:raise HTTPException(422,str(e)) from None
         row=d.get(ContractTemplate,u.org_id)
         if row:row.name=name;row.data=crypto().encrypt(raw);row.variables=json.dumps(keys,ensure_ascii=False)
@@ -438,7 +439,8 @@ def install(app,g):
     def download_contract_template(c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin'});row=d.get(ContractTemplate,u.org_id)
         if not row:raise HTTPException(404,'Nenhum modelo importado.')
-        return Response(crypto().decrypt(row.data),media_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',headers={'Content-Disposition':'attachment; filename="modelo-contrato.docx"','Cache-Control':'no-store'})
+        is_pdf=row.name.lower().endswith('.pdf')
+        return Response(crypto().decrypt(row.data),media_type='application/pdf' if is_pdf else 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',headers={'Content-Disposition':'attachment; filename="modelo-contrato.'+('pdf' if is_pdf else 'docx')+'"','Cache-Control':'no-store'})
     class ClickTemplateLookup(BaseModel):
         token:str=Field(default='',max_length=2000)
         mode:str=Field(default='production',pattern='^production$')
@@ -574,6 +576,25 @@ def install(app,g):
             elif 'cartao' in normalized:payment='Cartão de crédito'
             elif 'a vista' in normalized:payment='À vista'
         fields.update({'modulos_solar':(' '.join([fields['quantidade_placas'],'módulos —',fields['modelo_placa']]) if fields['quantidade_placas'] and fields['modelo_placa'] else ''),'forma_pagamento':payment,'detalhe_pagamento':terms,'local_data_assinatura':(fields['cidade']+' - '+fields['estado']+', '+fields['data_contrato']) if fields['cidade'] and fields['estado'] else ''})
+        # Composite fields preserve the clauses around the dynamic data in the fillable PDF.
+        def complete(deps,text):
+            return text if all(str(fields.get(k) or '').strip() for k in deps) else ''
+        f=fields
+        customer_deps=('nome','cpf')
+        equipment_deps=('modulos_solar','inversor','potencia_kwp')
+        payment_deps=('valor','forma_pagamento','detalhe_pagamento')
+        eq='Equipamentos: '+f['modulos_solar']+' e '+f['inversor']+'. Potência instalada dos módulos: '+f['potencia_kwp']+' kWp.'
+        pay='O valor total do projeto é de R$ '+f['valor']+'. Forma de pagamento: '+f['forma_pagamento']+'.\n'+f['detalhe_pagamento']
+        fields.update({
+            'contratante_bloco':complete(customer_deps+('endereco','cep','email','telefone'),'CONTRATANTE: '+f['nome']+', CPF '+f['cpf']+'. Endereço de instalação: '+f['endereco']+', CEP: '+f['cep']+'. E-mail: '+f['email']+' | Telefone: '+f['telefone']),
+            'equipamentos_bloco':complete(equipment_deps,eq+' Incluem-se estruturas, cabos e proteções do projeto. Equipamentos poderão ser substituídos por equivalentes ou superiores, mediante comunicação prévia.'),
+            'pagamento_bloco':complete(payment_deps,'O valor total do projeto é de R$ '+f['valor']+', abrangendo os equipamentos e os serviços contratados. O pagamento será realizado na modalidade '+f['forma_pagamento']+', conforme abaixo.\n'+f['detalhe_pagamento']),
+            'resumo_cliente':complete(customer_deps,f['nome']+' - CPF '+f['cpf']),
+            'resumo_endereco':complete(('endereco','cep'),f['endereco']+', CEP: '+f['cep']),
+            'resumo_equipamentos':complete(equipment_deps,'Fornecimento, instalação e homologação de sistema fotovoltaico. '+eq),
+            'resumo_pagamento':complete(payment_deps,pay),
+            'assinatura_cliente_bloco':complete(customer_deps,f['nome']+'\nContratante | CPF: '+f['cpf'])
+        })
         mapping=parse_click_map(cfg.get('field_map'))
         values={**fields,**{target:fields[source] for target,source in mapping.items()}}
         missing=[target for target,source in mapping.items() if not str(fields[source] or '').strip() and source not in ('beneficiarias','codigos_clientes_beneficiarias')]
@@ -592,14 +613,16 @@ def install(app,g):
             values[key]=str(value or '')
         return model,values,missing
     def contract_pdf(model,values):
-        try:return make_pdf(crypto().decrypt(model.data),values)
+        try:
+            raw=crypto().decrypt(model.data)
+            return fill_pdf(raw,values) if model.name.lower().endswith('.pdf') else make_pdf(raw,values)
         except TemplateError as e:raise HTTPException(422,str(e)) from None
     @app.get('/api/sv26/admin/{rid}/contract-preview.pdf')
     def preview_contract_pdf(rid:str,c=Depends(ctx)):
         d,u,_=c;role(u,managers);x=staff_case(d,u,rid);cfg=click_config(d,u.org_id)
         fields,_=contract_fields(d,x,cfg,profile(d,x),units(x),rid)
         model,values,missing=local_contract_values(d,u.org_id,cfg,fields)
-        if not model:raise HTTPException(409,'Importe o modelo Word primeiro.')
+        if not model:raise HTTPException(409,'Importe o modelo PDF preenchível primeiro.')
         if missing:raise HTTPException(422,'Confira os campos: '+', '.join(missing[:10]))
         return Response(contract_pdf(model,values),media_type='application/pdf',headers={'Content-Disposition':'inline; filename="contrato-previa.pdf"','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
     @app.get('/api/sv26/admin/{rid}/clicksign-preview')
@@ -627,7 +650,6 @@ def install(app,g):
         if x.signature=='signed':raise HTTPException(409,'Contrato já assinado.')
         customer_name=clicksign_person_name(pr.name,'cliente')
         representative_name=clicksign_person_name(cfg['company_name'],'representante da empresa')
-        company_phone=clicksign_company_phone(cfg.get('company_phone'))
         # API v3 expects the Brazilian CPF as a string in its canonical masked format.
         cpf_digits=re.sub(r'[^0-9]','',pr.cpf or '')
         if not cpf_valid(cpf_digits):raise HTTPException(422,'Confira o CPF válido do cliente antes de enviar.')
@@ -685,7 +707,7 @@ def install(app,g):
             job.envelope=cs_id(cs_request(cfg,'POST','/envelopes',cs_payload('envelopes',{'name':'Contrato SolarViewer '+rid,'auto_close':True})));d.commit()
             path=cs_path(job)
             job.document=cs_id(cs_request(cfg,'POST',path+'/documents',cs_payload('documents',doc_attrs)));d.commit()
-            for attrs,auth,party in [({'name':customer_name,'email':pr.email,'phone_number':phone,'has_documentation':True,'documentation':cpf_clicksign,'communicate_events':{'signature_request':'whatsapp','signature_reminder':'none','document_signed':'whatsapp'}},'whatsapp','cliente'),({'name':representative_name,'email':cfg['company_email'],'phone_number':company_phone,'communicate_events':{'signature_request':'whatsapp','signature_reminder':'none','document_signed':'whatsapp'}},'whatsapp','representante da empresa')]:
+            for attrs,auth,party in [({'name':customer_name,'email':pr.email,'phone_number':phone,'has_documentation':True,'documentation':cpf_clicksign,'communicate_events':{'signature_request':'whatsapp','signature_reminder':'none','document_signed':'whatsapp'}},'whatsapp','cliente'),({'name':representative_name,'email':cfg['company_email']},'email','representante da empresa')]:
                 try:signer=cs_id(cs_request(cfg,'POST',path+'/signers',cs_payload('signers',attrs)))
                 except HTTPException as e:raise HTTPException(e.status_code,'Falha no signatário ('+party+'): '+str(e.detail)) from None
                 rel={'document':{'data':{'type':'documents','id':job.document}},'signer':{'data':{'type':'signers','id':signer}}}
