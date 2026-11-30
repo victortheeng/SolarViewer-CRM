@@ -275,3 +275,31 @@ def test_consumption_quote_candidate_selection():
     assert not matches_sizing(s,"kwh",5.58,400)
     assert not matches_sizing(s,"kwp",5.58,350)
     assert matches_sizing({"power":5.5},"kwp",5.5,0)
+
+
+def test_kit_query_retries_explicit_account_city_without_changing_electrical_config():
+    import httpx
+    from fortlev_catalog import PartnerAPI,query_kits,matches_sizing
+    import json
+    calls=[]
+    def handler(req):
+        if req.url.path.endswith("/login"):return httpx.Response(200,json={"access_token":"test","brazilian_city":{"id":"account-city"}})
+        payload=json.loads(req.content);calls.append(payload)
+        if len(calls)==1:return httpx.Response(422,json={"detail":"city required"})
+        return httpx.Response(200,json=[])
+    a=PartnerAPI("test","test",httpx.MockTransport(handler))
+    assert query_kits(a,4.85,3,"220",None,None,500)==[]
+    assert calls==[{"target_power":4.85,"phase":3,"voltage":"220"},{"target_power":4.85,"phase":3,"voltage":"220","brazilian_city":"account-city"}]
+    assert matches_sizing({"power":4.85,"consume":500},"kwh",4.85,500)
+    assert not matches_sizing({"power":4.85,"consume":500},"kwh",5,500)
+
+def test_kit_query_reports_upstream_failure():
+    import httpx
+    from fastapi import HTTPException
+    from fortlev_catalog import PartnerAPI,query_kits
+    def handler(req):
+        if req.url.path.endswith("/login"):return httpx.Response(200,json={"access_token":"test"})
+        return httpx.Response(500,json={"detail":"internal"})
+    a=PartnerAPI("test","test",httpx.MockTransport(handler))
+    with pytest.raises(HTTPException) as err:query_kits(a,4.85,3,"220",None,None)
+    assert err.value.status_code==502 and "HTTP 500" in err.value.detail
