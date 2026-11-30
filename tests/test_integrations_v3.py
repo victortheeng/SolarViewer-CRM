@@ -125,3 +125,19 @@ def test_prospect_cadence_social_and_open_segment():
     r=c.post(base+'/cadence/done',json={'index':0});assert r.json()['status']=='Abordado' and r.json()['cadence'][0]['done']
     assert c.post(base+'/instagram',json={'instagram':'https://instagram.com/clinica.exemplo'}).json()['instagram']=='clinica.exemplo'
     assert c.post(base+'/instagram',json={'instagram':'javascript:alert(1)'}).status_code==422
+
+
+def test_prospect_structured_search_ten_and_details(monkeypatch):
+    import prospecting,httpx
+    c=account();calls=[]
+    async def fake(self,method,url,**kw):
+        calls.append(kw)
+        return httpx.Response(200,request=httpx.Request(method,url),json={'elements':[{'id':i,'type':'node','tags':{'name':'Mercado '+str(i),'shop':'supermarket','contact:phone':'8133334444','addr:street':'Rua teste','addr:housenumber':str(i)}} for i in range(1,16)]})
+    monkeypatch.setattr(prospecting.httpx.AsyncClient,'request',fake)
+    body={'city':'Paulista','uf':'PE','segment':'Supermercados','structured':True,'web':True}
+    r=c.post('/api/prospect/radar',json=body);assert r.status_code==200,r.text
+    rows=r.json()['companies'];assert len(rows)==10 and all(x['phone']=='8133334444' for x in rows)
+    assert all(x['sourceName']=='OpenStreetMap' and x['searchOnly'] and not x['verified'] for x in rows)
+    assert c.get('/api/prospect').json()==[]
+    assert 'BR-PE' in calls[0]['data']['data'] and 'supermarket' in calls[0]['data']['data']
+    assert c.post('/api/prospect/radar',json=body).json()['companies']==rows and len(calls)==1
