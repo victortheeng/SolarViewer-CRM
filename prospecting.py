@@ -317,15 +317,28 @@ def install(app,g):
             if found:row,cache,match=candidate,obj,found;break
         if not match:raise HTTPException(404,'Resultado expirado. Faça uma nova pesquisa.')
         if match.get('detailsChecked','')>(datetime.now(timezone.utc)-timedelta(days=7)).isoformat():return match
+        # Confirm an already identified CNPJ against the public registry before web enrichment.
+        n=cnpj_clean(match.get('cnpj'))
+        if n and n.isdigit() and len(n)==14 and not match.get('cnpjChecked'):
+            try:
+                obj=await call('cnpj',d,'GET','https://brasilapi.com.br/api/cnpj/v1/'+n)
+                if cnpj_clean(str(obj.get('cnpj') or ''))==n and normalized(obj.get('municipio'))==normalized(match['city']) and obj.get('uf')==match['uf']:
+                    url='https://brasilapi.com.br/api/cnpj/v1/'+n
+                    updates={'legalName':text(obj.get('razao_social')),'tradeName':text(obj.get('nome_fantasia')),'registration':text(obj.get('descricao_situacao_cadastral')),'porte':text(obj.get('porte')),'cnae':text(obj.get('cnae_fiscal_descricao')),'start':text(obj.get('data_inicio_atividade'),20),'address':text(' '.join(str(obj.get(k) or '') for k in ('logradouro','numero','bairro')),250)}
+                    for field,value in updates.items():
+                        if value.strip():match[field]=value;match.setdefault('fieldSources',{})[field]=url
+                    match['cnpjChecked']=stamp();match['cnpjSource']='BrasilAPI'
+            except HTTPException:pass
         k=os.getenv('TAVILY_API_KEY')
-        if not k:raise HTTPException(503,'Tavily não configurado')
+        if not k:
+            match['score']=score(match);cache.pop('id',None);row.body=json.dumps(cache,ensure_ascii=False);d.commit();return match
         q=Radar(city=match['city'],uf=match['uf'],segment=match['segment'])
         query=f'{match["name"]} {q.city} {q.uf} CNPJ razão social endereço telefone e-mail site oficial'
         raw=await call('tavily',d,'POST','https://api.tavily.com/search',headers={'Authorization':'Bearer '+k},json={'query':query,'search_depth':'basic','max_results':8,'include_answer':False,'include_raw_content':True,'auto_parameters':False})
         def identity(name):
             return re.sub(r'\W+',' ',re.sub(r'\b(?:ltda|s/a|sa|me|epp)\b','',normalized(name))).strip()
         same=[x for x in tavily_companies(raw,q) if identity(x['name'])==identity(match['name']) or (match.get('cnpj') and x.get('cnpj')==match['cnpj'])]
-        compatible=[x for x in same if not (x.get('cnpj') and match.get('cnpj') and x['cnpj']!=match['cnpj']) and not (x.get('phone') and match.get('phone') and re.sub(r'\D','',x['phone'])[-11:]!=re.sub(r'\D','',match['phone'])[-11:])]
+        compatible=[x for x in same if not (x.get('address') and match.get('address') and normalized(x['address'])!=normalized(match['address']) and not (x.get('cnpj') and x['cnpj']==match.get('cnpj')) and not (x.get('phone') and match.get('phone') and re.sub(r'\D','',x['phone'])[-10:]==re.sub(r'\D','',match['phone'])[-10:])) and not (x.get('cnpj') and match.get('cnpj') and x['cnpj']!=match['cnpj']) and not (x.get('phone') and match.get('phone') and re.sub(r'\D','',x['phone'])[-11:]!=re.sub(r'\D','',match['phone'])[-11:])]
         provenance=match.setdefault('fieldSources',{})
         for field in ('cnpj','phone','address','email','website','legalName','tradeName'):
             options={normalized(x[field]):x for x in compatible if x.get(field)}
