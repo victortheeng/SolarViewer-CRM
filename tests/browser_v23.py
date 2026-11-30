@@ -45,13 +45,17 @@ with sync_playwright() as p:
  page=mount(browser.new_page(viewport={'width':1440,'height':1000}));page.locator('#auth-form [name=email]').fill('test@example.com');page.locator('#auth-form [name=password]').fill('S3nhasupersegura2026!');page.locator('#auth-form [type=submit]').click();page.wait_for_selector('.layout .content h1')
  page.on('dialog',lambda d:d.accept())
  page.evaluate("location.hash='/prospecting'");page.wait_for_selector('#svp-radar')
- page.locator('[data-prospect-action=new]').click();page.wait_for_selector('#svp-edit')
- page.locator('#svp-edit [name=name]').fill('Empresa de prospecção teste');page.locator('#svp-edit [name=city]').fill('Recife');page.locator('#svp-edit [name=uf]').select_option('PE');page.locator('#svp-edit [type=submit]').click()
- page.wait_for_selector('.svp-list-row:has-text("Empresa de prospecção teste")')
- page.locator('.svp-side [data-prospect-action=profile]').click();page.wait_for_selector('.svp-profile');page.locator('[data-prospect-action=cadence]').click();page.wait_for_selector('.svp-score-line:has-text("Enviar primeira mensagem")');page.locator('#modal [data-act=close]').click()
+ # The bridge intercepts fetch; seed the actual tenant's saved records so no live provider is required.
+ with server.SessionLocal() as d:
+  oid=d.query(server.Org).filter_by(slug='v16-browser').one().id
+  for i in range(10):
+   d.add(server.Record(org_id=oid,kind='prospects',body=json.dumps({'name':f'Mercado teste {i+1:02d}','city':'Recife','uf':'PE','segment':'Supermercados','phone':'8133334444','status':'Novo','score':{'total':50}})))
+  d.commit()
+ page.locator('#svp-radar [name=segment]').fill('Supermercados');page.locator('#svp-radar [name=city]').fill('Recife');page.locator('#svp-radar [type=submit]').click()
+ page.wait_for_selector('.svp-list-row:has-text("Mercado teste")');assert page.locator('.svp-list-row').count()==10
+ page.locator('.svp-list-row').first.click();page.wait_for_selector('.svp-detail-fields:has-text("8133334444")')
  page.evaluate("location.hash='/api-center'");page.wait_for_selector('.svp-usage');assert not any('staged is not defined' in e for e in errors)
- print('Prospecting scope and navigation OK',flush=True)
-
+ print('Prospecting search and side details OK',flush=True)
  page.evaluate("location.hash='/leads'");page.wait_for_selector('[data-v22-page=next]');assert page.locator('.v23-card').count()==100
  page.locator('#table-search').fill('antigo V22');page.wait_for_function("document.querySelector('.v23-card-open')?.textContent.includes('Cliente antigo V22') && document.querySelectorAll('.v23-card').length===1")
  page.locator('[data-v23=profile]').click();page.locator('[data-v23=contact]').click();page.locator('#v23-contact [name=situation]').fill('Cliente pediu retorno');page.locator('#v23-contact button').click();page.wait_for_selector('.v23-card-open:has-text("Cliente pediu retorno")');assert page.locator('.v23-ring b').text_content()=='0';page.screenshot(path=str(root/'test-previews'/'v23_leads.png'))
