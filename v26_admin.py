@@ -355,14 +355,13 @@ def install(app,g):
     class ClickConfig(BaseModel):
         token:str=Field(default='',max_length=2000)
         template:str=Field(default='',max_length=80)
-        flow:str=Field(min_length=8,max_length=100)
         company_name:str=Field(min_length=2,max_length=160)
         company_email:str=Field(min_length=5,max_length=160)
         mode:str=Field(default='production',pattern='^production$')
     def click_config(d,oid):
         return {k:g['read_secret'](d,oid,'clicksign_'+k) for k in ('token','template','company_name','company_email','mode','flow')}
     def configured(cfg):
-        return bool(cfg.get('token') and cfg.get('flow') and cfg.get('company_name') and cfg.get('company_email') and cfg['mode']=='production')
+        return bool(cfg.get('token') and cfg.get('company_name') and cfg.get('company_email') and cfg['mode']=='production')
     @app.get('/api/sv26/clicksign-config')
     def get_click_config(c=Depends(ctx)):
         d,u,_=c;role(u,managers);cfg=click_config(d,u.org_id)
@@ -371,13 +370,12 @@ def install(app,g):
     def set_click_config(b:ClickConfig,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin'})
         if not valid_email(b.company_email):raise HTTPException(422,'E-mail do representante inválido.')
-        if not re.fullmatch(r'[a-zA-Z0-9-]{8,100}',b.flow):raise HTTPException(422,'Selecione um fluxo ClickFlow publicado.')
+        if b.template and not re.fullmatch(r'[a-zA-Z0-9-]{8,80}',b.template):raise HTTPException(422,'Chave de modelo inválida.')
         prior=click_config(d,u.org_id)
         if not b.token.strip() and prior['mode']!=b.mode:raise HTTPException(422,'Informe o token do ambiente selecionado.')
         vals=b.model_dump();vals['token']=b.token.strip() or prior['token']
         if not vals['token']:raise HTTPException(422,'Informe o token Clicksign.')
-        flow_definition(vals['token'],b.flow)
-        vals['template']=prior['template'] or ''
+        cs_request(vals,'GET','/envelopes?page%5Bsize%5D=1')
         Secret=g['SecretSetting']
         for k,val in vals.items():
             key='clicksign_'+k;row=d.scalar(select(Secret).where(Secret.org_id==u.org_id,Secret.key==key));enc=crypto().encrypt(val.encode()).decode()
@@ -464,15 +462,36 @@ def install(app,g):
         return {'templates':result,'more':False}
     class FlowSend(BaseModel):
         prior_checked:bool=False
+        pdf:str=Field(default='',max_length=7000000)
     def cs_request(cfg,method,path,payload=None):
-        host='https://sandbox.clicksign.com' if cfg['mode']=='sandbox' else 'https://app.clicksign.com'
+        host='https://app.clicksign.com'
+        stage='consulta da conta'
+        if '/documents' in path:stage='documento'
+        elif '/signers' in path:stage='signatário'
+        elif '/requirements' in path:stage='requisitos de assinatura'
+        elif '/notifications' in path:stage='notificação WhatsApp/e-mail'
+        elif method=='PATCH':stage='ativação do envelope'
+        elif method=='POST':stage='criação do envelope'
         try:
-            with httpx.Client(timeout=20,follow_redirects=False) as client:
+            with httpx.Client(timeout=httpx.Timeout(12.0,connect=5.0),follow_redirects=False) as client:
                 r=client.request(method,host+'/api/v3'+path,headers={'Authorization':cfg['token'],'Content-Type':'application/vnd.api+json','Accept':'application/vnd.api+json'},json=payload)
-                r.raise_for_status()
+                if not r.is_success:
+                    code=r.status_code
+                    logging.getLogger('uvicorn.error').warning('Clicksign etapa %s HTTP %s',stage,code)
+                    reason={400:'Requisição inválida.',401:'Token recusado.',403:'Funcionalidade não liberada nesta conta.',404:'Recurso não encontrado.',422:'Dados ou configuração recusados pela Clicksign.',429:'Limite de chamadas atingido.'}.get(code,'Serviço não confirmou a operação.')
+                    # Show only known schema field pointers; avoid exposing personal information.
+                    fields=[]
+                    try:
+                        for item in r.json().get('errors',[]):
+                            pointer=(item.get('source') or {}).get('pointer','')
+                            if re.fullmatch(r'/data/attributes/[a-z_]+(?:/[a-z_]+)?',pointer):fields.append(pointer)
+                    except (ValueError,AttributeError,TypeError):pass
+                    raise HTTPException(422 if code in (400,401,403,404,422,429) else 502,'Clicksign '+stage+' (HTTP '+str(code)+'): '+reason+(' Campos: '+', '.join(fields[:4]) if fields else ''))
                 return r.json() if r.content else {}
+        except httpx.TimeoutException:
+            raise HTTPException(504,'Clicksign não respondeu na etapa '+stage+'. Confira o painel antes de repetir.') from None
         except (httpx.HTTPError,ValueError):
-            raise HTTPException(502,'Clicksign não confirmou a operação. Confira o painel da Clicksign antes de repetir.') from None
+            raise HTTPException(502,'Falha de comunicação na etapa '+stage+'. Confira o painel antes de repetir.') from None
     def cs_payload(typ,attrs,relationships=None):
         return {'data':{'type':typ,'attributes':attrs,**({'relationships':relationships} if relationships else {})}}
     def cs_id(result):
@@ -486,60 +505,71 @@ def install(app,g):
     def send_clicksign(rid:str,b:FlowSend,c=Depends(ctx)):
         d,u,_=c;role(u,managers);x=staff_case(d,u,rid,True);m=meta(d,x)
         cfg=click_config(d,u.org_id)
-        if not configured(cfg):raise HTTPException(409,'Configure o fluxo publicado da Clicksign de produção em Administrativo.')
-        pr=profile(d,x);ud=units(x)
-        if not m.submitted or pending_groups(d,x)[1][0]:raise HTTPException(409,'Confira e aprove os dados e documentos obrigatórios antes de enviar.')
+        if not configured(cfg):raise HTTPException(409,'Configure o token de produção em Administrativo.')
+        pr=profile(d,x);ud=units(x);approved={z.kind for z in docs(d,x) if z.status=='approved'}
+        if not m.submitted or pending_groups(d,x)[1][0] or not required_intake(x)<=approved or not pr.name.strip() or not cpf_valid(pr.cpf) or not pr.rg.strip() or not valid_email(pr.email) or not ud.generator.customer_code.strip() or any(not b.customer_code.strip() and (b.number.strip() or b.holder.strip() or b.address.strip() or b.utility.strip() or b.share or 'beneficiary_'+str(i+1) in {z.kind for z in docs(d,x)}) for i,b in enumerate(ud.beneficiaries)):
+            raise HTTPException(409,'Confira os dados pessoais, unidades e documentos obrigatórios antes de enviar.')
+        prior_job=d.get(ClickJob,rid)
+        if d.get(FlowJob,rid):raise HTTPException(409,'Existe uma tentativa ClickFlow. Confira e regularize no painel antes de outro envio.')
+        if prior_job and prior_job.mode!='sandbox':
+            if prior_job.phase!='check' or not b.prior_checked:raise HTTPException(409,'Confira a tentativa anterior no painel Clicksign antes de reenviar.')
+            if prior_job.envelope:
+                remote=cs_request(cfg,'GET',cs_path(prior_job)).get('data',{}).get('attributes',{}).get('status')
+                if remote not in ('canceled','draft'):raise HTTPException(409,'O envelope anterior pode estar ativo. Confira e cancele no painel Clicksign antes de repetir.')
+                if remote=='draft':raise HTTPException(409,'Existe um rascunho anterior na Clicksign. Cancele-o no painel antes de repetir.')
         if x.signature=='signed':raise HTTPException(409,'Contrato já assinado.')
-        if d.get(FlowJob,rid):raise HTTPException(409,'Já existe uma tentativa de fluxo. Consulte Registrar assinatura ou confira o painel Clicksign.')
-        old=d.get(ClickJob,rid)
-        if old and old.mode=='production' and (old.phase!='check' or not b.prior_checked):raise HTTPException(409,'Confira o envio anterior no painel Clicksign. Não envie novamente se existir solicitação ativa.')
         phone=re.sub(r'\D','',pr.phone or '')
-        if len(phone) in (10,11):phone='55'+phone
-        if not re.fullmatch(r'55[1-9]\d9\d{8}',phone):raise HTTPException(422,'Informe o celular do cliente com DDD e 9 dígitos. Ex.: (81) 9XXXX-XXXX.')
+        if len(phone) in (12,13) and phone.startswith('55'):phone=phone[2:]
+        if not re.fullmatch(r'[1-9]\d9\d{8}',phone):raise HTTPException(422,'Informe o telefone/WhatsApp do cliente com DDD nos dados cadastrais antes de enviar.')
         rec=g['serialize'](g['get_record'](d,u.org_id,'contracts',rid))
         if not rec.get('proposalId'):raise HTTPException(422,'Contrato sem proposta vinculada.')
         prop=g['serialize'](g['get_record'](d,u.org_id,'proposals',rec['proposalId']))
         if prop.get('leadId')!=x.lead_id:raise HTTPException(409,'Vínculo comercial inconsistente.')
-        org=d.get(g['Org'],u.org_id);lead=g['serialize'](g['get_record'](d,u.org_id,'leads',x.lead_id))
-        addr=ud.generator.address or lead.get('address') or ''
-        fields={'nome':pr.name,'cpf':pr.cpf,'rg':pr.rg,'rg_issuer':pr.rg_issuer,'rg_issue_date':pr.rg_issue_date,'email':pr.email,'telefone':pr.phone,'endereco':addr,'unidade_geradora':ud.generator.number,'codigo_cliente_geradora':ud.generator.customer_code,'codigos_clientes_beneficiarias':'; '.join(z.customer_code for z in ud.beneficiaries if z.customer_code.strip()),'beneficiarias':'; '.join(z.number+' / '+z.holder for z in ud.beneficiaries if z.number.strip()),'valor':('%.2f'%float(rec.get('value') or 0)).replace('.',','),'condicoes_pagamento':prop.get('paymentTerms') or '', 'potencia_kwp':str(prop.get('kwp') or ''),'empresa':org.name,'proposta':rec['proposalId'],'representante_nome':cfg['company_name'],'representante_email':cfg['company_email'],'external_ref':rid}
-        definition=flow_definition(cfg['token'],cfg['flow'])
-        files=[];seen=set()
-        for step in definition['steps']:
-            if not isinstance(step,dict) or step.get('type') not in ('signature','embedded_signature'):continue
-            for item in (step.get('context') or {}).get('documents',[]):
-                if not isinstance(item,dict) or item.get('kind')!='runner_files':continue
-                key=item.get('key')
-                if not isinstance(key,str) or key not in intake_kinds(x):raise HTTPException(422,'Configure a chave do arquivo do fluxo com o tipo de documento do CRM.')
-                if key in seen:continue
-                doc=d.get(Doc,rid+':'+key)
-                if not doc or doc.org_id!=u.org_id or doc.status!='approved':raise HTTPException(422,'Anexo obrigatório do fluxo ainda não aprovado: '+key)
-                raw=crypto().decrypt(doc.data)
-                files.append({'key':key,'content_base_64':'data:'+doc.mime+';base64,'+base64.b64encode(raw).decode('ascii')});seen.add(key)
-        payload={'channel':'whatsapp','contact':{'person_name':pr.name,'person_email':pr.email,'person_documentation':re.sub(r'\D','',pr.cpf),'phone_number':phone},'context':fields}
-        if files:payload['files']=files
-        if len(json.dumps(payload).encode())>15*1024*1024:raise HTTPException(413,'Anexos acima do limite da ClickFlow. Reduza os arquivos.')
-        job=FlowJob(id=rid,org_id=u.org_id,flow=cfg['flow'],phase='creating');d.add(job)
+        org=d.get(g['Org'],u.org_id)
+        fields={'nome':pr.name,'cpf':pr.cpf,'rg':pr.rg,'rg_issuer':pr.rg_issuer,'rg_issue_date':pr.rg_issue_date,'email':pr.email,'telefone':pr.phone,'endereco':ud.generator.address,'unidade_geradora':ud.generator.number,'codigo_cliente_geradora':ud.generator.customer_code,'codigos_clientes_beneficiarias':'; '.join(b.customer_code for b in ud.beneficiaries if b.customer_code.strip()),'beneficiarias':'; '.join(b.number+' / '+b.holder for b in ud.beneficiaries if b.number.strip()),'valor':('%.2f'%float(rec.get('value') or 0)).replace('.',','),'condicoes_pagamento':prop.get('paymentTerms') or '', 'potencia_kwp':str(prop.get('kwp') or ''),'empresa':org.name,'proposta':rec['proposalId']}
+        if b.pdf:
+            try:raw=base64.b64decode(b.pdf,validate=True)
+            except (ValueError,TypeError):raise HTTPException(422,'PDF inválido.') from None
+            if not raw.startswith(b'%PDF-') or len(raw)>5*1024*1024:raise HTTPException(422,'Selecione um PDF válido de até 5 MB.')
+            doc_attrs={'filename':'Contrato.pdf','content_base64':'data:application/pdf;base64,'+b.pdf}
+        elif cfg.get('template'):
+            doc_attrs={'filename':'Contrato.docx','template':{'key':cfg['template'],'data':fields}}
+        else:raise HTTPException(422,'Selecione um modelo na configuração ou anexe o PDF pronto para assinatura.')
+        if prior_job:
+            from sqlalchemy import update
+            changed=d.execute(update(ClickJob).where(ClickJob.id==rid,ClickJob.org_id==u.org_id,ClickJob.mode==prior_job.mode,ClickJob.phase==prior_job.phase).values(mode='production',phase='creating',envelope=None,document=None))
+            if changed.rowcount!=1:d.rollback();raise HTTPException(409,'Envio real já iniciado.')
+            audit(d,u,u.org_id,'clicksign.previous_attempt_replaced',{'id':rid,'previous_envelope':prior_job.envelope or ''})
+            job=prior_job
+        else:
+            job=ClickJob(id=rid,org_id=u.org_id,mode='production',phase='creating');d.add(job)
         try:d.commit()
         except IntegrityError:d.rollback();raise HTTPException(409,'Envio já iniciado.') from None
         try:
-            result=flow_obj(flow_request(cfg['token'],'POST','/flows/'+quote(cfg['flow'],safe='')+'/execute',payload,runner=True),'execution')
-            execution=result.get('execution_id')
-            if not isinstance(execution,str) or not re.fullmatch(r'[A-Za-z0-9-]{8,100}',execution):raise HTTPException(502,'A ClickFlow não retornou o identificador da execução. Confira o painel antes de repetir.')
-            job.execution=execution;job.phase='failed' if result.get('status') in ('failed','canceled') else 'sent'
-            if job.phase=='sent':x.signature='sent';x.signature_ref=execution
-            audit(d,u,u.org_id,'clickflow.started',{'id':rid,'execution':execution});d.commit()
-            if job.phase=='failed':raise HTTPException(422,'A execução foi criada, mas a ClickFlow reportou falha. Confira o fluxo no painel.')
-            return {'ok':True,'mode':'production'}
+            job.envelope=cs_id(cs_request(cfg,'POST','/envelopes',cs_payload('envelopes',{'name':'Contrato SolarViewer '+rid,'auto_close':True})));d.commit()
+            path=cs_path(job)
+            job.document=cs_id(cs_request(cfg,'POST',path+'/documents',cs_payload('documents',doc_attrs)));d.commit()
+            for attrs,auth in [({'name':pr.name,'email':pr.email,'phone_number':phone,'documentation':pr.cpf,'communicate_events':{'signature_request':'whatsapp','signature_reminder':'none','document_signed':'whatsapp'}},'whatsapp'),({'name':cfg['company_name'],'email':cfg['company_email'],'communicate_events':{'signature_request':'email','signature_reminder':'email','document_signed':'email'}},'email')]:
+                signer=cs_id(cs_request(cfg,'POST',path+'/signers',cs_payload('signers',attrs)))
+                rel={'document':{'data':{'type':'documents','id':job.document}},'signer':{'data':{'type':'signers','id':signer}}}
+                cs_request(cfg,'POST',path+'/requirements',cs_payload('requirements',{'action':'agree','role':'sign'},rel))
+                cs_request(cfg,'POST',path+'/requirements',cs_payload('requirements',{'action':'provide_evidence','auth':auth},rel))
+            cs_request(cfg,'PATCH',path,{'data':{'id':job.envelope,'type':'envelopes','attributes':{'status':'running'}}})
+            job.phase='active';x.signature='sent';x.signature_ref=job.envelope;d.commit()
+            cs_request(cfg,'POST',path+'/notifications',cs_payload('notifications',{}))
+            job.phase='sent'
+            if job.mode=='production':x.signature='sent';x.signature_ref=job.envelope
+            audit(d,u,u.org_id,'clicksign.sent',{'id':rid,'mode':job.mode});d.commit()
+            return {'ok':True,'mode':job.mode}
         except HTTPException:
-            if job.phase=='creating':job.phase='check'
+            if job.phase!='active':job.phase='check'
             d.commit();raise
     @app.get('/api/sv26/admin/{rid}/clicksign-status')
     def clicksign_status(rid:str,c=Depends(ctx)):
         d,u,_=c;role(u,managers);x=staff_case(d,u,rid);job=d.get(ClickJob,rid)
         flow=d.get(FlowJob,rid);live_job=job if job and job.mode=='production' else None
         old_check=bool(not flow and live_job and live_job.phase=='check')
-        return {'phase':flow.phase if flow else (live_job.phase if live_job and not old_check else ''), 'mode':'production', 'configured':configured(click_config(d,u.org_id)), 'legacyTest':bool(job and job.mode=='sandbox'), 'priorCheck':old_check, 'flowJob':bool(flow)}
+        return {'phase':flow.phase if flow else (live_job.phase if live_job and not old_check else ''), 'mode':'production', 'configured':configured(click_config(d,u.org_id)), 'legacyTest':bool(job and job.mode=='sandbox'), 'priorCheck':old_check, 'flowJob':bool(flow),'hasTemplate':bool(click_config(d,u.org_id).get('template'))}
     @app.post('/api/sv26/admin/{rid}/clicksign-sync')
     def sync_clicksign(rid:str,c=Depends(ctx)):
         d,u,_=c;role(u,managers);x=staff_case(d,u,rid,True);job=d.get(ClickJob,rid);cfg=click_config(d,u.org_id)
