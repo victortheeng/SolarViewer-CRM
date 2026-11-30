@@ -1,11 +1,12 @@
 """Fortlev Partner API: read-only catalogue and non-persistent kit generation."""
 import io, json, math, os, re, time, unicodedata, uuid, zipfile
 from threading import Lock
+from hashlib import sha256
 from decimal import Decimal
 import httpx
-from fastapi import Depends, HTTPException, UploadFile, File, Form
+from fastapi import Depends, HTTPException, UploadFile, File, Form, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import Column, String, Text, select
+from sqlalchemy import Column, String, Text, select, delete
 from openpyxl import load_workbook
 from v272_excel import number, norm
 
@@ -103,6 +104,10 @@ def kit_candidate(order):
     # The order total is authoritative. Component unit_price is not in all schema versions.
     return {"name":"Kit Fortlev • "+str(power)+" kWp","kind":"Kit fotovoltaico","supplier":"Fortlev Solar","source":"fortlev-kit","power":power*1000,"price":price,"stock":1,"hasPhoto":False,"components":components,"inverter":", ".join(x["name"] for x in components if x["kind"]=="Inversor"),"module":", ".join(x["name"] for x in components if x["kind"]=="Módulo"),"panels":sum(x["quantity"] for x in components if x["kind"]=="Módulo"),"freight":numeric(order.get("freight_value")),"validUntil":order.get("expiring_date"),"stockVerified":False}
 
+class Credentials(BaseModel):
+    username:str=Field(min_length=3,max_length=200)
+    password:str=Field(min_length=1,max_length=2000)
+
 class KitRequest(BaseModel):
     power:float=Field(gt=0,le=1000)
     phase:int=Field(ge=1,le=3)
@@ -116,16 +121,28 @@ def install(app,g):
         __tablename__="fortlev_quote_candidate"
         id=Column(String,primary_key=True);org_id=Column(String,index=True,nullable=False);body=Column(Text,nullable=False)
     g["Base"].metadata.create_all(g["engine"])
-    ctx=g["context"];Record=g["Record"];api=None;cache={};lock=Lock()
+    ctx=g["context"];Record=g["Record"];apis={};cache={};lock=Lock()
     roles={"owner","admin","manager","seller"}
-    def configured(u):
-        return bool(os.getenv("FORTLEV_ORG_ID") and u.org_id==os.getenv("FORTLEV_ORG_ID") and os.getenv("FORTLEV_USERNAME") and os.getenv("FORTLEV_PASSWORD"))
-    def client(u):
-        nonlocal api
-        if not configured(u):raise HTTPException(503,"Fortlev ainda não configurada para esta empresa.")
+    def credentials(d,u):
+        username=g["read_secret"](d,u.org_id,"fortlev_username")
+        password=g["read_secret"](d,u.org_id,"fortlev_password")
+        if username and password:return username,password
+        if os.getenv("FORTLEV_ORG_ID") and u.org_id==os.getenv("FORTLEV_ORG_ID"):
+            return os.getenv("FORTLEV_USERNAME"),os.getenv("FORTLEV_PASSWORD")
+        return None,None
+    def configured(d,u):
+        return all(credentials(d,u))
+    def client(d,u):
+        username,password=credentials(d,u)
+        if not username or not password:raise HTTPException(503,"Fortlev ainda não configurada para esta empresa.")
+        fingerprint=sha256((username+"\0"+password).encode()).hexdigest()
         with lock:
-            if api is None:api=PartnerAPI(os.environ["FORTLEV_USERNAME"],os.environ["FORTLEV_PASSWORD"])
-        return api
+            previous=apis.get(u.org_id)
+            if previous and previous[0]==fingerprint:return previous[1]
+            a=PartnerAPI(username,password);apis[u.org_id]=(fingerprint,a)
+            for key in list(cache):
+                if key.startswith(u.org_id+":"):cache.pop(key,None)
+            return a
     def remote(fn):
         try:return fn()
         except (httpx.HTTPError,ValueError,KeyError,TypeError):raise HTTPException(502,"Fortlev indisponível ou resposta inesperada. Verifique autorização e tente novamente.") from None
@@ -142,33 +159,75 @@ def install(app,g):
     g["fortlev_quote_item"]=lookup
     @app.get("/api/fortlev/status")
     def status(c=Depends(ctx)):
-        g["req_role"](c[1],roles);return {"configured":configured(c[1])}
+        d,u,_=c;g["req_role"](u,roles)
+        return {"configured":configured(d,u),"canConnect":bool(g["FERNET"] and u.role in {"owner","admin"}),"environmentManaged":bool(os.getenv("FORTLEV_ORG_ID")==u.org_id and os.getenv("FORTLEV_USERNAME") and os.getenv("FORTLEV_PASSWORD"))}
+    @app.post("/api/fortlev/connect")
+    def connect(body:Credentials,req:Request,c=Depends(ctx)):
+        d,u,_=c;g["req_role"](u,{"owner","admin"})
+        g["throttle"](req,"fortlev-connect:"+u.id)
+        if not g["FERNET"]:raise HTTPException(503,"Criptografia do CRM não configurada.")
+        username=body.username.strip()
+        if not username:raise HTTPException(422,"Informe o e-mail Fortlev.")
+        a=PartnerAPI(username,body.password)
+        try:a.login()
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code in (400,401,403):raise HTTPException(422,"A Fortlev recusou o acesso. Confira credenciais e autorização Partner.") from None
+            raise HTTPException(502,"Fortlev indisponível. Tente novamente.") from None
+        except (httpx.HTTPError,ValueError,KeyError,TypeError):raise HTTPException(502,"Não foi possível autenticar na Fortlev.") from None
+        finally:a.client.close()
+        Secret=g["SecretSetting"]
+        for key,value in (("fortlev_username",username),("fortlev_password",body.password)):
+            row=d.scalar(select(Secret).where(Secret.org_id==u.org_id,Secret.key==key))
+            encrypted=g["FERNET"].encrypt(value.encode()).decode()
+            if row:row.encrypted_value=encrypted
+            else:d.add(Secret(org_id=u.org_id,key=key,encrypted_value=encrypted))
+        g["add_audit"](d,u,u.org_id,"fortlev.connect",{});d.commit()
+        with lock:
+            apis.pop(u.org_id,None)
+            for key in list(cache):
+                if key.startswith(u.org_id+":"):cache.pop(key,None)
+        return {"configured":True}
+    @app.delete("/api/fortlev/connect")
+    def disconnect(c=Depends(ctx)):
+        d,u,_=c;g["req_role"](u,{"owner","admin"})
+        if os.getenv("FORTLEV_ORG_ID")==u.org_id and os.getenv("FORTLEV_USERNAME") and os.getenv("FORTLEV_PASSWORD"):raise HTTPException(409,"Conexão gerenciada pelo ambiente do servidor.")
+        Secret=g["SecretSetting"]
+        d.execute(delete(Secret).where(Secret.org_id==u.org_id,Secret.key.in_(["fortlev_username","fortlev_password"])))
+        g["add_audit"](d,u,u.org_id,"fortlev.disconnect",{});d.commit()
+        with lock:
+            apis.pop(u.org_id,None)
+            for key in list(cache):
+                if key.startswith(u.org_id+":"):cache.pop(key,None)
+        return {"configured":False}
     @app.get("/api/fortlev/catalog")
     def catalogue(c=Depends(ctx)):
-        d,u,_=c;g["read_kind"]("equipment",u);a=client(u)
+        d,u,_=c;g["read_kind"]("equipment",u);a=client(d,u)
         remote(a.login)
-        center=os.getenv("FORTLEV_DISTRIBUTION_CENTER") or ident(a.city.get("distribution_center"))
+        center=(os.getenv("FORTLEV_DISTRIBUTION_CENTER") if os.getenv("FORTLEV_ORG_ID")==u.org_id else None) or ident(a.city.get("distribution_center"))
+        if not center and a.city.get("id"):
+            city=remote(lambda:a.call("GET","/brazilian-city/"+str(a.city["id"])))
+            center=ident(obj(city).get("distribution_center"))
         if not center:raise HTTPException(503,"Centro de distribuição Fortlev não identificado.")
-        rows=cached("catalog:"+center,lambda:a.pages("/component/",{"distribution_center":center}))
+        rows=cached(u.org_id+":catalog:"+center,lambda:a.pages("/component/",{"distribution_center":center}))
         return [normalize_component(p,center) for p in rows if isinstance(p,dict) and p.get("id")]
     @app.get("/api/fortlev/surfaces")
     def surfaces(c=Depends(ctx)):
-        g["req_role"](c[1],roles);a=client(c[1])
-        return [{"id":ident(s),"name":s["name"]} for s in cached("surfaces",lambda:a.pages("/surface/"),3600) if s.get("id") and s.get("name") and s.get("is_active",True)]
+        d,u,_=c;g["req_role"](u,roles);a=client(d,u)
+        return [{"id":ident(s),"name":s["name"]} for s in cached(u.org_id+":surfaces",lambda:a.pages("/surface/"),3600) if s.get("id") and s.get("name") and s.get("is_active",True)]
     @app.get("/api/fortlev/candidates/{rid}")
     def candidate(rid:str,c=Depends(ctx)):
         g["req_role"](c[1],roles);return lookup(c[0],c[1].org_id,rid)
     @app.post("/api/fortlev/kits")
     def generate(body:KitRequest,c=Depends(ctx)):
-        d,u,_=c;g["req_role"](u,roles);a=client(u)
+        d,u,_=c;g["req_role"](u,roles);a=client(d,u)
         if body.system!="On-grid":raise HTTPException(422,"O gerador Fortlev ainda não documenta seleção de híbrido/off-grid. Não será sugerido kit incompatível.")
         parts=body.city.rsplit(" - ",1)
         if len(parts)!=2:raise HTTPException(422,"Informe a cidade no formato Município - UF.")
         city,uf=parts
-        cities=cached("cities",lambda:a.pages("/brazilian-city/"),3600)
+        cities=cached(u.org_id+":cities",lambda:a.pages("/brazilian-city/"),3600)
         matches=[x for x in cities if norm(x.get("name"))==norm(city) and str(x.get("state_abbreviation") or obj(x.get("state")).get("abbreviation") or "").upper()==uf.strip().upper()]
         if len(matches)!=1 or not matches[0].get("id"):raise HTTPException(422,"Município não identificado na Fortlev.")
-        surfaces=cached("surfaces",lambda:a.pages("/surface/"),3600)
+        surfaces=cached(u.org_id+":surfaces",lambda:a.pages("/surface/"),3600)
         if not any(ident(x)==body.surface and x.get("is_active",True) for x in surfaces):raise HTTPException(422,"Estrutura indisponível na Fortlev.")
         orders=remote(lambda:a.candidates(body.power,body.phase,body.voltage,ident(matches[0]),body.surface))
         if not isinstance(orders,list):raise HTTPException(502,"Resposta de kits inesperada.")
