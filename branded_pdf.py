@@ -16,7 +16,6 @@ def proposal_document(brand,company,p,client,snapshot,rid,day,demo=False,valid_u
         return colors.black if lum>.179 else colors.white
     dark=colors.HexColor('#231C32');muted=colors.HexColor('#655D73');line=colors.HexColor('#E8E3EF')
     tint=colors.Color(.93+.07*primary.red,.93+.07*primary.green,.93+.07*primary.blue)
-    shade=colors.Color(primary.red*.68,primary.green*.68,primary.blue*.68)
     buf=io.BytesIO();w,h=A4;name=brand.get('displayName') or company;snapshot=snapshot or {}
     doc=SimpleDocTemplate(buf,pagesize=A4,leftMargin=34,rightMargin=34,topMargin=85,bottomMargin=46,title=brand.get('pdfTitle') or 'Proposta comercial de energia solar',author=name)
     width=doc.width;story=[]
@@ -48,7 +47,7 @@ def proposal_document(brand,company,p,client,snapshot,rid,day,demo=False,valid_u
                 a=j*math.pi/4;cv.line(59+9*math.cos(a),40+9*math.sin(a),59+12*math.cos(a),40+12*math.sin(a))
     def header(cv,d):
         cv.saveState()
-        cv.setFillColor(primary);cv.rect(0,h-5,w,5,fill=1,stroke=0)
+        cv.setFillColor(primary);cv.rect(0,h-5,w,5,fill=1,stroke=0);cv.setFillColor(secondary);cv.rect(w-112,h-5,112,5,fill=1,stroke=0)
         x=34
         if brand.get('logo'):
             try:
