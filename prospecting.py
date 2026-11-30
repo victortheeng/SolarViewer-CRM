@@ -182,7 +182,7 @@ def install(app,g):
         for cnae in cnaes[:2]:
             raw=await call('registry',d,'GET',BASE+'/api/v1/filtro',params={'uf':b.uf,'municipio':code,'cnae':cnae,'limite':10})
             for item in items(raw)[:30]:
-                p=company(item,b,score)
+                p=company(item,b,score,active_filter=True,municipality=code)
                 if p and not any(x['cnpj']==p['cnpj'] for x in found):found.append(p)
                 if len(found)>=10:return found
         return found
