@@ -35,6 +35,13 @@ class Prospect(BaseModel):
     source:str=Field(default='',max_length=500)
     notes:str=Field(default='',max_length=2000)
     status:str=Field(default='Novo',pattern='^(Novo|Abordado|Qualificado|Arquivado)$')
+class SavedResult(BaseModel):
+    resultId:str=Field(min_length=3,max_length=120)
+class ContactLog(BaseModel):
+    channel:str=Field(pattern='^(WhatsApp|Telefone|E-mail|Visita|Outro)$')
+    outcome:str=Field(pattern='^(Sem resposta|Interessado|Sem interesse|Retorno agendado|Diagnóstico agendado)$')
+    note:str=Field(default='',max_length=1000)
+    nextDate:str=Field(default='',max_length=10)
 class Analysis(BaseModel):
     note:str=Field(default='',max_length=1000)
     consent:bool=False
@@ -115,7 +122,11 @@ def tavily_companies(raw,b):
         if not isinstance(x,dict):continue
         url=safe_url(x.get('url',''));title=text(x.get('title'),180).strip();snippet=text(x.get('content'),1000)
         if not url or not title:continue
-        if city not in normalized(title+' '+snippet+' '+url):continue
+        evidence=normalized(title+' '+snippet)
+        # Require city/state evidence; a street named Paulista is not the municipality.
+        if city not in evidence:continue
+        if not re.search(r'\b'+re.escape(city)+r'\s*[,/\-–—]?\s*'+b.uf.casefold()+r'\b',evidence) and not re.search(r'\b'+re.escape(city)+r'\b',normalized(title)):continue
+        if re.search(r'\bavenida paulista\b',evidence) and not re.search(r'\bpaulista\s*[,/\-–—]?\s*pe\b',evidence):continue
         name=re.split(r'\s+[–—|]\s+|\s+-\s+| na TotalPass\b| no Wellhub\b',title,1,flags=re.I)[0].strip()
         if len(name)<2 or re.search(r'\b(lista de|melhores|top \d+|encontre|resultados de|guia de|quais)\b',normalized(name)):continue
         identity=normalized(name)
@@ -123,8 +134,12 @@ def tavily_companies(raw,b):
         seen.add(identity)
         phones=list(dict.fromkeys(re.findall(r'(?<!\d)(?:\+55\s*)?\(?[1-9]\d\)?\s*(?:9\d{4}|\d{4})[-.\s]?\d{4}(?!\d)',snippet)))
         phone=phones[0] if len(phones)==1 else ''
-        p={'id':'web:'+hashlib.sha256(url.encode()).hexdigest()[:24],'name':name,'city':b.city,'uf':b.uf,'segment':b.segment,'address':'','phone':phone,'email':'','website':'','source':url,'sourceName':'Tavily','snippet':snippet,'sourceTitle':title,'status':'Encontrada','verified':False,'searchOnly':True}
-        out.append(p)
+        cnpjs=list(dict.fromkeys(cnpj_clean(v) for v in re.findall(r'(?<!\d)\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}(?!\d)',snippet)))
+        addresses=list(dict.fromkeys(re.findall(r'(?i)\b(?:Rua|Av\.|Avenida|Praça|Travessa|Rodovia)\s+[^.;\n]{3,170}',snippet)))
+        address=addresses[0] if len(addresses)==1 else ''
+        # A directory URL is a source, never automatically an official website.
+        p={'id':'web:'+hashlib.sha256(url.encode()).hexdigest()[:24],'name':name,'city':b.city,'uf':b.uf,'segment':b.segment,'address':text(address,250),'phone':phone,'email':'','cnpj':cnpjs[0] if len(cnpjs)==1 else '','website':'','source':url,'sourceName':'Tavily','snippet':snippet,'sourceTitle':title,'status':'Encontrada','verified':False,'searchOnly':True}
+        p['score']=score(p);out.append(p)
     return out[:10]
 def install(app,g):
     Record=g['Record'];ctx=g['context']
@@ -202,11 +217,11 @@ def install(app,g):
     @app.post('/api/prospect/radar')
     async def radar(b:Radar,c=Depends(ctx)):
         role(c);d,u,_=c
-        local=[data(r) for r in rows(d,u) if data(r).get('city','').casefold()==b.city.casefold() and data(r).get('uf')==b.uf and data(r).get('segment','').casefold()==b.segment.casefold()]
+        local=[data(r) for r in rows(d,u) if normalized(data(r).get('city'))==normalized(b.city) and data(r).get('uf')==b.uf and normalized(data(r).get('segment'))==normalized(b.segment)]
         if b.structured:
             companies=local[:10]
             if len(companies)>=10 or not b.web:return {'companies':companies,'source':'Base própria','notice':''}
-            digest='structured-v317:'+hashlib.sha256((normalized(b.segment)+'|'+normalized(b.city)+'|'+b.uf).encode()).hexdigest()
+            digest='structured-v318:'+hashlib.sha256((normalized(b.segment)+'|'+normalized(b.city)+'|'+b.uf).encode()).hexdigest()
             cached=None
             for row in rows(d,u,'prospect_cache'):
                 x=data(row)
@@ -265,12 +280,43 @@ def install(app,g):
         raw=await call('ibge',d,'GET','https://servicodados.ibge.gov.br/api/v1/localidades/estados/'+uf+'/municipios')
         cities=sorted({text(x.get('nome'),100) for x in raw if isinstance(x,dict) and x.get('nome')})
         store(d,u,'prospect_cities',{'uf':uf,'cities':cities});d.commit();return cities
+    @app.post('/api/prospect/save-result')
+    def save_result(b:SavedResult,c=Depends(ctx)):
+        role(c);d,u,_=c
+        for r in rows(d,u):
+            x=data(r)
+            if x.get('resultId')==b.resultId:return x
+        for row in rows(d,u,'prospect_cache'):
+            cache=data(row)
+            if cache.get('expires','')<=stamp():continue
+            match=next((p for p in cache.get('results',[]) if p.get('id')==b.resultId and p.get('searchOnly')),None)
+            if match:
+                p=Prospect(**{k:v for k,v in match.items() if k in Prospect.model_fields and k!='status'}).model_dump()
+                p.update(resultId=b.resultId,sourceName=match.get('sourceName',''),snippet=match.get('snippet',''),sourceTitle=match.get('sourceTitle',''))
+                return new(d,u,p)
+        raise HTTPException(404,'Resultado não encontrado ou expirado. Repita a pesquisa.')
+    @app.post('/api/prospect/{rid}/contact-log')
+    def contact_log(rid:str,b:ContactLog,c=Depends(ctx)):
+        role(c);d,u,_=c;r=get(d,u,rid);p=data(r)
+        if p.get('leadId') or p.get('status')=='Arquivado':raise HTTPException(409,'Oportunidade encerrada')
+        if b.nextDate:
+            try:datetime.strptime(b.nextDate,'%Y-%m-%d')
+            except ValueError:raise HTTPException(422,'Data inválida')
+        history=p.setdefault('contactHistory',[])
+        history.append({**b.model_dump(),'at':stamp(),'by':u.name});p['contactHistory']=history[-100:]
+        p['lastContact']=stamp();p['nextDate']=b.nextDate
+        p['status']='Qualificado' if b.outcome in ('Interessado','Diagnóstico agendado') else 'Arquivado' if b.outcome=='Sem interesse' else 'Abordado'
+        p.pop('id',None);return patch(d,r,p)
     @app.patch('/api/prospect/{rid}')
     def edit(rid:str,b:Prospect,c=Depends(ctx)):
         role(c);d,u,_=c;r=get(d,u,rid);p=data(r)
         if p.get('leadId'):raise HTTPException(409,'Oportunidade já convertida')
         x=b.model_dump();x['website']=safe_url(x['website']);x['source']=safe_url(x['source']);x['cnpj']=cnpj_clean(x['cnpj'])
         if x['cnpj'] and not re.fullmatch(r'[A-Z0-9]{12}[0-9]{2}',x['cnpj']):raise HTTPException(422,'CNPJ inválido')
+        if x.get('cnpj')!=p.get('cnpj'):
+            for key in ('cnpjChecked','cnpjSource','legalName','tradeName','porte','start','registration','cnae'):p.pop(key,None)
+        if x.get('website')!=p.get('website'):
+            for key in ('hunterDomain','hunterChecked','commercialEmails'):p.pop(key,None)
         p.update(x);p.pop('id',None);p['score']=score(p);return patch(d,r,p)
     @app.post('/api/prospect/{rid}/enrich')
     async def enrich(rid:str,c=Depends(ctx)):
@@ -287,7 +333,7 @@ def install(app,g):
             e=raw.get('estabelecimento') or {}
             raw={**e,'razao_social':raw.get('razao_social'),'municipio':(e.get('cidade') or {}).get('nome'),'uf':(e.get('estado') or {}).get('sigla'),'porte':(raw.get('porte') or {}).get('descricao'),'descricao_situacao_cadastral':e.get('situacao_cadastral')}
         if not raw.get('razao_social'):raise HTTPException(502,'Cadastro não confirmado')
-        p.update(legalName=text(raw.get('razao_social')),tradeName=text(raw.get('nome_fantasia')),city=text(raw.get('municipio') or p.get('city'),100),uf=text(raw.get('uf') or p.get('uf'),2),address=text(' '.join(str(raw.get(k) or '') for k in ('logradouro','numero','bairro')),250),porte=text(raw.get('porte')),start=text(raw.get('data_inicio_atividade'),20),registration=text(raw.get('descricao_situacao_cadastral')),cnpjSource=source,cnpjChecked=stamp())
+        p.update(legalName=text(raw.get('razao_social')),tradeName=text(raw.get('nome_fantasia')),city=text(raw.get('municipio') or p.get('city'),100),uf=text(raw.get('uf') or p.get('uf'),2),address=text(' '.join(str(raw.get(k) or '') for k in ('logradouro','numero','bairro')),250),porte=text(raw.get('porte')),start=text(raw.get('data_inicio_atividade'),20),registration=text(raw.get('descricao_situacao_cadastral')),cnae=text(raw.get('cnae_fiscal_descricao')),cnpjSource=source,cnpjChecked=stamp())
         p.pop('id',None);p['score']=score(p);return patch(d,r,p)
     @app.post('/api/prospect/{rid}/contacts')
     async def contacts(rid:str,c=Depends(ctx)):
@@ -357,7 +403,8 @@ def install(app,g):
         if not r:raise HTTPException(404,'Registro não encontrado')
         p=data(r)
         if p.get('leadId'):return {'leadId':p['leadId']}
-        ld=g['clean']('leads',{'name':p.get('name'),'city':p.get('city',''),'state':p.get('uf',''),'cnpj':p.get('cnpj',''),'phone':p.get('phone',''),'email':p.get('email',''),'address':p.get('address',''),'source':'Prospecção','owner':u.name,'stage':'Proposta','leadBoard':'converted','pipelinePhase':'initial','notes':p.get('notes','')})
+        if p.get('status')=='Arquivado':raise HTTPException(409,'Reative a oportunidade antes de converter.')
+        ld=g['clean']('leads',{'name':p.get('name'),'city':p.get('city',''),'state':p.get('uf',''),'cnpj':p.get('cnpj',''),'phone':p.get('phone',''),'email':p.get('email') or ((p.get('commercialEmails') or [{}])[0].get('email','')),'address':p.get('address',''),'source':'Prospecção','owner':u.name,'stage':'Proposta','leadBoard':'converted','pipelinePhase':'initial','next_contact':p.get('nextDate',''),'notes':p.get('notes','')})
         lead=store(d,u,'leads',ld);p['leadId']=lead.id;p['status']='Convertido';p.pop('id',None);r.body=json.dumps(p,ensure_ascii=False);d.commit();return {'leadId':lead.id}
     @app.get('/api/prospect/lead/{lid}/intelligence')
     def lead_intel(lid:str,c=Depends(ctx)):
