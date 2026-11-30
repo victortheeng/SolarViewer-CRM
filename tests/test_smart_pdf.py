@@ -87,7 +87,7 @@ def test_single_import_ui_no_mode_selector():
     from pathlib import Path
     js=(Path(__file__).resolve().parents[1]/'static'/'app.js').read_text()
     assert 'id="pdt-import-mode"' not in js
-    assert "form.set('mode','smart')" in js
+    assert "form.set('mode','placeholders')" in js
 
 def test_select_pages_without_ocr_on_fixed_pages(monkeypatch):
     import json
@@ -122,7 +122,7 @@ def test_automatic_import_ui():
     js=(Path(__file__).resolve().parents[1]/'static'/'app.js').read_text()
     assert 'data-pdt-page-choice' not in js
     assert "form.set('selectedPages'" not in js
-    assert "form.set('reviewUnknown','true')" in js
+    assert "form.set('mode','placeholders')" in js
 
 def test_review_unknown_data_without_losing_template():
     c,_,_=account()
@@ -157,3 +157,16 @@ def test_auto_import_preserves_image_only_page():
     assert t['fixedPages']==[3]
     assert {'client','price','phone','kwp'}<={s['key'] for s in t['slots']}
     assert c.get('/api/pdf-templates/'+t['id']+'/page/3').content==base64.b64decode(rasterize(raw)[2]['jpeg'])
+
+
+def test_placeholder_template_and_seller():
+    c,_,_=account();b=BytesIO();cv=canvas.Canvas(b)
+    cv.drawString(40,700,'[cliente]');cv.drawString(40,650,'[vendedor]');cv.drawString(40,600,'[valor_total]');cv.showPage();cv.drawString(40,700,'Institucional');cv.save()
+    r=c.post('/api/pdf-templates',files={'file':('modelo.pdf',b.getvalue(),'application/pdf')},data={'name':'Colchetes','mode':'placeholders'})
+    assert r.status_code==200,r.text
+    t=r.json();assert t['fixedPages']==[2] and {x['key'] for x in t['slots']}=={'client','seller','price'}
+    lead=record(c,'leads',{'name':'Cliente Atual'});eq=record(c,'equipment',{'name':'Painel','price':500,'stock':10})
+    q=c.post('/api/v17/quotes',json={'leadId':lead,'kwp':3,'sellerName':'Vendedor Escolhido','items':[{'equipmentId':eq,'quantity':2}]})
+    assert q.status_code==200,q.text
+    pdf=c.post('/api/pdf-templates/'+t['id']+'/proposal/'+q.json()['id'],json={});assert pdf.status_code==200,pdf.text
+    txt=PdfReader(BytesIO(pdf.content)).pages[0].extract_text();assert 'Vendedor Escolhido' in txt and 'Cliente Atual' in txt and '[vendedor]' not in txt
