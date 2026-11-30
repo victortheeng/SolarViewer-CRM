@@ -87,242 +87,7 @@ def category_filters(segment):
     ]
     return next((v for keys,v in categories if any(k in q for k in keys)),[])
 def osm_query(b):
-    city=json.dumps('^'+re.escape(b.city.strip())+'
-    Record=g['Record'];ctx=g['context']
-    quota=Table('sv_prospect_quota',MetaData(),Column('key',String(100),primary_key=True),Column('used',Integer,nullable=False))
-    quota.create(g['engine'],checkfirst=True)
-    def role(c):g['req_role'](c[1],{'owner','admin','manager','seller'})
-    def key(provider):return provider+':'+datetime.now(timezone.utc).strftime('%Y-%m')
-    def cap(provider):
-        try:return max(0,min(CAPS[provider],int(os.getenv('SV_'+provider.upper()+'_LIMIT',str(CAPS[provider])))))
-        except ValueError:return 0
-    def reserve(d,provider):
-        k=key(provider)
-        if d.scalar(select(quota.c.used).where(quota.c.key==k)) is None:
-            try:
-                with d.begin_nested():d.execute(quota.insert().values(key=k,used=0))
-            except IntegrityError:pass
-        if d.execute(update(quota).where(quota.c.key==k,quota.c.used<cap(provider)).values(used=quota.c.used+1)).rowcount!=1:
-            d.rollback();raise HTTPException(429,'Limite preventivo de '+provider+' atingido.')
-        d.commit()
-    def rows(d,u,kind='prospects'):
-        return d.scalars(select(Record).where(Record.org_id==u.org_id,Record.kind==kind).order_by(Record.created.desc()).limit(2000)).all()
-    def get(d,u,rid,kind='prospects'):
-        r=d.get(Record,rid)
-        if not r or r.org_id!=u.org_id or r.kind!=kind:raise HTTPException(404,'Registro não encontrado')
-        return r
-    def data(r):return {**json.loads(r.body),'id':r.id}
-    def store(d,u,kind,p):
-        r=Record(org_id=u.org_id,kind=kind,body=json.dumps(p,ensure_ascii=False));d.add(r);d.flush();return r
-    def patch(d,r,p):r.body=json.dumps(p,ensure_ascii=False);r.updated=g['utc']();d.commit();return data(r)
-    async def call(provider,d,method,url,**kwargs):
-        reserve(d,provider)
-        try:
-            async with httpx.AsyncClient(timeout=15,follow_redirects=False) as client:
-                r=await client.request(method,url,**kwargs)
-                if r.status_code in (402,429):raise HTTPException(429,'Franquia do fornecedor indisponível; nenhuma alternativa paga será chamada.')
-                r.raise_for_status();x=r.json()
-                if not isinstance(x,(dict,list)):raise ValueError()
-                return x
-        except (httpx.HTTPError,ValueError):raise HTTPException(502,'Fonte externa indisponível ou credencial inválida.') from None
-    def new(d,u,p):
-        if p.get('cnpj'):
-            p['cnpj']=cnpj_clean(p['cnpj'])
-            if not re.fullmatch(r'[A-Z0-9]{12}[0-9]{2}',p['cnpj']):raise HTTPException(422,'CNPJ inválido')
-        p['website']=safe_url(p.get('website',''))
-        p['source']=safe_url(p.get('source',''))
-        for r in rows(d,u):
-            x=data(r)
-            if (p.get('cnpj') and p['cnpj']==x.get('cnpj')) or (p['name'].casefold()==x.get('name','').casefold() and p.get('city','').casefold()==x.get('city','').casefold() and p.get('uf','')==x.get('uf','')):
-                return x
-        if len(rows(d,u))>=2000:raise HTTPException(409,'Limite de 2.000 registros de prospecção por empresa')
-        p.update(score=score(p),created=stamp(),owner=u.name)
-        r=store(d,u,'prospects',p);d.commit();return data(r)
-    @app.get('/api/prospect/usage')
-    def usage(c=Depends(ctx)):
-        role(c);d,u,_=c
-        return [{'name':k,'used':d.scalar(select(quota.c.used).where(quota.c.key==key(k))) or 0,'limit':cap(k),'configured':bool(os.getenv(k.upper()+'_API_KEY')) if k in ('tavily','hunter') else True,'period':'mês UTC','scope':'global da plataforma'} for k in CAPS]+[{'name':'groq','configured':bool(os.getenv('GROQ_API_KEY')),'period':'limites existentes de IA','used':None,'limit':None},{'name':'google','configured':False,'period':'desativado','used':None,'limit':None}]
-    @app.get('/api/prospect')
-    def listing(c=Depends(ctx)):
-        role(c);d,u,_=c;return [data(r) for r in rows(d,u)]
-    @app.post('/api/prospect')
-    def save(b:Prospect,c=Depends(ctx)):
-        role(c);d,u,_=c;return new(d,u,b.model_dump())
-    @app.post('/api/prospect/import')
-    def bulk(b:ImportRows,c=Depends(ctx)):
-        role(c);d,u,_=c
-        reader=csv.DictReader(io.StringIO(b.csvText.lstrip('\ufeff')),delimiter=';')
-        if not reader.fieldnames or not {'name','city','uf','segment'}.issubset(reader.fieldnames):raise HTTPException(422,'Cabeçalho obrigatório: name;city;uf;segment')
-        result=[]
-        for i,row in enumerate(reader):
-            if i>=100:break
-            try:p=Prospect(**{k:v for k,v in row.items() if k in Prospect.model_fields and v is not None})
-            except ValueError:raise HTTPException(422,'Linha inválida: '+str(i+2))
-            result.append(new(d,u,p.model_dump()))
-        return {'processed':len(result),'limitPerImport':100}
-    @app.post('/api/prospect/radar')
-    async def radar(b:Radar,c=Depends(ctx)):
-        role(c);d,u,_=c
-        local=[data(r) for r in rows(d,u) if normalized(data(r).get('city'))==normalized(b.city) and data(r).get('uf')==b.uf and normalized(data(r).get('segment'))==normalized(b.segment)]
-        if b.structured:
-            local=local[:10]
-            if len(local)>=10 or not b.web:return {'companies':local,'source':'Base própria','notice':''}
-            digest='structured:'+hashlib.sha256((normalized(b.segment)+'|'+normalized(b.city)+'|'+b.uf).encode()).hexdigest()
-            cached=None
-            for row in rows(d,u,'prospect_cache'):
-                x=data(row)
-                if x.get('key')==digest and x.get('expires','')>stamp():cached=x['results'];break
-            notice=''
-            if cached is None:
-                try:
-                    raw=await call('osm',d,'POST','https://overpass-api.de/api/interpreter',data={'data':osm_query(b)},headers={'User-Agent':'SolarViewer CRM/316 (bounded interactive search)'})
-                    cached=osm_companies(raw,b)
-                    for row in rows(d,u,'prospect_cache')[99:]:d.delete(row)
-                    store(d,u,'prospect_cache',{'key':digest,'expires':(datetime.now(timezone.utc)+timedelta(days=7)).isoformat(),'results':cached});d.commit()
-                except HTTPException as err:
-                    cached=[];notice='Fonte pública temporariamente indisponível ou limite de consultas alcançado.'
-            unique={(normalized(x.get('name')),normalized(x.get('address'))) for x in local}
-            companies=list(local)
-            for p in cached:
-                k=(normalized(p.get('name')),normalized(p.get('address')))
-                if k in unique:continue
-                unique.add(k);companies.append(p)
-                if len(companies)>=10:break
-            return {'companies':companies,'source':'Base própria e OpenStreetMap','notice':notice or ('A fonte pública retornou menos de 10 empresas. Nenhum resultado foi inventado.' if len(companies)<10 else '')}
-        if not b.web:return {'local':local,'results':[],'source':'Base própria'}
-        k=os.getenv('TAVILY_API_KEY')
-        if not k:raise HTTPException(503,'Tavily não configurado')
-        query=f'{b.segment} em {b.city} {b.uf} Brasil empresas comércio site oficial endereço telefone comercial'
-        digest=hashlib.sha256(query.casefold().encode()).hexdigest()
-        for row in rows(d,u,'prospect_cache'):
-            x=data(row)
-            if x.get('key')==digest and x.get('expires','')>stamp():return {'local':local,'results':x['results'],'source':'Tavily (cache)'}
-        raw=await call('tavily',d,'POST','https://api.tavily.com/search',headers={'Authorization':'Bearer '+k},json={'query':query,'search_depth':'basic','max_results':8,'include_answer':False,'include_raw_content':False,'auto_parameters':False})
-        results=[]
-        for x in raw.get('results',[])[:8]:
-            url=safe_url(x.get('url',''))
-            if url:results.append({'title':text(x.get('title'),180),'url':url,'snippet':text(x.get('content'),700),'sourceName':'Tavily','city':b.city,'uf':b.uf,'segment':b.segment,'verified':False})
-        # Keep at most 100 recent search caches per tenant.
-        for row in rows(d,u,'prospect_cache')[99:]:d.delete(row)
-        store(d,u,'prospect_cache',{'key':digest,'expires':(datetime.now(timezone.utc)+timedelta(days=7)).isoformat(),'results':results});d.commit()
-        return {'local':local,'results':results,'source':'Tavily — resultados para conferência'}
-    @app.get('/api/prospect/municipalities/{uf}')
-    async def cities(uf:str,c=Depends(ctx)):
-        role(c);d,u,_=c
-        if not re.fullmatch(r'[A-Z]{2}',uf):raise HTTPException(422,'UF inválida')
-        for row in rows(d,u,'prospect_cities'):
-            x=data(row)
-            if x.get('uf')==uf:return x['cities']
-        raw=await call('ibge',d,'GET','https://servicodados.ibge.gov.br/api/v1/localidades/estados/'+uf+'/municipios')
-        cities=sorted({text(x.get('nome'),100) for x in raw if isinstance(x,dict) and x.get('nome')})
-        store(d,u,'prospect_cities',{'uf':uf,'cities':cities});d.commit();return cities
-    @app.patch('/api/prospect/{rid}')
-    def edit(rid:str,b:Prospect,c=Depends(ctx)):
-        role(c);d,u,_=c;r=get(d,u,rid);p=data(r)
-        if p.get('leadId'):raise HTTPException(409,'Oportunidade já convertida')
-        x=b.model_dump();x['website']=safe_url(x['website']);x['source']=safe_url(x['source']);x['cnpj']=cnpj_clean(x['cnpj'])
-        if x['cnpj'] and not re.fullmatch(r'[A-Z0-9]{12}[0-9]{2}',x['cnpj']):raise HTTPException(422,'CNPJ inválido')
-        p.update(x);p.pop('id',None);p['score']=score(p);return patch(d,r,p)
-    @app.post('/api/prospect/{rid}/enrich')
-    async def enrich(rid:str,c=Depends(ctx)):
-        role(c);d,u,_=c;r=get(d,u,rid);p=data(r);n=cnpj_clean(p.get('cnpj'))
-        if not re.fullmatch(r'[A-Z0-9]{12}[0-9]{2}',n):raise HTTPException(422,'Cadastre o CNPJ antes de consultar')
-        if p.get('cnpjChecked') and p.get('cnpjChecked')>(datetime.now(timezone.utc)-timedelta(days=7)).isoformat():return p
-        raw=None;source='BrasilAPI'
-        if n.isdigit():
-            try:raw=await call('cnpj',d,'GET','https://brasilapi.com.br/api/cnpj/v1/'+n)
-            except HTTPException as e:
-                if e.status_code==429:raise
-        if not isinstance(raw,dict) or not raw.get('razao_social'):
-            source='OpenCNPJ';raw=await call('cnpj',d,'GET','https://api.opencnpj.com.br/cnpj/'+n)
-            e=raw.get('estabelecimento') or {}
-            raw={**e,'razao_social':raw.get('razao_social'),'municipio':(e.get('cidade') or {}).get('nome'),'uf':(e.get('estado') or {}).get('sigla'),'porte':(raw.get('porte') or {}).get('descricao'),'descricao_situacao_cadastral':e.get('situacao_cadastral')}
-        if not raw.get('razao_social'):raise HTTPException(502,'Cadastro não confirmado')
-        p.update(legalName=text(raw.get('razao_social')),tradeName=text(raw.get('nome_fantasia')),city=text(raw.get('municipio') or p.get('city'),100),uf=text(raw.get('uf') or p.get('uf'),2),address=text(' '.join(str(raw.get(k) or '') for k in ('logradouro','numero','bairro')),250),porte=text(raw.get('porte')),start=text(raw.get('data_inicio_atividade'),20),registration=text(raw.get('descricao_situacao_cadastral')),cnpjSource=source,cnpjChecked=stamp())
-        p.pop('id',None);p['score']=score(p);return patch(d,r,p)
-    @app.post('/api/prospect/{rid}/contacts')
-    async def contacts(rid:str,c=Depends(ctx)):
-        role(c);d,u,_=c;r=get(d,u,rid);p=data(r);k=os.getenv('HUNTER_API_KEY');host=domain(p.get('website',''))
-        if not k:raise HTTPException(503,'Hunter não configurado')
-        if not host:raise HTTPException(422,'Cadastre o site oficial confirmado da empresa')
-        if p.get('hunterDomain')==host and p.get('hunterChecked','')>(datetime.now(timezone.utc)-timedelta(days=30)).isoformat():return p
-        raw=await call('hunter',d,'GET','https://api.hunter.io/v2/domain-search',params={'domain':host,'api_key':k,'limit':1,'type':'generic'})
-        emails=(raw.get('data') or {}).get('emails') or []
-        p['commercialEmails']=[{'email':text(e.get('value'),150),'confidence':e.get('confidence')} for e in emails[:1] if e.get('type')=='generic' and e.get('value')]
-        p['hunterDomain']=host;p['hunterChecked']=stamp();p.pop('id',None);return patch(d,r,p)
-    async def analyze(c,note):
-        if not os.getenv('GROQ_API_KEY') or g['ai_provider']()!='groq':raise HTTPException(503,'Groq gratuito não configurado; nenhum provedor pago será usado.')
-        b=g['AIDraft'](task='summary',note=note[:1200])
-        result=await g['ai_draft'](b,c)
-        return {'text':result['draft'],'at':stamp(),'source':'Groq','notice':'Sugestão comercial; revisão humana necessária. Probabilidade não estimada.'}
-    @app.post('/api/prospect/{rid}/analysis')
-    async def analysis(rid:str,b:Analysis,c=Depends(ctx)):
-        role(c);d,u,_=c;r=get(d,u,rid);p=data(r)
-        if not b.consent:raise HTTPException(422,'Autorize o envio do contexto comercial sem dados pessoais à IA')
-        x=await analyze(c,'Sugira abordagem solar, objeções a confirmar e próxima ação, sem inventar fatos. Segmento: '+p.get('segment','')+'; porte informado: '+p.get('porte','')+'; contexto sem dados pessoais: '+b.note)
-        p.setdefault('analyses',[]).append(x);p['analyses']=p['analyses'][-10:];p.pop('id',None);return patch(d,r,p)
-    @app.post('/api/prospect/{rid}/cadence')
-    def cadence(rid:str,b:Cadence,c=Depends(ctx)):
-        role(c);d,u,_=c;r=get(d,u,rid);p=data(r)
-        if p.get('leadId') or p.get('status')=='Arquivado':raise HTTPException(409,'Oportunidade encerrada')
-        if any(not x.get('done') for x in p.get('cadence',[])):raise HTTPException(409,'Já existe uma cadência em andamento')
-        plan=[(0,'Enviar primeira mensagem'),(2,'Realizar primeiro retorno'),(5,'Convidar para diagnóstico'),(9,'Encerrar ou reagendar')]
-        if b.kind=='short':plan=[(0,'Enviar primeira mensagem'),(3,'Realizar retorno')]
-        now=datetime.now(timezone.utc)
-        p['cadence']=[{'label':label,'due':(now+timedelta(days=days)).date().isoformat(),'done':False} for days,label in plan]
-        p.pop('id',None);return patch(d,r,p)
-    @app.post('/api/prospect/{rid}/cadence/done')
-    def cadence_done(rid:str,b:ActionDone,c=Depends(ctx)):
-        role(c);d,u,_=c;r=get(d,u,rid);p=data(r);items=p.get('cadence',[])
-        if b.index>=len(items):raise HTTPException(404,'Ação não encontrada')
-        if not items[b.index].get('done'):
-            items[b.index]['done']=True;items[b.index]['doneAt']=stamp()
-            if p.get('status')=='Novo':p['status']='Abordado'
-            p['lastContact']=stamp()
-        p.pop('id',None);return patch(d,r,p)
-    @app.post('/api/prospect/{rid}/instagram')
-    def instagram(rid:str,b:SocialLink,c=Depends(ctx)):
-        role(c);d,u,_=c;r=get(d,u,rid);p=data(r)
-        v=b.instagram.strip().rstrip('/')
-        if v.startswith('@'):v=v[1:]
-        elif 'instagram.com/' in v:
-            url=urlsplit(v if '://' in v else 'https://'+v)
-            if url.hostname not in ('instagram.com','www.instagram.com'):raise HTTPException(422,'Perfil inválido')
-            v=url.path.strip('/')
-        if v and not re.fullmatch(r'[A-Za-z0-9._]{1,30}',v):raise HTTPException(422,'Informe um perfil comercial válido')
-        p['instagram']=v;p.pop('id',None);return patch(d,r,p)
-    @app.post('/api/prospect/{rid}/web')
-    async def website_search(rid:str,c=Depends(ctx)):
-        role(c);d,u,_=c;r=get(d,u,rid);p=data(r)
-        k=os.getenv('TAVILY_API_KEY')
-        if not k:raise HTTPException(503,'Tavily não configurado')
-        if p.get('webChecked','')>(datetime.now(timezone.utc)-timedelta(days=7)).isoformat():return p
-        query=' '.join([p['name'],p.get('city',''),p.get('uf',''),'site oficial Instagram telefone comercial'])
-        raw=await call('tavily',d,'POST','https://api.tavily.com/search',headers={'Authorization':'Bearer '+k},json={'query':query,'search_depth':'basic','max_results':5,'include_answer':False,'include_raw_content':False,'auto_parameters':False})
-        p['webReferences']=[{'title':text(x.get('title'),180),'url':safe_url(x.get('url','')),'snippet':text(x.get('content'),500)} for x in raw.get('results',[])[:5] if safe_url(x.get('url',''))]
-        p['webChecked']=stamp();p.pop('id',None);return patch(d,r,p)
-    @app.post('/api/prospect/{rid}/convert')
-    def convert(rid:str,c=Depends(ctx)):
-        role(c);d,u,_=c
-        r=d.scalar(select(Record).where(Record.id==rid,Record.org_id==u.org_id,Record.kind=='prospects').with_for_update())
-        if not r:raise HTTPException(404,'Registro não encontrado')
-        p=data(r)
-        if p.get('leadId'):return {'leadId':p['leadId']}
-        ld=g['clean']('leads',{'name':p.get('name'),'city':p.get('city',''),'state':p.get('uf',''),'cnpj':p.get('cnpj',''),'phone':p.get('phone',''),'email':p.get('email',''),'address':p.get('address',''),'source':'Prospecção','owner':u.name,'stage':'Proposta','leadBoard':'converted','pipelinePhase':'initial','notes':p.get('notes','')})
-        lead=store(d,u,'leads',ld);p['leadId']=lead.id;p['status']='Convertido';p.pop('id',None);r.body=json.dumps(p,ensure_ascii=False);d.commit();return {'leadId':lead.id}
-    @app.get('/api/prospect/lead/{lid}/intelligence')
-    def lead_intel(lid:str,c=Depends(ctx)):
-        role(c);d,u,_=c;g['get_record'](d,u.org_id,'leads',lid)
-        p=next((data(r) for r in rows(d,u) if data(r).get('leadId')==lid),None)
-        history=[data(r) for r in rows(d,u,'commercial_analysis') if data(r).get('leadId')==lid][:10]
-        return {'prospect':p,'history':history}
-    @app.post('/api/prospect/lead/{lid}/intelligence')
-    async def lead_analysis(lid:str,b:Analysis,c=Depends(ctx)):
-        role(c);d,u,_=c;g['get_record'](d,u.org_id,'leads',lid)
-        if not b.consent or not b.note.strip():raise HTTPException(422,'Informe histórico comercial anonimizado e autorize o uso da IA')
-        x=await analyze(c,'Com base apenas nas interações comerciais relatadas, indique interesse observado, preferência de comunicação, objeção, próxima ação e mensagem sugerida. Não estime chance de fechamento nem perfil psicológico. Histórico anonimizado: '+b.note)
-        x['leadId']=lid;store(d,u,'commercial_analysis',x);d.commit();return x
-,ensure_ascii=False)
+    city=json.dumps('^'+re.escape(b.city.strip())+chr(36),ensure_ascii=False)
     tags=category_filters(b.segment)
     if tags:
         terms=''.join('nwr(area.m)["name"]["'+k+'"~"^('+v+')$"];' for k,v in tags)
@@ -344,6 +109,23 @@ def osm_companies(raw,b):
         p={'id':'osm:'+e['type']+':'+str(e['id']),'name':name,'city':b.city,'uf':b.uf,'segment':b.segment,'address':text(address,250),'phone':text(t.get('contact:phone') or t.get('phone'),40),'email':text(t.get('contact:email') or t.get('email'),150),'website':safe_url(t.get('contact:website') or t.get('website') or ''),'source':url,'sourceName':'OpenStreetMap','cnpj':text(t.get('ref:cnpj'),24),'status':'Encontrada','verified':False,'searchOnly':True}
         p['score']=score(p);results.append(p)
     return sorted(results,key=lambda p:(bool(p['phone'])+bool(p['website'])+bool(p['address']),p['name']),reverse=True)[:10]
+def tavily_companies(raw,b):
+    out=[];seen=set();city=normalized(b.city)
+    for x in raw.get('results',[])[:20]:
+        if not isinstance(x,dict):continue
+        url=safe_url(x.get('url',''));title=text(x.get('title'),180).strip();snippet=text(x.get('content'),1000)
+        if not url or not title:continue
+        if city not in normalized(title+' '+snippet+' '+url):continue
+        name=re.split(r'\s+[–—|]\s+|\s+-\s+| na TotalPass\b| no Wellhub\b',title,1,flags=re.I)[0].strip()
+        if len(name)<2 or re.search(r'\b(lista de|melhores|top \d+|encontre|resultados de|guia de|quais)\b',normalized(name)):continue
+        identity=normalized(name)
+        if identity in seen:continue
+        seen.add(identity)
+        phones=list(dict.fromkeys(re.findall(r'(?<!\d)(?:\+55\s*)?\(?[1-9]\d\)?\s*(?:9\d{4}|\d{4})[-.\s]?\d{4}(?!\d)',snippet)))
+        phone=phones[0] if len(phones)==1 else ''
+        p={'id':'web:'+hashlib.sha256(url.encode()).hexdigest()[:24],'name':name,'city':b.city,'uf':b.uf,'segment':b.segment,'address':'','phone':phone,'email':'','website':'','source':url,'sourceName':'Tavily','snippet':snippet,'sourceTitle':title,'status':'Encontrada','verified':False,'searchOnly':True}
+        out.append(p)
+    return out[:10]
 def install(app,g):
     Record=g['Record'];ctx=g['context']
     quota=Table('sv_prospect_quota',MetaData(),Column('key',String(100),primary_key=True),Column('used',Integer,nullable=False))
@@ -421,6 +203,41 @@ def install(app,g):
     async def radar(b:Radar,c=Depends(ctx)):
         role(c);d,u,_=c
         local=[data(r) for r in rows(d,u) if data(r).get('city','').casefold()==b.city.casefold() and data(r).get('uf')==b.uf and data(r).get('segment','').casefold()==b.segment.casefold()]
+        if b.structured:
+            companies=local[:10]
+            if len(companies)>=10 or not b.web:return {'companies':companies,'source':'Base própria','notice':''}
+            digest='structured-v317:'+hashlib.sha256((normalized(b.segment)+'|'+normalized(b.city)+'|'+b.uf).encode()).hexdigest()
+            cached=None
+            for row in rows(d,u,'prospect_cache'):
+                x=data(row)
+                if x.get('key')==digest and x.get('expires','')>stamp():cached=x['results'];break
+            notice=''
+            if cached is None:
+                cached=[];success=False
+                k=os.getenv('TAVILY_API_KEY')
+                if k:
+                    query=f'{b.segment} em {b.city} {b.uf} Brasil nome da empresa endereço telefone comercial'
+                    try:
+                        raw=await call('tavily',d,'POST','https://api.tavily.com/search',headers={'Authorization':'Bearer '+k},json={'query':query,'search_depth':'basic','max_results':20,'include_answer':False,'include_raw_content':False,'auto_parameters':False})
+                        cached=tavily_companies(raw,b);success=True
+                    except HTTPException:notice='Tavily indisponível; consultando fonte pública alternativa.'
+                if len(cached)+len(companies)<10:
+                    try:
+                        raw=await call('osm',d,'POST','https://overpass-api.de/api/interpreter',data={'data':osm_query(b)},headers={'User-Agent':'SolarViewer CRM/317 (bounded interactive search)'})
+                        cached+=osm_companies(raw,b);success=True
+                    except HTTPException:
+                        if not success:notice='Fontes externas temporariamente indisponíveis ou limite atingido.'
+                if success:
+                    for row in rows(d,u,'prospect_cache')[99:]:d.delete(row)
+                    store(d,u,'prospect_cache',{'key':digest,'expires':(datetime.now(timezone.utc)+timedelta(days=7)).isoformat(),'results':cached});d.commit()
+            seen={normalized(x.get('name')) for x in companies}
+            for p in cached:
+                k=normalized(p.get('name'))
+                if k in seen:continue
+                seen.add(k);companies.append(p)
+                if len(companies)>=10:break
+            if len(companies)<10:notice=notice or 'As fontes retornaram menos de 10 empresas. Nenhum resultado foi inventado.'
+            return {'companies':companies,'source':'Tavily, OpenStreetMap e base própria','notice':notice}
         if not b.web:return {'local':local,'results':[],'source':'Base própria'}
         k=os.getenv('TAVILY_API_KEY')
         if not k:raise HTTPException(503,'Tavily não configurado')
