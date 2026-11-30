@@ -29,7 +29,7 @@ def codes(segment):
 def items(obj):
     if isinstance(obj,list):return obj
     if not isinstance(obj,dict):return []
-    for k in ('empresas','estabelecimentos','resultados','results','items','dados','data','municipios','registros'):
+    for k in ('empresas','estabelecimentos','resultados','results','items','itens','dados','data','municipios','registros'):
         if isinstance(obj.get(k),list):return obj[k]
         if isinstance(obj.get(k),dict):
             result=items(obj[k])
