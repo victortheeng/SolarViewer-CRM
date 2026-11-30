@@ -1243,10 +1243,6 @@ document.addEventListener('submit',async e=>{const f=e.target;if(!['svp-radar','
  else {const id=f.dataset.id,lead=f.dataset.lead==='yes';const x=await request('/api/prospect/'+(lead?'lead/':'')+encodeURIComponent(id)+(lead?'/intelligence':'/analysis'),formObject(f));if(lead)await svPLead(id);else{svPUpsert(x);svPProfile(x)}toast('Análise atualizada')}
  }catch(err){toast(err.message,true)}finally{b.disabled=false}},true);
 
-start();
-})();
-
-
 /* Official supplier catalogue and kit candidates. No provider order is saved here. */
 function ftDemo(p){return /^SV-DEMO-/i.test(String(p.sku||''))||/^\[DEMO\]/i.test(String(p.name||''))}
 async function ftLoadCatalog(){const owner=v16PrefsKey();const local=(await api('/api/v17/catalog')).filter(p=>!ftDemo(p));let remote=[],connection=null,status='Integração não configurada. Catálogos importados permanecem disponíveis.';try{const r=await api('/api/fortlev/status');connection=r;if(r.configured){remote=await api('/api/fortlev/catalog');status=remote.length+' equipamentos da Fortlev · consulta com cache de até 5 min.'}}catch(err){status='Fortlev indisponível: '+err.message}if(owner!==v16PrefsKey())return;staged.marketplace=[...remote,...local];staged.ftCatalogStatus=status;staged.ftConnection=connection}
@@ -1257,3 +1253,6 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-ft]'
 document.addEventListener('submit',async e=>{const f=e.target;if(f.id!=='ft-import')return;e.preventDefault();const b=f.querySelector('button');b.disabled=true;try{const r=await fetch('/api/fortlev/import-catalog',{method:'POST',headers:{'x-csrf-token':session.csrf},credentials:'same-origin',body:new FormData(f)});const j=await r.json();if(!r.ok)throw Error(typeof j.detail==='string'?j.detail:'Falha na importação.');close();await ftLoadCatalog();if(route==='marketplace')renderApp();toast(j.added+' adicionados · '+j.updated+' atualizados')}catch(err){toast(err.message,true)}finally{b.disabled=false}});
 
 document.addEventListener('submit',async e=>{const f=e.target;if(f.id!=='ft-connect')return;e.preventDefault();const b=f.querySelector('[type=submit]');if(b.disabled)return;b.disabled=true;try{await request('/api/fortlev/connect',{username:f.elements.username.value,password:f.elements.password.value});f.elements.password.value='';close();await ftLoadCatalog();if(route==='marketplace')renderApp();toast('Autenticação Fortlev validada. Consulte o catálogo.')}catch(err){toast(err.message,true)}finally{b.disabled=false}});
+
+start();
+})();
