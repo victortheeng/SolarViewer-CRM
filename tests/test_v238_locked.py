@@ -13,7 +13,9 @@ def test_locked_proposal_and_public_pdf():
     text=' '.join(p.extract_text() for p in PdfReader(BytesIO(pdf.content)).pages);assert 'Monofásico 220 V' in text and 'Válida até' in text
     assert c.post('/api/v17/public/quote/accept',headers=headers,json={'name':'Cliente','agree':True}).status_code==410
     assert c.post('/api/v23/public/quote/activity?first=true',headers=headers).status_code==200
-    assert c.patch(generic,json={'data':{'status':'Aprovada'}}).status_code==200
+    # Generic approval is no longer supported: the explicit sale endpoint freezes the proposal.
+    assert c.patch(generic,json={'data':{'status':'Aprovada'}}).status_code==422
+    sold=c.post('/api/v23/proposals/'+rid+'/sold',json={});assert sold.status_code==200,sold.text
     assert c.get(url).json()['locked'] is True
     for status in ['Rascunho','Aprovada','Recusada']:
         assert c.patch(generic,json={'data':{'status':status}}).status_code==409
@@ -24,7 +26,6 @@ def test_locked_proposal_and_public_pdf():
     assert c.patch('/api/r/leads/'+lead,json={'data':{'name':'Novo nome'}}).status_code==200
     assert c.post('/api/v16/brand',json={'displayName':'Nova marca'}).status_code==200
     assert c.get('/api/proposals/'+rid+'/pdf').content==pdf.content
-    sold=c.post('/api/v23/proposals/'+rid+'/sold',json={});assert sold.status_code==200,sold.text
     assert c.get(url).json()['status']=='Vendida'
     assert c.post('/api/v23/proposals/'+rid+'/sold',json={}).json()==sold.json()
     assert c.delete(generic).status_code==409

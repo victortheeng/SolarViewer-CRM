@@ -15,8 +15,8 @@ v21.fetch_power=lambda lat,lon:{'ANN':5.2,**{m:5 for m in v21.MONTHS}}
 with server.SessionLocal() as d:
  oid=d.query(server.Org).filter_by(slug='v16-browser').one().id
  from datetime import timedelta
- d.add(server.Record(org_id=oid,kind='leads',body=json.dumps({'name':'Cliente antigo V22','city':'Recife','state':'PE','consumption':500}),updated=server.utc()-timedelta(days=10),created=server.utc()-timedelta(days=10)))
- d.add_all([server.Record(org_id=oid,kind='leads',body=json.dumps({'name':f'Cliente comum {i:03d}'})) for i in range(120)]);d.commit()
+ d.add(server.Record(org_id=oid,kind='leads',body=json.dumps({'name':'Cliente antigo V22','city':'Recife','state':'PE','consumption':500,'source':'Tráfego pago'}),updated=server.utc()-timedelta(days=10),created=server.utc()-timedelta(days=10)))
+ d.add_all([server.Record(org_id=oid,kind='leads',body=json.dumps({'name':f'Cliente comum {i:03d}','source':'Tráfego pago'})) for i in range(120)]);d.commit()
 
 errors=[]
 def mount(page,admin=False):
@@ -55,11 +55,28 @@ with sync_playwright() as p:
  page.wait_for_selector('.svp-list-row:has-text("Mercado teste")');assert page.locator('.svp-list-row').count()==10
  page.locator('.svp-list-row').first.click();page.wait_for_selector('.svp-detail-fields:has-text("8133334444")')
  page.evaluate("location.hash='/api-center'");page.wait_for_selector('.svp-usage');assert not any('staged is not defined' in e for e in errors)
- print('Prospecting search and side details OK',flush=True)
+ # Validate external-search response through the actual API using a bounded mock.
+ import httpx
+ from unittest.mock import patch
+ os.environ['TAVILY_API_KEY']='browser-test-not-real'
+ async def fake_provider(self,method,url,**kwargs):
+  assert 'tavily.com' in url,url
+  return httpx.Response(200,request=httpx.Request(method,url),json={'results':[{'title':f'Academia teste {i:02d} – Paulista – Wellhub','url':f'https://example.org/gym{i}','content':'Paulista - PE. Telefone (81) 98551-4873.'} for i in range(10)]})
+ page.evaluate("location.hash='/prospecting'");page.wait_for_selector('#svp-radar')
+ with patch('httpx.AsyncClient.request',fake_provider):
+  page.locator('#svp-radar [name=segment]').fill('Academias');page.locator('#svp-radar [name=city]').fill('Paulista');page.locator('#svp-radar [type=submit]').click()
+  page.wait_for_selector('.svp-list-row:has-text("Academia teste")')
+ assert page.locator('.svp-list-row').count()==10
+ page.locator('.svp-list-row').first.click();page.wait_for_selector('.svp-detail-fields:has-text("98551-4873")')
+ page.locator('[data-prospect-action=save-result]').click();page.wait_for_selector('#svp-contact-log')
+ page.locator('#svp-contact-log [name=outcome]').select_option('Interessado');page.locator('#svp-contact-log [name=note]').fill('Solicitou diagnóstico');page.locator('#svp-contact-log button').click();page.wait_for_selector('.svp-analysis:has-text("Solicitou diagnóstico")')
+ page.locator('[data-prospect-action=cadence]').click();page.wait_for_selector('.svp-score-line:has-text("Enviar primeira mensagem")')
+ page.locator('[data-prospect-action=convert]').click();page.wait_for_function("location.hash==='#/pipeline'");page.wait_for_selector('.deal-card:has-text("Academia teste")')
+ print('Prospecting search, external-result save, side details, contact history, cadence and conversion OK',flush=True)
  page.evaluate("location.hash='/leads'");page.wait_for_selector('[data-v22-page=next]');assert page.locator('.v23-card').count()==100
  page.locator('#table-search').fill('antigo V22');page.wait_for_function("document.querySelector('.v23-card-open')?.textContent.includes('Cliente antigo V22') && document.querySelectorAll('.v23-card').length===1")
- page.locator('[data-v23=profile]').click();page.locator('[data-v23=contact]').click();page.locator('#v23-contact [name=situation]').fill('Cliente pediu retorno');page.locator('#v23-contact button').click();page.wait_for_selector('.v23-card-open:has-text("Cliente pediu retorno")');assert page.locator('.v23-ring b').text_content()=='0';page.screenshot(path=str(root/'test-previews'/'v23_leads.png'))
- page.locator('[data-v23=profile]').click();page.locator('[data-v23=lost]').click();page.locator('#v23-lost [name=reason]').select_option('Concorrência');page.locator('#v23-lost button').click();page.wait_for_selector('.v23-cards:has-text("Nenhum lead")');page.locator('[data-v23=leadfilter][data-id=lost]').click();page.wait_for_selector('.v23-card:has-text("Concorrência")');print('Lead contact and loss OK',flush=True)
+ page.locator('[data-v23=profile]').click();page.locator('#modal [data-v23=contact]').click();page.locator('#v23-contact [name=situation]').fill('Cliente pediu retorno');page.locator('#v23-contact button').click();page.wait_for_selector('.v23-card-open:has-text("Cliente pediu retorno")');page.wait_for_selector('#modal .overlay',state='detached');assert page.locator('.v23-ring b').text_content()=='0';page.screenshot(path=str(root/'test-previews'/'v23_leads.png'))
+ page.locator('[data-v23=profile]').click();page.locator('#modal [data-v23=lost]').click();page.locator('#v23-lost [name=reason]').select_option('Concorrência');page.locator('#v23-lost button').click();page.wait_for_selector('#modal .overlay',state='detached');page.wait_for_selector('[data-board-drop=lost] .v23-card:has-text("Concorrência")');print('Lead contact and loss OK',flush=True)
  page.evaluate("location.hash='/transactions'");page.wait_for_selector('.v23-finance');page.locator('[data-v23=new-income]').click();page.wait_for_selector('#record-form');page.locator('#record-form [name=name]').fill('Conta de teste')
  while not page.locator('#record-form [name=amount]').is_visible():page.locator('[data-v16=wizard-next]').click()
  page.locator('#record-form [name=amount]').fill('1200')

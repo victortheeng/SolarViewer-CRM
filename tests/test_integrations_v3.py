@@ -102,6 +102,10 @@ def test_prospect_queue_score_conversion_isolation():
 
 def test_prospect_tavily_cache_and_quota(monkeypatch):
     import prospecting,httpx
+    # The monthly quota is global; isolate it from earlier test cases.
+    from sqlalchemy import text
+    with server.SessionLocal() as d:
+        d.execute(text("DELETE FROM sv_prospect_quota WHERE key LIKE 'tavily:%'"));d.commit()
     monkeypatch.setenv('TAVILY_API_KEY','test');monkeypatch.setenv('SV_TAVILY_LIMIT','1')
     calls=[]
     async def fake(self,method,url,**kw):

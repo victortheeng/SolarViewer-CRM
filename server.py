@@ -382,7 +382,7 @@ def sv_traffic(x):
     Preserve the previous routing for historical records without an origin.
     """
     source=' '.join(str(x.get('source') or '').casefold().split())
-    return bool(source) and source!='porta a porta'
+    return bool(source) and source not in ('porta a porta','prospecção')
 
 def mark_lead_converted(d,u,lid):
     lead=get_record(d,u.org_id,'leads',lid);ld=json.loads(lead.body)

@@ -23,7 +23,7 @@ def test_catalog_quote_workflow():
     assert c.get('/api/proposals/'+q['id']+'/pdf').content.startswith(b'%PDF')
     assert other.get('/api/v17/quotes/'+q['id']).status_code==404
     assert c.post('/api/v17/quotes/'+q['id']+'/handoff',json={}).status_code==409
-    c.patch('/api/r/proposals/'+q['id'],json={'data':{'status':'Aprovada'}})
+    assert c.post('/api/v23/proposals/'+q['id']+'/sold',json={}).status_code==200
     r=c.post('/api/v17/quotes/'+q['id']+'/handoff',json={});assert r.status_code==200,r.text
     assert c.post('/api/v17/quotes/'+q['id']+'/handoff',json={}).json()==r.json()
     assert len(c.get('/api/r/contracts').json())==1
