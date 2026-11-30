@@ -51,7 +51,7 @@ def infer_and_scrub(raw):
             if doc.needs_pass or not 1<=len(doc)<=10:raise ValueError('PDF protegido ou acima de 10 páginas.')
             slots=[]
             for n,page in enumerate(doc,1):
-                if page.rotation or page.widgets() or page.first_annot:raise ValueError('PDF com rotação, formulário ou anotações exige importação manual.')
+                if page.rotation or next(iter(page.widgets() or ()),None) is not None or page.first_annot:raise ValueError('PDF com rotação, formulário ou anotações exige importação manual.')
                 w,h=page.rect.width,page.rect.height
                 if not 72<=w<=1440 or not 72<=h<=1440:raise ValueError('Dimensões fora do limite.')
                 lines=line_records(page)
