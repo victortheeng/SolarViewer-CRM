@@ -1,0 +1,20 @@
+"""Opt-in live smoke test of free public data sources. No secret or contact data logged."""
+import httpx
+from prospect_registry import BASE,municipality_code,items,company
+from prospecting import Radar,score
+def main():
+    with httpx.Client(timeout=20,follow_redirects=False) as c:
+        r=c.get(BASE+'/api/v1/municipios',params={'uf':'PE'})
+        print('Registry municipality HTTP',r.status_code,flush=True)
+        r.raise_for_status()
+        code=municipality_code(r.json(),'Paulista')
+        if not code:raise RuntimeError('Municipality response incompatible')
+        r=c.get(BASE+'/api/v1/filtro',params={'uf':'PE','municipio':code,'cnae':'4711302','limite':10})
+        print('Registry filter HTTP',r.status_code,flush=True)
+        r.raise_for_status()
+        q=Radar(city='Paulista',uf='PE',segment='Supermercados')
+        candidates=[company(x,q,score) for x in items(r.json())]
+        count=sum(x is not None for x in candidates)
+        print('Registry accepted company records:',count,flush=True)
+        if count<1:raise RuntimeError('No compatible active company records returned')
+if __name__=='__main__':main()
