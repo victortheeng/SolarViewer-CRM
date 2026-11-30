@@ -185,6 +185,17 @@ class PartnerAPI:
         sizing={"target_power":power} if power is not None else {"consume":consume}
         return self.call("POST","/order/",json={**sizing,"phase":phase,"voltage":voltage,**({"brazilian_city":city} if city else {}),**({"surface":surface} if surface else {})})
 
+def upstream_reason(response):
+    # Classify business errors without logging arbitrary upstream payloads.
+    try:
+        detail=response.json().get("detail")
+        value=re.sub(r"[^a-z0-9]","",unicodedata.normalize("NFKD",detail.lower()).encode("ascii","ignore").decode()) if isinstance(detail,str) else ""
+    except (ValueError,AttributeError):value=""
+    if any(x in value for x in ("nenhumkit","kitsnaoencontrados","kitnaoencontrado","nokits","nokitfound","nosystems","nenhumsistema","semkits","noorders","nenhumpedido","naofoiencontradonenhum","noinverter","nenhuminversor","nosuitable","nocompatible")):return "no_match"
+    if any(x in value for x in ("cidade","municipio","city")):return "city"
+    if any(x in value for x in ("estrutura","surface")):return "surface"
+    return "unknown"
+
 def query_kits(a,power,phase,voltage,city,surface,consume=None):
     """Never change electrical configuration to obtain a result."""
     logger=logging.getLogger("fortlev")
@@ -194,20 +205,27 @@ def query_kits(a,power,phase,voltage,city,surface,consume=None):
         orders=invoke(city)
     except httpx.HTTPStatusError as first:
         code=first.response.status_code
+        reason=upstream_reason(first.response)
+        logger.warning("Fortlev kit upstream reason=%s",reason)
         logger.warning("Fortlev kit upstream error: status=%s phase=%s voltage=%s power=%s consume=%s city_present=%s surface_present=%s",code,phase,voltage,power,consume,bool(city),bool(surface))
         # Some accounts require an explicit city despite the documented default.
         default_city=ident(a.city) or None
-        if not city and default_city and code in (400,422,500,502,503):
+        if not city and default_city and code in (400,404,422,500,502,503):
             try:
                 orders=invoke(default_city)
             except httpx.HTTPStatusError as second:
                 code=second.response.status_code
+                reason=upstream_reason(second.response)
+                logger.warning("Fortlev kit upstream retry reason=%s",reason)
                 logger.warning("Fortlev kit upstream retry: status=%s phase=%s voltage=%s",code,phase,voltage)
-                raise kit_upstream_error(code) from None
+                if code==404 and reason=="no_match":return []
+                raise kit_upstream_error(code,reason) from None
             except (httpx.RequestError,ValueError,KeyError,TypeError) as exc:
                 logger.warning("Fortlev kit retry failed: %s",type(exc).__name__)
                 raise HTTPException(502,"Não foi possível concluir a consulta à Fortlev. Tente novamente.") from None
-        else:raise kit_upstream_error(code) from None
+        else:
+            if code==404 and reason=="no_match":return []
+            raise kit_upstream_error(code,reason) from None
     except (httpx.RequestError,ValueError,KeyError,TypeError) as exc:
         logger.warning("Fortlev kit request failed: type=%s phase=%s voltage=%s",type(exc).__name__,phase,voltage)
         raise HTTPException(502,"Não foi possível concluir a consulta à Fortlev. Tente novamente.") from None
@@ -216,7 +234,11 @@ def query_kits(a,power,phase,voltage,city,surface,consume=None):
         raise HTTPException(502,"A Fortlev retornou um formato de kits inesperado.")
     return orders
 
-def kit_upstream_error(code):
+def kit_upstream_error(code,reason="unknown"):
+    if code==404:
+        if reason=="city":return HTTPException(422,"A Fortlev não localizou a cidade vinculada à consulta. Confira a cidade cadastrada na conta.")
+        if reason=="surface":return HTTPException(422,"A Fortlev não localizou ou não aceitou a estrutura selecionada. Escolha outra estrutura compatível.")
+        return HTTPException(422,"A Fortlev retornou 404 para esta combinação. Não foi possível confirmar um kit compatível. Ajuste a potência ou confira a estrutura, mantendo a fase e tensão reais da instalação.")
     if code in (400,422):return HTTPException(422,f"A Fortlev recusou os parâmetros (HTTP {code}). Confira potência, fase, tensão e estrutura; nenhuma configuração foi alterada automaticamente.")
     if code in (401,403):return HTTPException(502,f"A Fortlev recusou a autorização (HTTP {code}). Confira a conexão da conta.")
     if code==429:return HTTPException(503,"Limite de consultas da Fortlev atingido. Tente novamente mais tarde.")
@@ -409,8 +431,14 @@ def install(app,g):
                     # Read-only provider probe, exactly the reported failing configuration.
                     try:
                         a=client(d,u)
-                        result=query_kits(a,4.85,3,"220",None,None)
-                        logging.getLogger("fortlev").warning("Fortlev live kit probe: power=4.85 phase=3 voltage=220 returned=%d normalized=%d",len(result),sum(kit_candidate(x) is not None for x in result if isinstance(x,dict)))
+                        probe_surfaces=remote(lambda:a.pages("/surface/"))
+                        surface=next((ident(s) for s in probe_surfaces if s.get("is_active",True) and ident(s)),None)
+                        for power,phase,sid in ((1.94,2,None),(1.94,2,surface),(2.5,2,surface)):
+                            try:
+                                result=query_kits(a,power,phase,"220",None,sid)
+                                logging.getLogger("fortlev").warning("Fortlev live kit probe: power=%s phase=%s voltage=220 structure=%s returned=%d normalized=%d",power,phase,bool(sid),len(result),sum(kit_candidate(x) is not None for x in result if isinstance(x,dict)))
+                            except HTTPException as err:
+                                logging.getLogger("fortlev").warning("Fortlev live kit probe failed: power=%s phase=%s structure=%s status=%s",power,phase,bool(sid),err.status_code)
                     except HTTPException as exc:
                         logging.getLogger("fortlev").warning("Fortlev live kit probe failed: status=%s",exc.status_code)
             except Exception as exc:
@@ -445,6 +473,17 @@ def install(app,g):
             surfaces=cached(u.org_id+":surfaces",lambda:a.pages("/surface/"),3600)
             if not any(ident(x)==body.surface and x.get("is_active",True) for x in surfaces):raise HTTPException(422,"Estrutura indisponível na Fortlev.")
         orders=query_kits(a,body.power,body.phase,body.voltage,city_id,body.surface or None,body.consume)
+        effective_power=body.power
+        # A confirmed no-match may have a nearby larger array. Keep phase, voltage
+        # and structure unchanged; label the alternative and its requested power.
+        if not orders and body.power is not None:
+            for target in sorted({round(math.ceil(body.power*2)/2,2),round(math.ceil(body.power*1.25*2)/2,2)}):
+                if target<=body.power or target>min(1000,body.power*1.5):continue
+                try:alternatives=query_kits(a,target,body.phase,body.voltage,city_id,body.surface or None,body.consume)
+                except HTTPException:break
+                alternatives=[o for o in alternatives if isinstance(o,dict) and (p:=kit_candidate(o)) and p["power"]>=body.power*1000]
+                if alternatives:
+                    orders=alternatives;effective_power=target;break
         if not isinstance(orders,list):raise HTTPException(502,"Resposta de kits inesperada.")
         result=[]
         catalog_images={}
@@ -456,7 +495,7 @@ def install(app,g):
             if not isinstance(order,dict):continue
             p=kit_candidate(order,catalog_images)
             if p is None:continue
-            p.update(id="ftk-"+uuid.uuid4().hex,expiresAt=time.time()+900,selection=body.model_dump())
+            p.update(id="ftk-"+uuid.uuid4().hex,expiresAt=time.time()+900,selection=body.model_dump(),requestedPower=body.power,queryPower=effective_power,alternativePower=effective_power!=body.power)
             d.add(Candidate(id=p["id"],org_id=u.org_id,body=json.dumps(p,ensure_ascii=False)));result.append(p)
         d.commit();logging.getLogger("fortlev").warning("Fortlev kit generation: returned=%d normalized=%d",len(orders),len(result));return sorted(result,key=lambda x:x["price"])
     @app.post("/api/fortlev/import-catalog")

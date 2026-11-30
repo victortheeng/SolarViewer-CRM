@@ -303,3 +303,28 @@ def test_kit_query_reports_upstream_failure():
     a=PartnerAPI("test","test",httpx.MockTransport(handler))
     with pytest.raises(HTTPException) as err:query_kits(a,4.85,3,"220",None,None)
     assert err.value.status_code==502 and "HTTP 500" in err.value.detail
+
+
+def test_kit_404_no_match_and_city_retry():
+    import httpx,json
+    from fortlev_catalog import PartnerAPI,query_kits
+    calls=[]
+    def handler(req):
+        if req.url.path.endswith("/login"):return httpx.Response(200,json={"access_token":"test","brazilian_city":{"id":"account-city"}})
+        calls.append(json.loads(req.content))
+        return httpx.Response(404,json={"detail":"Nenhum kit encontrado"})
+    a=PartnerAPI("test","test",httpx.MockTransport(handler))
+    assert query_kits(a,1.94,2,"220",None,"roof")==[]
+    assert len(calls)==2
+    assert calls[1]=={"target_power":1.94,"phase":2,"voltage":"220","surface":"roof","brazilian_city":"account-city"}
+
+def test_kit_404_unknown_not_treated_as_no_match():
+    import httpx
+    from fastapi import HTTPException
+    from fortlev_catalog import PartnerAPI,query_kits
+    def handler(req):
+        if req.url.path.endswith("/login"):return httpx.Response(200,json={"access_token":"test"})
+        return httpx.Response(404,json={"detail":"Not Found"})
+    a=PartnerAPI("test","test",httpx.MockTransport(handler))
+    with pytest.raises(HTTPException) as exc:query_kits(a,1.94,2,"220",None,"roof")
+    assert exc.value.status_code==422 and "404" in exc.value.detail
