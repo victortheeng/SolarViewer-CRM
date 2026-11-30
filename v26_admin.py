@@ -514,6 +514,10 @@ def install(app,g):
         if prior_job and prior_job.mode!='sandbox' and (prior_job.phase!='check' or not b.prior_checked):
             raise HTTPException(409,'Já existe uma tentativa de envio. Confira o status antes de repetir.')
         if x.signature=='signed':raise HTTPException(409,'Contrato já assinado.')
+        # API v3 expects the Brazilian CPF as a string in its canonical masked format.
+        cpf_digits=re.sub(r'[^0-9]','',pr.cpf or '')
+        if not cpf_valid(cpf_digits):raise HTTPException(422,'Confira o CPF válido do cliente antes de enviar.')
+        cpf_clicksign=f'{cpf_digits[:3]}.{cpf_digits[3:6]}.{cpf_digits[6:9]}-{cpf_digits[9:]}'
         phone=re.sub(r'\D','',pr.phone or '')
         if len(phone) in (12,13) and phone.startswith('55'):phone=phone[2:]
         if not re.fullmatch(r'[1-9]\d9\d{8}',phone):raise HTTPException(422,'Informe o telefone/WhatsApp do cliente com DDD nos dados cadastrais antes de enviar.')
@@ -566,7 +570,7 @@ def install(app,g):
             job.envelope=cs_id(cs_request(cfg,'POST','/envelopes',cs_payload('envelopes',{'name':'Contrato SolarViewer '+rid,'auto_close':True})));d.commit()
             path=cs_path(job)
             job.document=cs_id(cs_request(cfg,'POST',path+'/documents',cs_payload('documents',doc_attrs)));d.commit()
-            for attrs,auth in [({'name':pr.name,'email':pr.email,'phone_number':phone,'documentation':pr.cpf,'communicate_events':{'signature_request':'whatsapp','signature_reminder':'none','document_signed':'whatsapp'}},'whatsapp'),({'name':cfg['company_name'],'email':cfg['company_email'],'communicate_events':{'signature_request':'email','signature_reminder':'email','document_signed':'email'}},'email')]:
+            for attrs,auth in [({'name':pr.name,'email':pr.email,'phone_number':phone,'has_documentation':True,'documentation':cpf_clicksign,'communicate_events':{'signature_request':'whatsapp','signature_reminder':'none','document_signed':'whatsapp'}},'whatsapp'),({'name':cfg['company_name'],'email':cfg['company_email'],'communicate_events':{'signature_request':'email','signature_reminder':'email','document_signed':'email'}},'email')]:
                 signer=cs_id(cs_request(cfg,'POST',path+'/signers',cs_payload('signers',attrs)))
                 rel={'document':{'data':{'type':'documents','id':job.document}},'signer':{'data':{'type':'signers','id':signer}}}
                 cs_request(cfg,'POST',path+'/requirements',cs_payload('requirements',{'action':'agree','role':'sign'},rel))
