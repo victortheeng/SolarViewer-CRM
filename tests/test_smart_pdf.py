@@ -48,3 +48,43 @@ def test_smart_refuses_unrecognized_or_unmapped_sensitive_data():
     assert smart(c,b.getvalue()).status_code==422
     assert smart(c,example(unknown=True)).status_code==422
     assert c.get('/api/pdf-templates').json()==[]
+
+def image_pages():
+    import fitz
+    from PIL import Image
+    b=BytesIO();c=canvas.Canvas(b,pagesize=(595,842));c.setFont('Helvetica',24)
+    c.drawString(40,780,'Cliente: Cliente Antigo')
+    c.drawString(40,720,'Valor da proposta: R$ 20.000,00')
+    c.showPage();c.setFont('Helvetica',24)
+    c.drawString(40,780,'Telefone: (81) 98765-4321')
+    c.drawString(40,720,'Potencia instalada: 5,50 kWp')
+    c.showPage();c.save()
+    with fitz.open(stream=b.getvalue(),filetype='pdf') as d, fitz.open() as out:
+        out.insert_pdf(d,from_page=0,to_page=0)
+        pix=d[1].get_pixmap(dpi=180,alpha=False)
+        p=out.new_page(width=595,height=842);p.insert_image(p.rect,pixmap=pix)
+        p=out.new_page(width=595,height=842)
+        p.draw_rect(fitz.Rect(40,40,555,800),color=None,fill=(0.1,0.4,0.7))
+        return out.tobytes()
+
+def test_smart_mixed_pdf_ocr_and_image_only_pages():
+    c,_,_=account();r=smart(c,image_pages());assert r.status_code==200,r.text
+    t=r.json();assert t['pageCount']==3
+    assert {'phone','kwp'}<={s['key'] for s in t['slots'] if s['page']==2}
+    from PIL import Image
+    s=next(s for s in t['slots'] if s['page']==2 and s['key']=='phone')
+    bg=Image.open(BytesIO(c.get('/api/pdf-templates/'+t['id']+'/page/2').content)).convert('L')
+    crop=bg.crop((int((s['x']+1)*bg.width/100),int(s['y']*bg.height/100),int((s['x']+s['w']-1)*bg.width/100),int((s['y']+s['h'])*bg.height/100)))
+    assert min(crop.getdata())>170
+    lead=record(c,'leads',{'name':'Cliente Atual','phone':'81999991111'})
+    eq=record(c,'equipment',{'name':'Painel','price':500,'stock':10})
+    q=c.post('/api/v17/quotes',json={'leadId':lead,'kwp':3,'items':[{'equipmentId':eq,'quantity':2}]}).json()
+    p=c.post('/api/pdf-templates/'+t['id']+'/proposal/'+q['id'],json={});assert p.status_code==200,p.text
+    pages=PdfReader(BytesIO(p.content)).pages
+    assert len(pages)==3 and '81999991111' in pages[1].extract_text()
+
+def test_single_import_ui_no_mode_selector():
+    from pathlib import Path
+    js=(Path(__file__).resolve().parents[1]/'static'/'app.js').read_text()
+    assert 'id="pdt-import-mode"' not in js
+    assert "form.set('mode','smart')" in js
