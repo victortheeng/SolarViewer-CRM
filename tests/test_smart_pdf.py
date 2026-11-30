@@ -88,3 +88,36 @@ def test_single_import_ui_no_mode_selector():
     js=(Path(__file__).resolve().parents[1]/'static'/'app.js').read_text()
     assert 'id="pdt-import-mode"' not in js
     assert "form.set('mode','smart')" in js
+
+def test_select_pages_without_ocr_on_fixed_pages(monkeypatch):
+    import json
+    import smart_pdf_v300 as sp
+    from pdf_templates import rasterize
+    c,_,_=account();raw=image_pages()
+    def fail(*args,**kwargs):raise AssertionError('OCR must not run on fixed pages')
+    monkeypatch.setattr(sp,'ocr_records',fail)
+    files={'file':('modelo.pdf',raw,'application/pdf')}
+    inspect=c.post('/api/pdf-templates/inspect',files=files)
+    assert inspect.status_code==200,inspect.text
+    assert inspect.json()['pageCount']==3
+    assert len(inspect.json()['pages'])==3
+    for selection in ([],[0],[4],[1,1],['1']):
+        r=c.post('/api/pdf-templates',files=files,data={'name':'Invalido','mode':'smart','selectedPages':json.dumps(selection),'confirmFixed':'true'})
+        assert r.status_code==422,r.text
+    r=c.post('/api/pdf-templates',files=files,data={'name':'Sem confirmacao','mode':'smart','selectedPages':'[1]'})
+    assert r.status_code==422
+    r=c.post('/api/pdf-templates',files=files,data={'name':'Somente primeira','mode':'smart','selectedPages':'[1]','confirmFixed':'true'})
+    assert r.status_code==200,r.text
+    t=r.json();assert t['pageCount']==3
+    assert {s['page'] for s in t['slots']}=={1}
+    assert {'client','price'}<={s['key'] for s in t['slots']}
+    import base64
+    for n in (2,3):
+        assert c.get('/api/pdf-templates/'+t['id']+'/page/'+str(n)).content==base64.b64decode(rasterize(raw)[n-1]['jpeg'])
+    slots=t['slots']+[dict(t['slots'][0],page=2)]
+    assert c.put('/api/pdf-templates/'+t['id'],json={'name':'Somente primeira','slots':slots}).status_code==422
+
+def test_page_selection_ui():
+    from pathlib import Path
+    js=(Path(__file__).resolve().parents[1]/'static'/'app.js').read_text()
+    assert 'data-pdt-page-choice' in js and "form.set('selectedPages'" in js
