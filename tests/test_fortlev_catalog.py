@@ -77,7 +77,7 @@ def test_api_routes_and_excel_tenant_isolation(monkeypatch):
     def fake_pages(self,path,params=None):
         return {"/brazilian-city/":[{"id":"city","name":"Recife","state_abbreviation":"PE"}],"/surface/":[{"id":"roof","name":"Cerâmico","is_active":True}]}.get(path,[])
     monkeypatch.setattr(PartnerAPI,"pages",fake_pages)
-    monkeypatch.setattr(PartnerAPI,"candidates",lambda *a:[{"final_price":5000,"pv_kits":[{"power":5.58,"pv_kit_components":[{"component":{"id":"mod","name":"Painel","family":"module"},"quantity":9},{"component":{"id":"inv","name":"Inversor","family":"inverter"},"quantity":1}]}]}])
+    monkeypatch.setattr(PartnerAPI,"candidates",lambda *a,**kw:[{"final_price":5000,"pv_kits":[{"power":5.58,"pv_kit_components":[{"component":{"id":"mod","name":"Painel","family":"module"},"quantity":9},{"component":{"id":"inv","name":"Inversor","family":"inverter"},"quantity":1}]}]}])
     assert c.get("/api/fortlev/status").json()["configured"]
     assert not other.get("/api/fortlev/status").json()["configured"]
     body={"power":5.5,"phase":1,"voltage":"220","city":"Recife - PE","surface":"roof","system":"On-grid"}
@@ -92,6 +92,17 @@ def test_api_routes_and_excel_tenant_isolation(monkeypatch):
     saved=c.get("/api/v17/quotes/"+response.json()["id"]).json()
     assert saved["equipmentTotal"]==5000 and saved["panels"]==9 and saved["kwp"]==5.58
     assert len(saved["items"][0]["kitComponents"])==2
+    consumption_request={**body,"power":None,"consume":350}
+    response=c.post("/api/fortlev/kits",json=consumption_request)
+    assert response.status_code==200,response.text
+    consumption_id=response.json()[0]["id"]
+    cq={**q,"kwp":5.58,"sizingMode":"kwh","consumption":350,"items":[{"equipmentId":consumption_id,"quantity":1}]}
+    assert c.post("/api/v17/quotes",json={**cq,"consumption":400}).status_code==422
+    response=c.post("/api/v17/quotes",json=cq)
+    assert response.status_code==201,response.text
+    actual=c.get("/api/v17/quotes/"+response.json()["id"]).json()
+    assert actual["kwp"]==5.58 and actual["consumption"]==350 and actual["equipmentTotal"]==5000
+
     w=Workbook();w.active.append(["SKU","Nome","Tipo","Preço","Estoque"]);w.active.append(["AA","Painel","Módulo",500,20]);b=io.BytesIO();w.save(b)
     files={"file":("catalog.xlsx",b.getvalue(),"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")}
     response=c.post("/api/fortlev/import-catalog",data={"supplier":"Distribuidor X"},files=files);assert response.status_code==200,response.text
@@ -239,3 +250,24 @@ def test_kit_image_fallback_catalogue_and_missing():
     assert p["imageUrl"]=="https://cdn.example.com/m.jpg" and p["imageLabel"]=="Foto do módulo"
     p=kit_candidate(order)
     assert not p["hasPhoto"] and p["imageUrl"] is None
+
+
+def test_consumption_mode_uses_real_api_consume_without_target_power():
+    import httpx,json
+    from fortlev_catalog import PartnerAPI,KitRequest
+    def handler(req):
+        if req.url.path.endswith("/login"):return httpx.Response(200,json={"access_token":"test"})
+        assert json.loads(req.content)=={"voltage":"220","phase":1,"consume":350}
+        return httpx.Response(200,json=[])
+    a=PartnerAPI("test","test",httpx.MockTransport(handler))
+    assert a.candidates(None,1,"220",None,None,consume=350)==[]
+    assert KitRequest(consume=350,phase=1,voltage="220",system="On-grid").consume==350
+    with pytest.raises(ValueError):KitRequest(phase=1,voltage="220",system="On-grid")
+
+def test_consumption_quote_candidate_selection():
+    from fortlev_catalog import matches_sizing
+    s={"power":None,"consume":350,"phase":1,"voltage":"220","system":"On-grid","city":"Recife - PE","surface":"roof"}
+    assert matches_sizing(s,"kwh",5.58,350)
+    assert not matches_sizing(s,"kwh",5.58,400)
+    assert not matches_sizing(s,"kwp",5.58,350)
+    assert matches_sizing({"power":5.5},"kwp",5.5,0)

@@ -97,12 +97,12 @@ with sync_playwright() as p:
   assert page.locator('.v17-product h3').first.text_content()=='Módulo Fortlev teste'
   page.locator('[data-ft=refresh]').click()
   page.wait_for_selector('.v17-product:has-text("Inversor Fortlev teste")')
-  def mock_candidates(self,*args):
+  def mock_candidates(self,*args,**kwargs):
    return [{"final_price":5000,"freight_value":100,"expiring_date":"2026-12-03","pv_kits":[{"power":5.58,"pv_kit_components":[{"component":{"id":"ft-browser-a","name":"Módulo Fortlev teste","family":"module","image":{"path":"https://cdn.example.com/fortlev-panel.png"}},"quantity":9},{"component":{"id":"ft-browser-b","name":"Inversor Fortlev teste","family":"inverter"},"quantity":1},{"component":{"id":"rail","name":"Trilho teste","family":"structure"},"quantity":2}]}]}]
   with patch.object(PartnerAPI,'candidates',mock_candidates):
    page.evaluate("location.hash='/kits'")
    page.wait_for_selector('#ft-kit-search')
-   page.locator('#ft-kit-search [name=power]').fill('5.5')
+   page.locator('#ft-kit-search [name=kwp]').fill('5.5')
    page.locator('#ft-kit-search [type=submit]').click()
    page.wait_for_selector('.ft-kit-card')
    assert page.locator('.ft-kit-card').count()==1
@@ -121,6 +121,12 @@ with sync_playwright() as p:
    page.locator('#ft-kit-filter').fill('')
    assert page.locator('.ft-kit-card').count()==1
    page.locator('#ft-standalone-sort').select_option('power')
+   page.locator('#ft-kit-search [name=sizingMode]').select_option('kwh')
+   page.locator('#ft-kit-search [name=consumption]').fill('350')
+   assert page.locator('#ft-kit-search [name=kwp]').get_attribute('readonly') is not None
+   page.locator('#ft-kit-search [type=submit]').click()
+   page.wait_for_selector('.ft-kit-card')
+
   page.evaluate("location.hash='/marketplace'")
   page.wait_for_selector('[data-ft=connect]')
 
@@ -171,5 +177,5 @@ with sync_playwright() as p:
  page.locator('#record-form [name=amount]').fill('1200')
  while page.locator('[data-v16=wizard-next]').is_visible():page.locator('[data-v16=wizard-next]').click()
  page.locator('#record-form [type=submit]').click();page.wait_for_selector('[data-v23=settle]');page.screenshot(path=str(root/'test-previews'/'v23_finance.png'));page.locator('[data-v23=settle]').click();page.wait_for_selector('[data-v23=settle]',state='detached');print('Finance new and settle OK',flush=True)
- page.evaluate("location.hash='/proposals'");page.wait_for_selector('[data-v18=new-quote]');page.locator('[data-v18=new-quote]').click();page.wait_for_selector('#v17-quote');page.locator('#v17-quote [name=leadId]').select_option(label='Cliente comum 001');page.locator('#v17-quote [name=kwp]').fill('4');assert page.locator('#v17-quote [name=consumption]').get_attribute('type')=='hidden';page.locator('#v17-quote [name=phases]').select_option('Monofásico 220 V');page.locator('#v17-quote [name=deliveryCity]').fill('Recife - PE');page.locator('#v17-quote [name=roofType]').select_option('Cerâmico');page.locator('[data-v18=quote-next]').click();page.wait_for_selector('#v17-quote[data-step="1"]');page.locator('#v17-quote details:has([data-v237-catalog]) summary').click();page.locator('[data-v17=add]').first.click();page.locator('[data-v18=quote-next]').click();page.wait_for_selector('#v17-quote[data-step="2"]');page.locator('#v17-quote [type=submit]').click();page.wait_for_selector('[data-v21=revise]');page.locator('[data-sv299-action=share]').click();page.wait_for_selector('[data-sv299-url]');assert '/proposta#' in page.locator('[data-sv299-url]').input_value();page.screenshot(path=str(root/'test-previews'/'v23_proposals.png'));page.locator('#modal [data-v23=sold]').click();page.wait_for_selector('#modal .overlay',state='detached');page.wait_for_function("document.body.textContent.includes('Vendida') || document.body.textContent.includes('Aprovada')");print('Proposal wizard, link and sale OK',flush=True)
+ page.evaluate("location.hash='/proposals'");page.wait_for_selector('[data-v18=new-quote]');page.locator('[data-v18=new-quote]').click();page.wait_for_selector('#v17-quote');page.locator('#v17-quote [name=leadId]').select_option(label='Cliente comum 001');page.locator('#v17-quote [name=kwp]').fill('4');assert page.locator('#v17-quote [name=consumption]').is_visible();assert page.locator('#v17-quote [name=sizingMode]').input_value()=='kwp';page.locator('#v17-quote [name=phases]').select_option('Monofásico 220 V');page.locator('#v17-quote [name=deliveryCity]').fill('Recife - PE');page.locator('#v17-quote [name=roofType]').select_option('Cerâmico');page.locator('[data-v18=quote-next]').click();page.wait_for_selector('#v17-quote[data-step="1"]');page.locator('#v17-quote details:has([data-v237-catalog]) summary').click();page.locator('[data-v17=add]').first.click();page.locator('[data-v18=quote-next]').click();page.wait_for_selector('#v17-quote[data-step="2"]');page.locator('#v17-quote [type=submit]').click();page.wait_for_selector('[data-v21=revise]');page.locator('[data-sv299-action=share]').click();page.wait_for_selector('[data-sv299-url]');assert '/proposta#' in page.locator('[data-sv299-url]').input_value();page.screenshot(path=str(root/'test-previews'/'v23_proposals.png'));page.locator('#modal [data-v23=sold]').click();page.wait_for_selector('#modal .overlay',state='detached');page.wait_for_function("document.body.textContent.includes('Vendida') || document.body.textContent.includes('Aprovada')");print('Proposal wizard, link and sale OK',flush=True)
  page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.dashboard-grid');assert not page.locator('.v23-cards').count();assert not errors,errors;print('Dashboard retained; no JS errors',flush=True);browser.close()
