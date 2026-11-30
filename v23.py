@@ -129,7 +129,7 @@ def install(app,g):
     def phase(x,delivered):
         if x.get('stage') in ('Fechado','Ganho','Venda fechada'):return 'sold'
         if x.get('stage')=='Perdido':return 'lost'
-        return x.get('pipelinePhase') if x.get('pipelinePhase') in ('finance-approved','finance-rejected') else 'sent' if x['id'] in delivered or x.get('pipelinePhase')=='sent' else 'initial'
+        return x.get('pipelinePhase') if x.get('pipelinePhase') in ('initial','sent','finance-approved','finance-rejected') else 'sent' if x['id'] in delivered else 'initial'
     @app.get('/api/v23/pipeline')
     def pipeline(offset:int=0,c=Depends(ctx)):
         d,u,_=c;g['read_kind']('leads',u);offset=max(0,offset)
