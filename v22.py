@@ -29,16 +29,18 @@ class BodyLimit:
     async def __call__(self, scope, receive, send):
         if scope['type']!='http' or scope['method'] not in ('POST','PUT','PATCH','DELETE') or not scope['path'].startswith('/api/'):
             return await self.app(scope,receive,send)
+        # PDF templates have a larger bounded multipart allowance; other APIs retain their original protection.
+        limit=max(self.max_bytes,13*1024*1024) if scope['method']=='POST' and scope['path'] in ('/api/pdf-templates','/api/pdf-templates/inspect') else self.max_bytes
         async def reject():
-            await JSONResponse({'detail':'Requisição maior que 8 MB.'},status_code=413,headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})(scope,receive,send)
+            await JSONResponse({'detail':f'Requisição maior que {limit//(1024*1024)} MB.'},status_code=413,headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})(scope,receive,send)
         for k,v in scope.get('headers',[]):
-            if k==b'content-length' and v.isdigit() and int(v)>self.max_bytes:return await reject()
+            if k==b'content-length' and v.isdigit() and int(v)>limit:return await reject()
         buf=bytearray()
         while True:
             msg=await receive()
             if msg['type']=='http.disconnect':return
             chunk=msg.get('body',b'')
-            if len(buf)+len(chunk)>self.max_bytes:return await reject()
+            if len(buf)+len(chunk)>limit:return await reject()
             buf.extend(chunk)
             if not msg.get('more_body',False):break
         sent=False
