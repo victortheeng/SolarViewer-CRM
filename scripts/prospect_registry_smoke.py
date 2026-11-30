@@ -28,6 +28,8 @@ def main():
         r.raise_for_status()
         obj=r.json();enrich_batch(valid,obj,q,score)
         matched=sum(bool(x.get('registryBatchChecked')) for x in valid)
+        if items(obj) and isinstance(items(obj)[0],dict):
+            d=items(obj)[0].get('dados') or {};print('Registry full row keys:',sorted(d.keys()),flush=True)
         print('Registry batch matched:',matched,'phone fields:',sum(bool(x['phone']) for x in valid),'email fields:',sum(bool(x['email']) for x in valid),flush=True)
         if not matched:
             print('Batch shape:',list(obj) if isinstance(obj,dict) else type(obj).__name__,flush=True)
