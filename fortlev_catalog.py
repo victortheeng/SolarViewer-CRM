@@ -431,8 +431,14 @@ def install(app,g):
                     # Read-only provider probe, exactly the reported failing configuration.
                     try:
                         a=client(d,u)
-                        result=query_kits(a,4.85,3,"220",None,None)
-                        logging.getLogger("fortlev").warning("Fortlev live kit probe: power=4.85 phase=3 voltage=220 returned=%d normalized=%d",len(result),sum(kit_candidate(x) is not None for x in result if isinstance(x,dict)))
+                        probe_surfaces=remote(lambda:a.pages("/surface/"))
+                        surface=next((ident(s) for s in probe_surfaces if s.get("is_active",True) and ident(s)),None)
+                        for power,phase,sid in ((1.94,2,None),(1.94,2,surface),(2.5,2,surface)):
+                            try:
+                                result=query_kits(a,power,phase,"220",None,sid)
+                                logging.getLogger("fortlev").warning("Fortlev live kit probe: power=%s phase=%s voltage=220 structure=%s returned=%d normalized=%d",power,phase,bool(sid),len(result),sum(kit_candidate(x) is not None for x in result if isinstance(x,dict)))
+                            except HTTPException as err:
+                                logging.getLogger("fortlev").warning("Fortlev live kit probe failed: power=%s phase=%s structure=%s status=%s",power,phase,bool(sid),err.status_code)
                     except HTTPException as exc:
                         logging.getLogger("fortlev").warning("Fortlev live kit probe failed: status=%s",exc.status_code)
             except Exception as exc:
@@ -467,6 +473,17 @@ def install(app,g):
             surfaces=cached(u.org_id+":surfaces",lambda:a.pages("/surface/"),3600)
             if not any(ident(x)==body.surface and x.get("is_active",True) for x in surfaces):raise HTTPException(422,"Estrutura indisponível na Fortlev.")
         orders=query_kits(a,body.power,body.phase,body.voltage,city_id,body.surface or None,body.consume)
+        effective_power=body.power
+        # A confirmed no-match may have a nearby larger array. Keep phase, voltage
+        # and structure unchanged; label the alternative and its requested power.
+        if not orders and body.power is not None:
+            for target in sorted({round(math.ceil(body.power*2)/2,2),round(math.ceil(body.power*1.25*2)/2,2)}):
+                if target<=body.power or target>min(1000,body.power*1.5):continue
+                try:alternatives=query_kits(a,target,body.phase,body.voltage,city_id,body.surface or None,body.consume)
+                except HTTPException:break
+                alternatives=[o for o in alternatives if isinstance(o,dict) and (p:=kit_candidate(o)) and p["power"]>=body.power*1000]
+                if alternatives:
+                    orders=alternatives;effective_power=target;break
         if not isinstance(orders,list):raise HTTPException(502,"Resposta de kits inesperada.")
         result=[]
         catalog_images={}
@@ -478,7 +495,7 @@ def install(app,g):
             if not isinstance(order,dict):continue
             p=kit_candidate(order,catalog_images)
             if p is None:continue
-            p.update(id="ftk-"+uuid.uuid4().hex,expiresAt=time.time()+900,selection=body.model_dump())
+            p.update(id="ftk-"+uuid.uuid4().hex,expiresAt=time.time()+900,selection=body.model_dump(),requestedPower=body.power,queryPower=effective_power,alternativePower=effective_power!=body.power)
             d.add(Candidate(id=p["id"],org_id=u.org_id,body=json.dumps(p,ensure_ascii=False)));result.append(p)
         d.commit();logging.getLogger("fortlev").warning("Fortlev kit generation: returned=%d normalized=%d",len(orders),len(result));return sorted(result,key=lambda x:x["price"])
     @app.post("/api/fortlev/import-catalog")
