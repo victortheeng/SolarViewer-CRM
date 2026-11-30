@@ -181,7 +181,7 @@ class PartnerAPI:
             if page>=int(j["page_quantity"]):return result
         raise ValueError("Limite de páginas excedido")
     def candidates(self,power,phase,voltage,city,surface):
-        return self.call("POST","/order/",json={"target_power":power,"phase":phase,"voltage":voltage,"brazilian_city":city,"surface":surface})
+        return self.call("POST","/order/",json={"target_power":power,"phase":phase,"voltage":voltage,**({"brazilian_city":city} if city else {}),**({"surface":surface} if surface else {})})
 
 def kit_candidate(order):
     kits=order.get("pv_kits") or []
@@ -195,7 +195,7 @@ def kit_candidate(order):
         components.append({"id":ident(c),"name":str(c["name"]),"kind":KINDS.get(c.get("family"),"Outros"),"quantity":int(q),"brand":str(obj(c.get("manufacturer")).get("name") or "")})
     if not components or not any(x["kind"]=="Inversor" for x in components) or not any(x["kind"]=="Módulo" for x in components):return None
     # The order total is authoritative. Component unit_price is not in all schema versions.
-    return {"name":"Kit Fortlev • "+str(power)+" kWp","kind":"Kit fotovoltaico","supplier":"Fortlev Solar","source":"fortlev-kit","power":power*1000,"price":price,"stock":1,"hasPhoto":False,"components":components,"inverter":", ".join(x["name"] for x in components if x["kind"]=="Inversor"),"module":", ".join(x["name"] for x in components if x["kind"]=="Módulo"),"panels":sum(x["quantity"] for x in components if x["kind"]=="Módulo"),"freight":numeric(order.get("freight_value")),"validUntil":order.get("expiring_date"),"stockVerified":False}
+    return {"name":"Kit Fortlev • "+str(power)+" kWp","kind":"Kit fotovoltaico","supplier":"Fortlev Solar","source":"fortlev-kit","power":power*1000,"price":price,"stock":1,"hasPhoto":False,"imageUrls":[x for v in (k.get("display_images") or []) if (x:=image_url(v))],"components":components,"inverter":", ".join(x["name"] for x in components if x["kind"]=="Inversor"),"module":", ".join(x["name"] for x in components if x["kind"]=="Módulo"),"panels":sum(x["quantity"] for x in components if x["kind"]=="Módulo"),"freight":numeric(order.get("freight_value")),"validUntil":order.get("expiring_date"),"stockVerified":False}
 
 class Credentials(BaseModel):
     username:str=Field(min_length=3,max_length=200)
@@ -204,9 +204,9 @@ class Credentials(BaseModel):
 class KitRequest(BaseModel):
     power:float=Field(gt=0,le=1000)
     phase:int=Field(ge=1,le=3)
-    voltage:str=Field(pattern="^(220|380)$")
-    city:str=Field(min_length=3,max_length=160)
-    surface:str=Field(min_length=1,max_length=100)
+    voltage:str=Field(pattern="^(127|220|380)$")
+    city:str=Field(default="",max_length=160)
+    surface:str=Field(default="",max_length=100)
     system:str=Field(pattern="^(On-grid|Híbrido|Off-grid)$")
 
 def install(app,g):
@@ -342,15 +342,19 @@ def install(app,g):
     def generate(body:KitRequest,c=Depends(ctx)):
         d,u,_=c;g["req_role"](u,roles);a=client(d,u)
         if body.system!="On-grid":raise HTTPException(422,"O gerador Fortlev ainda não documenta seleção de híbrido/off-grid. Não será sugerido kit incompatível.")
-        parts=body.city.rsplit(" - ",1)
-        if len(parts)!=2:raise HTTPException(422,"Informe a cidade no formato Município - UF.")
-        city,uf=parts
-        cities=cached(u.org_id+":cities",lambda:a.pages("/brazilian-city/"),3600)
-        matches=[x for x in cities if norm(x.get("name"))==norm(city) and str(x.get("state_abbreviation") or obj(x.get("state")).get("abbreviation") or "").upper()==uf.strip().upper()]
-        if len(matches)!=1 or not matches[0].get("id"):raise HTTPException(422,"Município não identificado na Fortlev.")
-        surfaces=cached(u.org_id+":surfaces",lambda:a.pages("/surface/"),3600)
-        if not any(ident(x)==body.surface and x.get("is_active",True) for x in surfaces):raise HTTPException(422,"Estrutura indisponível na Fortlev.")
-        orders=remote(lambda:a.candidates(body.power,body.phase,body.voltage,ident(matches[0]),body.surface))
+        city_id=None
+        if body.city.strip():
+            parts=body.city.rsplit(" - ",1)
+            if len(parts)!=2:raise HTTPException(422,"Informe a cidade no formato Município - UF.")
+            city,uf=parts
+            cities=cached(u.org_id+":cities",lambda:a.pages("/brazilian-city/"),3600)
+            matches=[x for x in cities if norm(x.get("name"))==norm(city) and str(x.get("state_abbreviation") or obj(x.get("state")).get("abbreviation") or "").upper()==uf.strip().upper()]
+            if len(matches)!=1 or not matches[0].get("id"):raise HTTPException(422,"Município não identificado na Fortlev.")
+            city_id=ident(matches[0])
+        if body.surface:
+            surfaces=cached(u.org_id+":surfaces",lambda:a.pages("/surface/"),3600)
+            if not any(ident(x)==body.surface and x.get("is_active",True) for x in surfaces):raise HTTPException(422,"Estrutura indisponível na Fortlev.")
+        orders=remote(lambda:a.candidates(body.power,body.phase,body.voltage,city_id,body.surface or None))
         if not isinstance(orders,list):raise HTTPException(502,"Resposta de kits inesperada.")
         result=[]
         for order in orders[:100]:
@@ -359,7 +363,7 @@ def install(app,g):
             if p is None:continue
             p.update(id="ftk-"+uuid.uuid4().hex,expiresAt=time.time()+900,selection=body.model_dump())
             d.add(Candidate(id=p["id"],org_id=u.org_id,body=json.dumps(p,ensure_ascii=False)));result.append(p)
-        d.commit();return sorted(result,key=lambda x:x["price"])
+        d.commit();logging.getLogger("fortlev").warning("Fortlev kit generation: returned=%d normalized=%d",len(orders),len(result));return sorted(result,key=lambda x:x["price"])
     @app.post("/api/fortlev/import-catalog")
     async def import_catalog(supplier:str=Form(...),file:UploadFile=File(...),c=Depends(ctx)):
         d,u,_=c;g["write_kind"]("equipment",u);g["write_kind"]("suppliers",u)
