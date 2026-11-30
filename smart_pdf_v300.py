@@ -82,7 +82,7 @@ def bg_color(pix,rect,w,h):
     points += [pix.pixel(x,y)[:3] for y in range(y0,y1+1,max(1,(y1-y0)//12)) for x in (x0,x1)]
     return tuple(statistics.median(p[i] for p in points)/255 for i in range(3))
 
-def infer_and_scrub(raw,selected=None,confirm_fixed=False):
+def infer_and_scrub(raw,selected=None,confirm_fixed=False,review_items=None):
     try:
         doc=fitz.open(stream=raw,filetype='pdf')
         with doc, fitz.open() as cleaned:
@@ -116,21 +116,30 @@ def infer_and_scrub(raw,selected=None,confirm_fixed=False):
                     if not k:continue
                     if start is None:
                         candidates=[(j,l) for j,l in enumerate(lines) if j!=i and l[0].y0>=rect.y1-1 and l[0].y0-rect.y1<=max(18,rect.height*2) and abs(l[0].x0-rect.x0)<=max(14,rect.width*.15)]
-                        if not candidates:raise ValueError(f'Não foi possível identificar o valor de {k} na página {n}.')
+                        if not candidates:
+                            if review_items is not None:continue
+                            raise ValueError(f'Não foi possível identificar o valor de {k} na página {n}.')
                         j,l=min(candidates,key=lambda a:a[1][0].y0)
-                        if label(l[1])[0]:raise ValueError(f'Campo {k} sem valor na página {n}.')
+                        if label(l[1])[0]:
+                            if review_items is not None:continue
+                            raise ValueError(f'Campo {k} sem valor na página {n}.')
                         targets[j]=(k,0)
                     else:targets[i]=(k,start)
                 for i,(rect,s,chars) in enumerate(lines):
                     if i not in targets:
-                        if SUSPECT.search(s):raise ValueError(f'Dado comercial ou pessoal não identificado na página {n}. Confira se o PDF contém campos com rótulos claros.')
-                        continue
-                    k,start=targets[i]
+                        if not SUSPECT.search(s):continue
+                        if review_items is None:raise ValueError(f'Dado comercial ou pessoal não identificado na página {n}. Confira se o PDF contém campos com rótulos claros.')
+                        k,start='review',0
+                    else:k,start=targets[i]
                     value=s[start:].strip()
                     if not value or start>=len(chars):raise ValueError(f'Campo vazio na página {n}.')
                     # Multiple labeled values on one line cannot safely be replaced as one field.
-                    if any(re.search(r'\b'+re.escape(a)+r'\s*:',normalized(value)) for a,_ in LABELS):raise ValueError(f'Campos agrupados na página {n}; use um modelo com campos separados.')
-                    if re.search(r'\b(?:CPF|RG|CEP)\s*:',value,re.I):raise ValueError(f'Dado pessoal não mapeado na página {n}.')
+                    if any(re.search(r'\b'+re.escape(a)+r'\s*:',normalized(value)) for a,_ in LABELS) or re.search(r'\b(?:CPF|RG|CEP)\s*:',value,re.I):
+                        if review_items is None:raise ValueError(f'Campos agrupados ou dados pessoais não mapeados na página {n}.')
+                        k,start='review',0
+                    if k=='review':
+                        review_items.append({'index':len(slots),'page':n,'text':s[:500]})
+                        targets[i]=(k,start)
                     glyphs=chars[start:]
                     r=fitz.Rect(glyphs[0][0]['bbox'])
                     for ch,_ in glyphs:r|=fitz.Rect(ch['bbox'])
@@ -148,7 +157,7 @@ def infer_and_scrub(raw,selected=None,confirm_fixed=False):
                     color='#%06x'%int(sp['color']&0xffffff)
                     font=str(sp.get('font','')).lower()
                     family='Times' if any(x in font for x in ('times','bookman','serif','garamond')) and 'sans' not in font else 'Courier' if 'courier' in font else 'Helvetica'
-                    slots.append(dict(page=n,key=k,x=left/w*100,y=top/h*100,w=(right-left)/w*100,h=(bottom-top)/h*100,size=size,color=color,bold=bool(sp.get('flags',0)&16),family=family,fill='',align='left'))
+                    slots.append(dict(page=n,key=k,label=('Campo a conferir · página '+str(n)) if k=='review' else '',x=left/w*100,y=top/h*100,w=(right-left)/w*100,h=(bottom-top)/h*100,size=size,color=color,bold=bool(sp.get('flags',0)&16),family=family,fill='',align='left'))
                     # Remove original glyphs, not a white rectangle: keep the background and graphics.
                     if scanned:
                         # OCR boxes may be a little tighter than the actual glyphs.
