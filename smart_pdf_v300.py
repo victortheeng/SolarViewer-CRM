@@ -106,10 +106,13 @@ def infer_and_scrub(raw,selected=None,confirm_fixed=False,review_items=None):
                 if scanned:
                     # Flatten image/vector-only pages so redactions remove their actual pixels.
                     pix=page.get_pixmap(dpi=200,alpha=False,colorspace=fitz.csRGB)
-                    page=cleaned.new_page(width=w,height=h)
-                    page.insert_image(page.rect,pixmap=pix)
                     try:lines=ocr_records(pix,w,h)
                     except Exception:raise ValueError(f'Não foi possível reconhecer o texto da página {n} por OCR.') from None
+                    if not lines or not any(label(t)[0] or SUSPECT.search(t) for _,t,_ in lines):
+                        cleaned.insert_pdf(doc,from_page=n-1,to_page=n-1)
+                        continue
+                    page=cleaned.new_page(width=w,height=h)
+                    page.insert_image(page.rect,pixmap=pix)
                 targets={}
                 for i,(rect,s,chars) in enumerate(lines):
                     k,start=label(s)
