@@ -13,8 +13,14 @@ SEGMENTS={'Supermercados':40,'Padarias':36,'Academias':32,'Indústrias':40,'Rest
 class Radar(BaseModel):
     city:str=Field(min_length=2,max_length=100)
     uf:str=Field(pattern='^[A-Z]{2}$')
-    segment:str=Field(max_length=80)
+    segment:str=Field(min_length=2,max_length=80)
     web:bool=False
+class Cadence(BaseModel):
+    kind:str=Field(default='standard',pattern='^(standard|short)$')
+class ActionDone(BaseModel):
+    index:int=Field(ge=0,le=7)
+class SocialLink(BaseModel):
+    instagram:str=Field(max_length=200)
 class Prospect(BaseModel):
     name:str=Field(min_length=2,max_length=180)
     city:str=Field(default='',max_length=100)
@@ -134,12 +140,11 @@ def install(app,g):
     @app.post('/api/prospect/radar')
     async def radar(b:Radar,c=Depends(ctx)):
         role(c);d,u,_=c
-        if b.segment not in SEGMENTS:raise HTTPException(422,'Segmento inválido')
-        local=[data(r) for r in rows(d,u) if data(r).get('city','').casefold()==b.city.casefold() and data(r).get('uf')==b.uf and data(r).get('segment')==b.segment]
+            local=[data(r) for r in rows(d,u) if data(r).get('city','').casefold()==b.city.casefold() and data(r).get('uf')==b.uf and data(r).get('segment','').casefold()==b.segment.casefold()]
         if not b.web:return {'local':local,'results':[],'source':'Base própria'}
         k=os.getenv('TAVILY_API_KEY')
         if not k:raise HTTPException(503,'Tavily não configurado')
-        query=f'{b.segment} empresas estabelecimentos comerciais em {b.city} {b.uf} Brasil site oficial endereço'
+        query=f'{b.segment} em {b.city} {b.uf} Brasil empresas comércio site oficial endereço telefone comercial'
         digest=hashlib.sha256(query.casefold().encode()).hexdigest()
         for row in rows(d,u,'prospect_cache'):
             x=data(row)
@@ -148,7 +153,7 @@ def install(app,g):
         results=[]
         for x in raw.get('results',[])[:8]:
             url=safe_url(x.get('url',''))
-            if url:results.append({'title':text(x.get('title'),180),'url':url,'snippet':text(x.get('content'),700),'city':b.city,'uf':b.uf,'segment':b.segment,'verified':False})
+            if url:results.append({'title':text(x.get('title'),180),'url':url,'snippet':text(x.get('content'),700),'sourceName':'Tavily','city':b.city,'uf':b.uf,'segment':b.segment,'verified':False})
         # Keep at most 100 recent search caches per tenant.
         for row in rows(d,u,'prospect_cache')[99:]:d.delete(row)
         store(d,u,'prospect_cache',{'key':digest,'expires':(datetime.now(timezone.utc)+timedelta(days=7)).isoformat(),'results':results});d.commit()
@@ -208,6 +213,46 @@ def install(app,g):
         if not b.consent:raise HTTPException(422,'Autorize o envio do contexto comercial sem dados pessoais à IA')
         x=await analyze(c,'Sugira abordagem solar, objeções a confirmar e próxima ação, sem inventar fatos. Segmento: '+p.get('segment','')+'; porte informado: '+p.get('porte','')+'; contexto sem dados pessoais: '+b.note)
         p.setdefault('analyses',[]).append(x);p['analyses']=p['analyses'][-10:];p.pop('id',None);return patch(d,r,p)
+    @app.post('/api/prospect/{rid}/cadence')
+    def cadence(rid:str,b:Cadence,c=Depends(ctx)):
+        role(c);d,u,_=c;r=get(d,u,rid);p=data(r)
+        if p.get('leadId') or p.get('status')=='Arquivado':raise HTTPException(409,'Oportunidade encerrada')
+        if any(not x.get('done') for x in p.get('cadence',[])):raise HTTPException(409,'Já existe uma cadência em andamento')
+        plan=[(0,'Enviar primeira mensagem'),(2,'Realizar primeiro retorno'),(5,'Convidar para diagnóstico'),(9,'Encerrar ou reagendar')]
+        if b.kind=='short':plan=[(0,'Enviar primeira mensagem'),(3,'Realizar retorno')]
+        now=datetime.now(timezone.utc)
+        p['cadence']=[{'label':label,'due':(now+timedelta(days=days)).date().isoformat(),'done':False} for days,label in plan]
+        p.pop('id',None);return patch(d,r,p)
+    @app.post('/api/prospect/{rid}/cadence/done')
+    def cadence_done(rid:str,b:ActionDone,c=Depends(ctx)):
+        role(c);d,u,_=c;r=get(d,u,rid);p=data(r);items=p.get('cadence',[])
+        if b.index>=len(items):raise HTTPException(404,'Ação não encontrada')
+        if not items[b.index].get('done'):
+            items[b.index]['done']=True;items[b.index]['doneAt']=stamp()
+            if p.get('status')=='Novo':p['status']='Abordado'
+            p['lastContact']=stamp()
+        p.pop('id',None);return patch(d,r,p)
+    @app.post('/api/prospect/{rid}/instagram')
+    def instagram(rid:str,b:SocialLink,c=Depends(ctx)):
+        role(c);d,u,_=c;r=get(d,u,rid);p=data(r)
+        v=b.instagram.strip().rstrip('/')
+        if v.startswith('@'):v=v[1:]
+        elif 'instagram.com/' in v:
+            url=urlsplit(v if '://' in v else 'https://'+v)
+            if url.hostname not in ('instagram.com','www.instagram.com'):raise HTTPException(422,'Perfil inválido')
+            v=url.path.strip('/')
+        if v and not re.fullmatch(r'[A-Za-z0-9._]{1,30}',v):raise HTTPException(422,'Informe um perfil comercial válido')
+        p['instagram']=v;p.pop('id',None);return patch(d,r,p)
+    @app.post('/api/prospect/{rid}/web')
+    async def website_search(rid:str,c=Depends(ctx)):
+        role(c);d,u,_=c;r=get(d,u,rid);p=data(r)
+        k=os.getenv('TAVILY_API_KEY')
+        if not k:raise HTTPException(503,'Tavily não configurado')
+        if p.get('webChecked','')>(datetime.now(timezone.utc)-timedelta(days=7)).isoformat():return p
+        query=' '.join([p['name'],p.get('city',''),p.get('uf',''),'site oficial Instagram telefone comercial'])
+        raw=await call('tavily',d,'POST','https://api.tavily.com/search',headers={'Authorization':'Bearer '+k},json={'query':query,'search_depth':'basic','max_results':5,'include_answer':False,'include_raw_content':False,'auto_parameters':False})
+        p['webReferences']=[{'title':text(x.get('title'),180),'url':safe_url(x.get('url','')),'snippet':text(x.get('content'),500)} for x in raw.get('results',[])[:5] if safe_url(x.get('url',''))]
+        p['webChecked']=stamp();p.pop('id',None);return patch(d,r,p)
     @app.post('/api/prospect/{rid}/convert')
     def convert(rid:str,c=Depends(ctx)):
         role(c);d,u,_=c
