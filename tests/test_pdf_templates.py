@@ -29,3 +29,32 @@ def test_templates_reject_invalid_pdf_and_keep_standard():
     r=upload(c);assert r.status_code==200,r.text;tid=r.json()['id'];assert c.post('/api/pdf-templates/'+tid+'/preview',json={}).status_code==422
     assert c.delete('/api/pdf-templates/'+tid).status_code==200
     assert c.get('/api/v16/brand/preview.pdf').status_code==200
+
+def test_custom_shared_pdf_uses_selected_template_and_keeps_snapshot():
+    from test_v17 import record
+    c,_,_=account();other,_,_=account()
+    tid=upload(c,[slot('client'),slot('price',y=20),slot('custom',y=30,label='Garantia')]).json()['id']
+    lead=record(c,'leads',{'name':'Cliente Exemplo','phone':'81999990000'})
+    eq=record(c,'equipment',{'name':'Painel','price':500,'stock':10})
+    q=c.post('/api/v17/quotes',json={'leadId':lead,'kwp':3,'items':[{'equipmentId':eq,'quantity':2}]}).json()
+    share='/api/v17/quotes/'+q['id']+'/share'
+    result=c.post(share,json={'templateId':tid,'custom':{'Garantia':'12 anos'}});assert result.status_code==200,result.text
+    token=result.json()['path'].split('#')[1];headers={'x-quote-token':token}
+    public='/api/v17/public/quote/pdf'
+    pdf=c.get(public,headers=headers);assert pdf.status_code==200
+    txt=PdfReader(BytesIO(pdf.content)).pages[0].extract_text()
+    assert 'Cliente Exemplo' in txt and '12 anos' in txt and 'R$ 1.000,00' in txt
+    assert c.post('/api/v23/public/quote/activity?first=true',headers=headers).status_code==200
+    assert c.get('/api/v17/quotes/'+q['id']).json()['activity']['views']==1
+    assert c.post(share,json={'templateId':tid}).status_code==422
+    assert c.get(public,headers=headers).content==pdf.content
+    assert c.delete('/api/pdf-templates/'+tid).status_code==200
+    assert c.get(public,headers=headers).content==pdf.content
+    assert other.post(share,json={}).status_code==404
+    standard=c.post(share,json={});assert standard.status_code==200,standard.text
+    assert c.get(public,headers=headers).status_code==401
+    new_headers={'x-quote-token':standard.json()['path'].split('#')[1]}
+    assert c.get(public,headers=new_headers).content.startswith(b'%PDF')
+    assert c.get(public,headers=new_headers).content!=pdf.content
+    assert c.delete(share).status_code==200
+    assert c.get(public,headers=new_headers).status_code==401

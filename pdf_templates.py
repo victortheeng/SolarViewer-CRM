@@ -10,7 +10,7 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from PIL import Image
 
-FIELDS = {'client':'Cliente','seller':'Vendedor responsável','company':'Empresa','city':'Cidade / UF','address':'Endereço','consumption':'Consumo mensal','kwp':'Potência instalada','generation':'Geração mensal estimada','panels':'Quantidade de módulos','modules':'Módulos selecionados','inverters':'Inversores selecionados','roof':'Tipo de telhado','price':'Valor da proposta','payment':'Condições de pagamento','date':'Data da proposta','custom':'Campo personalizado'}
+FIELDS = {'client':'Cliente','phone':'Telefone / WhatsApp','email':'E-mail','seller':'Vendedor responsável','company':'Empresa','city':'Cidade / UF','address':'Endereço','consumption':'Consumo mensal','kwp':'Potência instalada','generation':'Geração mensal estimada','panels':'Quantidade de módulos','modules':'Módulos selecionados','inverters':'Inversores selecionados','roof':'Tipo de telhado','price':'Valor da proposta','payment':'Condições de pagamento','date':'Data da proposta','custom':'Campo personalizado'}
 LOCK=threading.Lock()
 MAX_PAGES=10
 MAX_FILE=8*1024*1024-65536
@@ -86,7 +86,7 @@ def proposal_values(p,client,brand,org,seller,day,snapshot):
         kwp,hsp,loss=float(p['kwp']),float(p['hsp']),float(p['losses'])
         if all(map(math.isfinite,(kwp,hsp,loss))) and kwp>=0 and 0<hsp<=10 and 0<=loss<1:gen=kwp*hsp*30*(1-loss)
     except (KeyError,TypeError,ValueError):pass
-    return {'client':client.get('name'),'seller':seller,'company':brand.get('displayName') or org,'city':' / '.join(filter(None,[client.get('city'),client.get('state')])),'address':client.get('address'),'consumption':unit(p.get('consumption') or client.get('consumption'),'kWh/mês',0),'kwp':unit(p.get('kwp'),'kWp',2),'generation':unit(gen,'kWh/mês',0),'panels':num(p.get('panels'),0),'modules':equipment(('módulo','modulo','painel'),'moduleModel'),'inverters':equipment(('inversor',),'inverter'),'roof':p.get('roof'),'price':'R$ '+num(p.get('price')),'payment':p.get('paymentTerms'),'date':day}
+    return {'client':client.get('name'),'phone':client.get('phone'),'email':client.get('email'),'seller':seller,'company':brand.get('displayName') or org,'city':' / '.join(filter(None,[client.get('city'),client.get('state')])) or (snapshot or {}).get('deliveryCity'),'address':client.get('address'),'consumption':unit(p.get('consumption') or client.get('consumption'),'kWh/mês',0),'kwp':unit(p.get('kwp'),'kWp',2),'generation':unit(gen,'kWh/mês',0),'panels':num(p.get('panels'),0),'modules':equipment(('módulo','modulo','painel'),'moduleModel'),'inverters':equipment(('inversor',),'inverter'),'roof':(snapshot or {}).get('roofType') or p.get('roof'),'price':'R$ '+num(p.get('price')),'payment':p.get('paymentTerms'),'date':day}
 
 def lines_for(text,font,size,width):
     lines=[]
@@ -185,11 +185,15 @@ def install(app,g):
         d,u,_=c;role(u,admin);t=find(d,u,tid)
         values={'client':'Cliente de exemplo','seller':'Vendedor exemplo','company':'Empresa exemplo','city':'Recife / PE','address':'Rua de exemplo, 100','consumption':'600 kWh/mês','kwp':'5,50 kWp','generation':'594 kWh/mês','panels':'10','modules':'10 × Módulo 550 W','inverters':'1 × Inversor 5 kW','roof':'Cerâmico','price':'R$ 25.000,00','payment':'Condições ilustrativas','date':'01/01/2026'}
         return document(t,values,body,True)
-    @app.post('/api/pdf-templates/{tid}/proposal/{rid}')
-    def generate(tid:str,rid:str,body:Generate,c=Depends(ctx)):
-        d,u,_=c;role(u,commercial);t=find(d,u,tid);rec=get(d,u.org_id,'proposals',rid);g['v238_editable'](d,rec);p=json.loads(rec.body);client=json.loads(get(d,u.org_id,'leads',p['leadId']).body);org=d.get(g['Org'],u.org_id)
+    def render_proposal(d,u,tid,rid,body):
+        role(u,commercial);t=find(d,u,tid);rec=get(d,u.org_id,'proposals',rid);g['v238_editable'](d,rec);p=json.loads(rec.body);client=json.loads(get(d,u.org_id,'leads',p['leadId']).body);org=d.get(g['Org'],u.org_id)
         owner=client.get('owner');seller=''
         if owner:
             User=g['User'];match=d.scalar(select(User).where(User.org_id==u.org_id, (User.id==str(owner))|(User.email==str(owner))|(User.name==str(owner))).limit(1));seller=match.name if match else ''
         values=proposal_values(p,client,g['v16_brand'](d,u.org_id),org.name,seller,rec.created.strftime('%d/%m/%Y'),g['v17_snapshot'](d,u.org_id,rid))
-        return document(t,values,body)
+        return render(json.loads(t.pages),[Slot.model_validate(s) for s in json.loads(t.slots)],values,body.custom)
+    g['sv299_render_proposal_template']=render_proposal
+    @app.post('/api/pdf-templates/{tid}/proposal/{rid}')
+    def generate(tid:str,rid:str,body:Generate,c=Depends(ctx)):
+        d,u,_=c;raw=render_proposal(d,u,tid,rid,body)
+        return Response(raw,media_type='application/pdf',headers={'Content-Disposition':'attachment; filename="proposta-personalizada.pdf"','Cache-Control':'private, no-store'})

@@ -5,9 +5,13 @@ from decimal import Decimal, ROUND_HALF_UP
 from fastapi import Depends, HTTPException, Request, UploadFile, File
 from fastapi.responses import Response, FileResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import Column, String, Text, DateTime, Integer, LargeBinary, select, update
+from sqlalchemy import Column, String, Text, DateTime, Integer, LargeBinary, select, update, delete
 from sqlalchemy.exc import IntegrityError
 from PIL import Image, ImageOps, UnidentifiedImageError
+from pdf_templates import Generate
+class ShareDocument(Generate):
+    templateId:str|None=Field(default=None,min_length=1,max_length=80)
+
 
 class Item(BaseModel):
     equipmentId:str=Field(min_length=1,max_length=80)
@@ -79,6 +83,12 @@ def install(app,g):
         __tablename__='v17_handoffs';id=Column(String,primary_key=True);org_id=Column(String,nullable=False);body=Column(Text,nullable=False)
     class Link(Base):
         __tablename__='v17_quote_links';digest=Column(String,primary_key=True);org_id=Column(String,index=True);quote_id=Column(String,index=True);expires=Column(DateTime);used=Column(Integer,default=0,nullable=False);revoked=Column(Integer,default=0,nullable=False);accepted=Column(Text,default='')
+    class SharedPDF(Base):
+        __tablename__='sv299_shared_pdfs'
+        digest=Column(String,primary_key=True)
+        org_id=Column(String,index=True,nullable=False)
+        quote_id=Column(String,index=True,nullable=False)
+        content=Column(LargeBinary,nullable=False)
     class Activity(Base):
         __tablename__="v23_quote_activity";id=Column(String,primary_key=True);org_id=Column(String,index=True,nullable=False);expires=Column(DateTime,nullable=False);shared=Column(DateTime);delivered=Column(DateTime);last_view=Column(DateTime);last_active=Column(DateTime);views=Column(Integer,default=0,nullable=False)
     class ValidityWindow(Base):
@@ -117,6 +127,10 @@ def install(app,g):
             d.add(IssuedPDF(id=p.id,org_id=p.org_id,content=raw));d.flush()
         return raw
     g['v238_pdf_bytes']=pdf_bytes
+    def revoke_links(d,oid,rid):
+        d.execute(update(Link).where(Link.org_id==oid,Link.quote_id==rid,Link.used==0).values(revoked=1))
+        revoked=select(Link.digest).where(Link.org_id==oid,Link.quote_id==rid,Link.revoked==1)
+        d.execute(delete(SharedPDF).where(SharedPDF.org_id==oid,SharedPDF.quote_id==rid,SharedPDF.digest.in_(revoked)))
     def validity_days(d,oid):
         return g['v250_proposal_timing'](d,oid).validityDays
     def init_validity(d,p):
@@ -183,7 +197,7 @@ def install(app,g):
         if json.loads(p.body).get("status") not in {"Rascunho","Enviada","Pendente","Em negociação"}:raise HTTPException(409,"Proposta não disponível para renovação.")
         a=activity(d,p);days=validity_days(d,u.org_id);a.expires=utc()+timedelta(days=days);a.last_active=None;d.merge(ValidityWindow(id=p.id,org_id=u.org_id,days=days));issued=d.get(IssuedPDF,rid);
         if issued and issued.org_id==u.org_id:d.delete(issued)
-        d.execute(update(Link).where(Link.org_id==u.org_id,Link.quote_id==rid,Link.used==0).values(revoked=1));audit(d,u,u.org_id,"quote.renew",{"id":rid});d.commit();return quote_stats(p,a)
+        revoke_links(d,u.org_id,rid);audit(d,u,u.org_id,"quote.renew",{"id":rid});d.commit();return quote_stats(p,a)
     def photo(d,oid,rid):
         x=d.get(Photo,rid);return x if x and x.org_id==oid else None
     @app.get('/api/v17/catalog')
@@ -380,17 +394,22 @@ def install(app,g):
         if x.get('status') not in {'Rascunho','Enviada','Pendente','Em negociação','Aprovada'}:raise HTTPException(409,'Proposta indisponível.')
         pdf_bytes(d,p,True);x['status']='Aprovada';p.body=json.dumps(x,ensure_ascii=False);p.updated=utc();lead=get(d,u.org_id,'leads',s['leadId']);ld=json.loads(lead.body);ld['stage']='Fechado';ld['leadBoard']='converted';ld['value']=s['price'];lead.body=json.dumps(ld,ensure_ascii=False);lead.updated=utc();d.flush();result=handoff(rid,c);d.commit();return result
     @app.post('/api/v17/quotes/{rid}/share')
-    def share(rid:str,c=Depends(ctx)):
+    def share(rid:str,body:ShareDocument|None=None,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager','seller'});p,s=safe_quote(d,u,rid)
         if json.loads(p.body).get('status') not in {'Rascunho','Enviada','Pendente','Em negociação'}:raise HTTPException(409,'Proposta não disponível para compartilhamento.')
         a=activity(d,p)
         if a.expires<=utc():raise HTTPException(409,'Proposta vencida. Renove antes de compartilhar.')
-        pdf_bytes(d,p,True);a.shared=utc();data=json.loads(p.body);data['status']='Enviada';p.body=json.dumps(data,ensure_ascii=False)
-        d.execute(update(Link).where(Link.org_id==u.org_id,Link.quote_id==rid,Link.used==0).values(revoked=1));token=secrets.token_urlsafe(36)
-        d.add(Link(digest=hashlib.sha256(token.encode()).hexdigest(),org_id=u.org_id,quote_id=rid,expires=a.expires));audit(d,u,u.org_id,'quote.share',{'id':rid});d.commit();return {'path':'/proposta#'+token}
+        # Render before revoking an existing link: a bad mapping must not invalidate it.
+        raw=g['sv299_render_proposal_template'](d,u,body.templateId,rid,body) if body and body.templateId else pdf_bytes(d,p,True)
+        if len(raw)>16*1024*1024:raise HTTPException(422,'PDF gerado acima de 16 MB. Reduza o tamanho do modelo.')
+        a.shared=utc();data=json.loads(p.body);data['status']='Enviada';p.body=json.dumps(data,ensure_ascii=False)
+        revoke_links(d,u.org_id,rid);token=secrets.token_urlsafe(36);digest=hashlib.sha256(token.encode()).hexdigest()
+        d.add(Link(digest=digest,org_id=u.org_id,quote_id=rid,expires=a.expires))
+        d.add(SharedPDF(digest=digest,org_id=u.org_id,quote_id=rid,content=raw))
+        audit(d,u,u.org_id,'quote.share',{'id':rid,'templateId':body.templateId if body else None});d.commit();return {'path':'/proposta#'+token}
     @app.delete('/api/v17/quotes/{rid}/share')
     def revoke(rid:str,c=Depends(ctx)):
-        d,u,_=c;role(u,{'owner','admin','manager','seller'});safe_quote(d,u,rid);d.execute(update(Link).where(Link.org_id==u.org_id,Link.quote_id==rid,Link.used==0).values(revoked=1));d.commit();return {'ok':True}
+        d,u,_=c;role(u,{'owner','admin','manager','seller'});safe_quote(d,u,rid);revoke_links(d,u.org_id,rid);d.commit();return {'ok':True}
     def access(d,req):
         t=req.headers.get('x-quote-token','');l=d.get(Link,hashlib.sha256(t.encode()).hexdigest()) if 32<=len(t)<=100 else None
         if not l or l.revoked or l.expires<=utc() or not g['paid_access'](d,l.org_id):raise HTTPException(401,'Link inválido ou expirado.')
@@ -411,7 +430,9 @@ def install(app,g):
         d.commit();return {'ok':True}
     @app.get('/api/v17/public/quote/pdf')
     def public_pdf(req:Request,d=Depends(db)):
-        l,p,s=access(d,req);raw=pdf_bytes(d,p,True);d.commit()
+        l,p,s=access(d,req);stored=d.get(SharedPDF,l.digest)
+        raw=stored.content if stored and stored.org_id==l.org_id and stored.quote_id==p.id else pdf_bytes(d,p,True)
+        d.commit()
         return Response(raw,media_type='application/pdf',headers={'Cache-Control':'private, no-store','Content-Disposition':'inline; filename="proposta.pdf"','X-Content-Type-Options':'nosniff'})
     @app.post('/api/v17/public/quote/accept')
     def accept_disabled(req:Request,d=Depends(db)):
