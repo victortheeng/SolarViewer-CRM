@@ -213,3 +213,30 @@ html[data-theme=dark] .sv-heat-unseen{--heat-bg:#242d3b;--heat-ink:#bac6d9}
 .ft-product-photo img[data-ft-photo]+span{display:none}
 .ft-available{display:flex!important;align-items:center;gap:8px;align-self:end;padding:10px 0}
 .ft-available input{width:auto!important;flex:none}
+
+/* Fortlev kit showcase — same catalogue card foundation */
+.ft-kit-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,252px),1fr));gap:16px;margin-top:16px}
+.ft-kit-card{display:flex;flex-direction:column;overflow:hidden;min-width:0}
+.ft-kit-image{position:relative;overflow:hidden;height:184px;background:var(--surface,#171c28)}
+.ft-kit-image img[data-ft-kit-photo]{width:100%;height:100%;object-fit:contain;display:block;padding:16px;background:#fff}
+.ft-kit-image img[data-ft-kit-photo]+span{display:none}
+.ft-kit-image-label{position:absolute;bottom:8px;left:8px;background:rgba(20,24,34,.82);color:#fff;padding:4px 8px;border-radius:5px;font-size:10px}
+.ft-kit-card .v17-productbody{display:flex;flex:1;flex-direction:column;gap:6px}
+.ft-kit-card h3{margin:0 0 3px}
+.ft-kit-specs{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+.ft-kit-specs span{border:1px solid var(--border,rgba(127,127,127,.25));border-radius:6px;padding:5px 8px;font-size:12px;font-weight:600}
+.ft-kit-spec-label{font-size:10px!important;letter-spacing:.08em;opacity:.7;margin-top:4px}
+.ft-kit-description{font-size:12px;line-height:1.45;margin:0;overflow-wrap:anywhere}
+.ft-kit-value{display:block;font-size:20px;margin-top:8px}
+.ft-kit-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:10px}
+.ft-kit-actions .btn{flex:1;white-space:normal}
+.ft-kit-best{border-color:rgba(239,126,40,.65)!important}
+.ft-kit-selected{outline:2px solid var(--accent,#7956db);outline-offset:-2px}
+.ft-kit-detail{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;margin-bottom:20px}
+.ft-kit-detail .ft-kit-image{height:240px;border-radius:10px}
+.ft-kit-detail-info p{margin:8px 0}
+.ft-kit-component-list>div{display:flex;align-items:baseline;gap:14px;padding:12px 0;border-bottom:1px solid var(--border,rgba(127,127,127,.2))}
+.ft-kit-component-list small{display:block;opacity:.7;margin-top:3px}
+.ft-inline-detail{border-top:1px solid var(--border,rgba(127,127,127,.2));padding-top:10px;margin-top:10px;font-size:12px}
+.ft-inline-detail p{margin:5px 0}
+@media(max-width:600px){.ft-kit-detail{grid-template-columns:1fr}.ft-kit-image{height:160px}}

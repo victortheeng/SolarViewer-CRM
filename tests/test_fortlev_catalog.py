@@ -220,3 +220,22 @@ def test_kit_optional_city_and_surface():
         return httpx.Response(200,json=[])
     a=PartnerAPI("test","test",httpx.MockTransport(handler))
     assert a.candidates(5,1,"127",None,None)==[]
+
+
+def test_kit_images_prefer_official_inverter_and_keep_composition():
+    from fortlev_catalog import kit_candidate
+    order={"final_price":12345,"freight_value":200,"expiring_date":"2026-12-03","pv_kits":[{"power":5.58,"display_images":[{"path":"https://cdn.example.com/kit.jpg"}],"pv_kit_components":[{"component":{"id":"mod","name":"Painel","family":"module","image":{"path":"https://cdn.example.com/mod.jpg"}},"quantity":9},{"component":{"id":"inv","name":"Inversor","family":"inverter","image":{"path":"https://cdn.example.com/inv.jpg"}},"quantity":1},{"component":{"id":"rail","name":"Trilho","family":"structure"},"quantity":2}]}]}
+    p=kit_candidate(order)
+    assert p["imageUrl"]=="https://cdn.example.com/inv.jpg"
+    assert p["hasPhoto"] and p["imageLabel"]=="Foto do inversor"
+    assert p["imageUrls"]==["https://cdn.example.com/inv.jpg","https://cdn.example.com/mod.jpg","https://cdn.example.com/kit.jpg"]
+    assert len(p["components"])==3 and p["panels"]==9
+    assert p["freight"]==200 and p["price"]==12345
+
+def test_kit_image_fallback_catalogue_and_missing():
+    from fortlev_catalog import kit_candidate
+    order={"final_price":1000,"pv_kits":[{"power":2,"pv_kit_components":[{"component":{"id":"m","name":"Painel","family":"module"},"quantity":4},{"component":{"id":"i","name":"Inversor","family":"inverter"},"quantity":1}]}]}
+    p=kit_candidate(order,{"m":"https://cdn.example.com/m.jpg","i":"javascript:alert(1)"})
+    assert p["imageUrl"]=="https://cdn.example.com/m.jpg" and p["imageLabel"]=="Foto do módulo"
+    p=kit_candidate(order)
+    assert not p["hasPhoto"] and p["imageUrl"] is None

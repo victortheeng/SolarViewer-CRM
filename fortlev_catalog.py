@@ -25,7 +25,7 @@ def numeric(v, positive=False):
         return n if math.isfinite(n) and (n>0 if positive else n>=0) else None
     except (ValueError,TypeError,OverflowError):return None
 def image_url(value):
-    path=obj(value).get("path")
+    path=value if isinstance(value,str) else obj(value).get("path")
     if not isinstance(path,str) or not path.strip():return None
     path=path.strip()
     if any(ord(x)<32 for x in path) or "\\" in path:return None
@@ -184,7 +184,8 @@ class PartnerAPI:
     def candidates(self,power,phase,voltage,city,surface):
         return self.call("POST","/order/",json={"target_power":power,"phase":phase,"voltage":voltage,**({"brazilian_city":city} if city else {}),**({"surface":surface} if surface else {})})
 
-def kit_candidate(order):
+def kit_candidate(order,catalog_images=None):
+    catalog_images=catalog_images or {}
     kits=order.get("pv_kits") or []
     if len(kits)!=1:return None
     k=obj(kits[0]);price=numeric(order.get("final_price"),True);power=numeric(k.get("power") or order.get("power"),True)
@@ -193,10 +194,16 @@ def kit_candidate(order):
     for line in k.get("pv_kit_components") or []:
         c=obj(line.get("component"));q=numeric(line.get("quantity"),True)
         if not c.get("id") or not c.get("name") or q is None or q!=int(q):return None
-        components.append({"id":ident(c),"name":str(c["name"]),"kind":KINDS.get(c.get("family"),"Outros"),"quantity":int(q),"brand":str(obj(c.get("manufacturer")).get("name") or "")})
+        components.append({"id":ident(c),"name":str(c["name"]),"kind":KINDS.get(c.get("family"),"Outros"),"quantity":int(q),"brand":str(obj(c.get("manufacturer")).get("name") or ""),"imageUrl":image_url(c.get("image")) or image_url(catalog_images.get(ident(c)))})
     if not components or not any(x["kind"]=="Inversor" for x in components) or not any(x["kind"]=="Módulo" for x in components):return None
+    photos=[]
+    for kind,label in (("Inversor","Foto do inversor"),("Módulo","Foto do módulo")):
+        photos.extend((x["imageUrl"],label) for x in components if x["kind"]==kind and x["imageUrl"])
+    photos.extend((url,"Imagem oficial do kit") for v in (k.get("display_images") or []) if (url:=image_url(v)))
+    photos.extend((x["imageUrl"],"Foto de componente") for x in components if x["imageUrl"])
+    image_urls=list(dict.fromkeys(url for url,label in photos))
     # The order total is authoritative. Component unit_price is not in all schema versions.
-    return {"name":"Kit Fortlev • "+str(power)+" kWp","kind":"Kit fotovoltaico","supplier":"Fortlev Solar","source":"fortlev-kit","power":power*1000,"price":price,"stock":1,"hasPhoto":False,"imageUrls":[x for v in (k.get("display_images") or []) if (x:=image_url(v))],"components":components,"inverter":", ".join(x["name"] for x in components if x["kind"]=="Inversor"),"module":", ".join(x["name"] for x in components if x["kind"]=="Módulo"),"panels":sum(x["quantity"] for x in components if x["kind"]=="Módulo"),"freight":numeric(order.get("freight_value")),"validUntil":order.get("expiring_date"),"stockVerified":False}
+    return {"name":"Kit Fortlev • "+str(power)+" kWp","kind":"Kit fotovoltaico","supplier":"Fortlev Solar","source":"fortlev-kit","power":power*1000,"price":price,"stock":1,"hasPhoto":bool(photos),"imageUrl":image_urls[0] if image_urls else None,"imageLabel":photos[0][1] if photos else None,"imageUrls":image_urls,"components":components,"inverter":", ".join(x["name"] for x in components if x["kind"]=="Inversor"),"module":", ".join(x["name"] for x in components if x["kind"]=="Módulo"),"panels":sum(x["quantity"] for x in components if x["kind"]=="Módulo"),"freight":numeric(order.get("freight_value")),"validUntil":order.get("expiring_date"),"stockVerified":False}
 
 class Credentials(BaseModel):
     username:str=Field(min_length=3,max_length=200)
@@ -381,9 +388,14 @@ def install(app,g):
         orders=remote(lambda:a.candidates(body.power,body.phase,body.voltage,city_id,body.surface or None))
         if not isinstance(orders,list):raise HTTPException(502,"Resposta de kits inesperada.")
         result=[]
+        catalog_images={}
+        # Cached catalog belongs to this organization; image matching is by component ID.
+        for key,entry in list(cache.items()):
+            if key.startswith(u.org_id+":catalog:"):
+                catalog_images.update({p["externalId"]:p["imageUrl"] for p in entry[1] if p.get("imageUrl")})
         for order in orders[:100]:
             if not isinstance(order,dict):continue
-            p=kit_candidate(order)
+            p=kit_candidate(order,catalog_images)
             if p is None:continue
             p.update(id="ftk-"+uuid.uuid4().hex,expiresAt=time.time()+900,selection=body.model_dump())
             d.add(Candidate(id=p["id"],org_id=u.org_id,body=json.dumps(p,ensure_ascii=False)));result.append(p)
