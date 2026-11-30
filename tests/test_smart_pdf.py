@@ -65,7 +65,7 @@ def image_pages():
         p=out.new_page(width=595,height=842);p.insert_image(p.rect,pixmap=pix)
         p=out.new_page(width=595,height=842)
         p.draw_rect(fitz.Rect(40,40,555,800),color=None,fill=(0.1,0.4,0.7))
-        return out.tobytes()
+        return out.tobytes(garbage=4,deflate=True)
 
 def test_smart_mixed_pdf_ocr_and_image_only_pages():
     c,_,_=account();r=smart(c,image_pages());assert r.status_code==200,r.text
