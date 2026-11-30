@@ -117,10 +117,12 @@ def test_select_pages_without_ocr_on_fixed_pages(monkeypatch):
     slots=t['slots']+[dict(t['slots'][0],page=2)]
     assert c.put('/api/pdf-templates/'+t['id'],json={'name':'Somente primeira','slots':slots}).status_code==422
 
-def test_page_selection_ui():
+def test_automatic_import_ui():
     from pathlib import Path
     js=(Path(__file__).resolve().parents[1]/'static'/'app.js').read_text()
-    assert 'data-pdt-page-choice' in js and "form.set('selectedPages'" in js
+    assert 'data-pdt-page-choice' not in js
+    assert "form.set('selectedPages'" not in js
+    assert "form.set('reviewUnknown','true')" in js
 
 def test_review_unknown_data_without_losing_template():
     c,_,_=account()
@@ -143,3 +145,15 @@ def test_review_unknown_data_without_losing_template():
     assert not saved.json()['reviewRequired']
     assert c.get('/api/pdf-templates').json()[0]['mapped']
     assert c.post(share,json={'templateId':t['id']}).status_code==200
+
+
+def test_auto_import_preserves_image_only_page():
+    import base64
+    from pdf_templates import rasterize
+    c,_,_=account();raw=image_pages()
+    r=c.post('/api/pdf-templates',files={'file':('modelo.pdf',raw,'application/pdf')},data={'name':'Automatico','mode':'smart','reviewUnknown':'true'})
+    assert r.status_code==200,r.text
+    t=r.json();assert not t['reviewRequired']
+    assert t['fixedPages']==[3]
+    assert {'client','price','phone','kwp'}<={s['key'] for s in t['slots']}
+    assert c.get('/api/pdf-templates/'+t['id']+'/page/3').content==base64.b64decode(rasterize(raw)[2]['jpeg'])
