@@ -195,9 +195,10 @@ def install(app,g):
         pages=rasterize(raw)
         if review_items is not None:
             pages[0]['reviewMode']=True
-        if selected is not None:
+        if mode=='smart':
+            variable_pages={s['page'] for s in suggested}
             for n,p in enumerate(pages,1):
-                if n not in selected:p['fixed']=True
+                if (selected is not None and n not in selected) or (selected is None and n not in variable_pages):p['fixed']=True
         try:slots=validated_slots(json.loads(mapping),len(pages))
         except (ValueError,TypeError):raise HTTPException(422,'Arquivo de mapeamento inválido.') from None
         t=Template(org_id=u.org_id,name=name.strip(),pages=json.dumps(pages),count=str(len(pages)),slots=json.dumps([s.model_dump() for s in slots]));d.add(t);d.flush();audit(d,u,u.org_id,'pdf_template.create',{'id':t.id});d.commit();result=meta(t)
