@@ -121,3 +121,25 @@ def test_page_selection_ui():
     from pathlib import Path
     js=(Path(__file__).resolve().parents[1]/'static'/'app.js').read_text()
     assert 'data-pdt-page-choice' in js and "form.set('selectedPages'" in js
+
+def test_review_unknown_data_without_losing_template():
+    c,_,_=account()
+    files={'file':('modelo.pdf',example(unknown=True),'application/pdf')}
+    result=c.post('/api/pdf-templates',files=files,data={'name':'Revisao','mode':'smart','reviewUnknown':'true'})
+    assert result.status_code==200,result.text
+    t=result.json();assert t['reviewRequired'] and any(s['key']=='review' for s in t['slots'])
+    assert any('CPF' in x['text'] for x in t['reviewItems'])
+    assert not c.get('/api/pdf-templates').json()[0]['mapped']
+    assert 'reviewItems' not in c.get('/api/pdf-templates/'+t['id']).json()
+    assert c.post('/api/pdf-templates/'+t['id']+'/preview',json={}).status_code==422
+    lead=record(c,'leads',{'name':'Cliente Atual','phone':'81999991111'})
+    eq=record(c,'equipment',{'name':'Painel','price':500,'stock':10})
+    q=c.post('/api/v17/quotes',json={'leadId':lead,'kwp':3,'items':[{'equipmentId':eq,'quantity':2}]}).json()
+    share='/api/v17/quotes/'+q['id']+'/share'
+    assert c.post(share,json={'templateId':t['id']}).status_code==422
+    slots=[s for s in t['slots'] if s['key']!='review']
+    saved=c.put('/api/pdf-templates/'+t['id'],json={'name':'Revisao','slots':slots})
+    assert saved.status_code==200,saved.text
+    assert not saved.json()['reviewRequired']
+    assert c.get('/api/pdf-templates').json()[0]['mapped']
+    assert c.post(share,json={'templateId':t['id']}).status_code==200
