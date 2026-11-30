@@ -117,30 +117,8 @@ def osm_companies(raw,b):
         p['score']=score(p);results.append(p)
     return sorted(results,key=lambda p:(bool(p['phone'])+bool(p['website'])+bool(p['address']),p['name']),reverse=True)[:10]
 def tavily_companies(raw,b):
-    out=[];seen=set();city=normalized(b.city)
-    for x in raw.get('results',[])[:20]:
-        if not isinstance(x,dict):continue
-        url=safe_url(x.get('url',''));title=text(x.get('title'),180).strip();snippet=text(x.get('content'),1000)
-        if not url or not title:continue
-        evidence=normalized(title+' '+snippet)
-        # Require city/state evidence; a street named Paulista is not the municipality.
-        if city not in evidence:continue
-        if not re.search(r'\b'+re.escape(city)+r'\s*[,/\-–—]?\s*'+b.uf.casefold()+r'\b',evidence) and not re.search(r'\b'+re.escape(city)+r'\b',normalized(title)):continue
-        if re.search(r'\bavenida paulista\b',evidence) and not re.search(r'\bpaulista\s*[,/\-–—]?\s*pe\b',evidence):continue
-        name=re.split(r'\s+[–—|]\s+|\s+-\s+| na TotalPass\b| no Wellhub\b',title,1,flags=re.I)[0].strip()
-        if len(name)<2 or re.search(r'\b(lista de|melhores|top \d+|encontre|resultados de|guia de|quais)\b',normalized(name)):continue
-        identity=normalized(name)
-        if identity in seen:continue
-        seen.add(identity)
-        phones=list(dict.fromkeys(re.findall(r'(?<!\d)(?:\+55\s*)?\(?[1-9]\d\)?\s*(?:9\d{4}|\d{4})[-.\s]?\d{4}(?!\d)',snippet)))
-        phone=phones[0] if len(phones)==1 else ''
-        cnpjs=list(dict.fromkeys(cnpj_clean(v) for v in re.findall(r'(?<!\d)\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}(?!\d)',snippet)))
-        addresses=list(dict.fromkeys(re.findall(r'(?i)\b(?:Rua|Av\.|Avenida|Praça|Travessa|Rodovia)\s+[^.;\n]{3,170}',snippet)))
-        address=addresses[0] if len(addresses)==1 else ''
-        # A directory URL is a source, never automatically an official website.
-        p={'id':'web:'+hashlib.sha256(url.encode()).hexdigest()[:24],'name':name,'city':b.city,'uf':b.uf,'segment':b.segment,'address':text(address,250),'phone':phone,'email':'','cnpj':cnpjs[0] if len(cnpjs)==1 else '','website':'','source':url,'sourceName':'Tavily','snippet':snippet,'sourceTitle':title,'status':'Encontrada','verified':False,'searchOnly':True}
-        p['score']=score(p);out.append(p)
-    return out[:10]
+    from prospect_extract import extract
+    return extract(raw,b,safe_url,score)
 def install(app,g):
     Record=g['Record'];ctx=g['context']
     quota=Table('sv_prospect_quota',MetaData(),Column('key',String(100),primary_key=True),Column('used',Integer,nullable=False))
@@ -221,7 +199,7 @@ def install(app,g):
         if b.structured:
             companies=local[:10]
             if len(companies)>=10 or not b.web:return {'companies':companies,'source':'Base própria','notice':''}
-            digest='structured-v318:'+hashlib.sha256((normalized(b.segment)+'|'+normalized(b.city)+'|'+b.uf).encode()).hexdigest()
+            digest='structured-v319:'+hashlib.sha256((normalized(b.segment)+'|'+normalized(b.city)+'|'+b.uf).encode()).hexdigest()
             cached=None
             for row in rows(d,u,'prospect_cache'):
                 x=data(row)
@@ -231,9 +209,9 @@ def install(app,g):
                 cached=[];success=False
                 k=os.getenv('TAVILY_API_KEY')
                 if k:
-                    query=f'{b.segment} em {b.city} {b.uf} Brasil nome da empresa endereço telefone comercial'
+                    query=f'{b.segment} em {b.city} {b.uf} Brasil nome da empresa CNPJ razão social endereço telefone e-mail site oficial'
                     try:
-                        raw=await call('tavily',d,'POST','https://api.tavily.com/search',headers={'Authorization':'Bearer '+k},json={'query':query,'search_depth':'basic','max_results':20,'include_answer':False,'include_raw_content':False,'auto_parameters':False})
+                        raw=await call('tavily',d,'POST','https://api.tavily.com/search',headers={'Authorization':'Bearer '+k},json={'query':query,'search_depth':'basic','max_results':20,'include_answer':False,'include_raw_content':True,'auto_parameters':False})
                         cached=tavily_companies(raw,b);success=True
                     except HTTPException:notice='Tavily indisponível; consultando fonte pública alternativa.'
                 if len(cached)+len(companies)<10:
@@ -292,7 +270,7 @@ def install(app,g):
             match=next((p for p in cache.get('results',[]) if p.get('id')==b.resultId and p.get('searchOnly')),None)
             if match:
                 p=Prospect(**{k:v for k,v in match.items() if k in Prospect.model_fields and k!='status'}).model_dump()
-                p.update(resultId=b.resultId,sourceName=match.get('sourceName',''),snippet=match.get('snippet',''),sourceTitle=match.get('sourceTitle',''))
+                p.update(resultId=b.resultId,sourceName=match.get('sourceName',''),snippet=match.get('snippet',''),sourceTitle=match.get('sourceTitle',''),fieldSources=match.get('fieldSources',{}),legalName=match.get('legalName',''),tradeName=match.get('tradeName',''))
                 return new(d,u,p)
         raise HTTPException(404,'Resultado não encontrado ou expirado. Repita a pesquisa.')
     @app.post('/api/prospect/{rid}/contact-log')
