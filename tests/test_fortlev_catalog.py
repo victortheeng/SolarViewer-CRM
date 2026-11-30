@@ -99,3 +99,30 @@ def test_api_routes_and_excel_tenant_isolation(monkeypatch):
     assert c.post("/api/fortlev/import-catalog",data={"supplier":"Distribuidor X"},files=files).json()["updated"]==1
     assert any(x["sku"]=="AA" for x in c.get("/api/v17/catalog").json())
     assert not any(x["sku"]=="AA" for x in other.get("/api/v17/catalog").json())
+
+
+def test_secure_connect_credentials(monkeypatch):
+    from helpers_v5 import test_account as account
+    from fortlev_catalog import PartnerAPI
+    from cryptography.fernet import Fernet
+    import server
+    monkeypatch.setattr(server,"FERNET",Fernet(Fernet.generate_key()))
+    monkeypatch.delenv("FORTLEV_ORG_ID",raising=False)
+    c,oid,_=account();other,_,_=account()
+    def login(self):
+        self.token="test-only";self.city={"distribution_center":"cd"}
+    monkeypatch.setattr(PartnerAPI,"login",login)
+    monkeypatch.setattr(PartnerAPI,"pages",lambda self,path,params=None:[{"id":"abc","name":"Painel","code":"SKU","family":"module","erp_infos":[{"distribution_center":"cd","is_active":True,"single_price":123,"available_to_reserve":4}]}])
+    response=c.post("/api/fortlev/connect",json={"username":"test@example.com","password":"mock-password"})
+    assert response.status_code==200,response.text
+    assert response.json()["configured"]
+    assert "mock-password" not in response.text
+    assert c.get("/api/fortlev/catalog").json()[0]["price"]==123
+    assert not other.get("/api/fortlev/status").json()["configured"]
+    with server.SessionLocal() as d:
+        assert server.read_secret(d,oid,"fortlev_password")=="mock-password"
+        from sqlalchemy import select
+        row=d.scalar(select(server.SecretSetting).where(server.SecretSetting.org_id==oid,server.SecretSetting.key=="fortlev_password"))
+        assert "mock-password" not in row.encrypted_value
+    assert c.delete("/api/fortlev/connect").status_code==200
+    assert not c.get("/api/fortlev/status").json()["configured"]
