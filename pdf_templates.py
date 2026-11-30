@@ -11,10 +11,10 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 from PIL import Image
 from smart_pdf_v300 import infer_and_scrub
 
-FIELDS = {'client':'Cliente','phone':'Telefone / WhatsApp','email':'E-mail','seller':'Vendedor responsável','company':'Empresa','city':'Cidade / UF','address':'Endereço','consumption':'Consumo mensal','kwp':'Potência instalada','generation':'Geração mensal estimada','panels':'Quantidade de módulos','modules':'Módulos selecionados','inverters':'Inversores selecionados','roof':'Tipo de telhado','price':'Valor da proposta','payment':'Condições de pagamento','date':'Data da proposta','custom':'Campo personalizado','review':'Campo a conferir'}
+FIELDS = {'client':'Cliente','phone':'Telefone / WhatsApp','email':'E-mail','seller':'Vendedor responsável','company':'Empresa','city':'Cidade / UF','address':'Endereço','consumption':'Consumo mensal','kwp':'Potência instalada','generation':'Geração mensal estimada','panels':'Quantidade de módulos','modules':'Módulos selecionados','inverters':'Inversores selecionados','roof':'Tipo de telhado','price':'Valor da proposta','payment':'Condições de pagamento','date':'Data da proposta','custom':'Campo personalizado','review':'Campo a conferir','connection':'Tipo de conexão','moduleWarranty':'Garantia dos módulos','inverterWarranty':'Garantia dos inversores','area':'Área necessária','cpf':'CPF'}
 LOCK=threading.Lock()
 MAX_PAGES=10
-MAX_FILE=8*1024*1024-65536
+MAX_FILE=12*1024*1024-65536
 
 class Slot(BaseModel):
     page:int=Field(ge=1,le=MAX_PAGES)
@@ -43,10 +43,44 @@ class Generate(BaseModel):
         if any(len(k)>80 or len(v)>500 for k,v in self.custom.items()):raise ValueError('Campo personalizado muito longo')
         return self
 
+PLACEHOLDERS={'cliente':'client','vendedor':'seller','telefone':'phone','email':'email','empresa':'company','cidade':'city','endereco':'address','cpf':'cpf','consumo':'consumption','conexao':'connection','potencia':'kwp','geracao':'generation','qtd_placas':'panels','modulos':'modules','inversores':'inverters','garantia_mod':'moduleWarranty','garantia_inv':'inverterWarranty','telhado':'roof','area':'area','valor_total':'price','pagamento':'payment','data':'date'}
+
+def placeholder_pdf(raw):
+    import fitz
+    slots=[]
+    try:
+        with fitz.open(stream=raw,filetype='pdf') as doc:
+            if doc.needs_pass or not 1<=len(doc)<=MAX_PAGES:raise ValueError('PDF inválido ou protegido.')
+            for n,page in enumerate(doc,1):
+                w,h=page.rect.width,page.rect.height
+                for block in page.get_text('dict',flags=fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES)['blocks']:
+                    for line in block.get('lines',[]):
+                        for span in line['spans']:
+                            for match in re.finditer(r'\[([a-zA-Z_][a-zA-Z_0-9]*)\]',span['text']):
+                                token=match.group(1)
+                                if token not in PLACEHOLDERS:raise ValueError('Variável desconhecida: ['+token+'].')
+                                rects=page.search_for(match.group(0),clip=fitz.Rect(span['bbox'])+(-1,-1,1,1))
+                                if not rects:raise ValueError('Variável não localizada: '+token)
+                                r=rects[0];size=span['size'];font=span['font'].lower()
+                                # Reserve free space to the right, without crossing adjacent cards.
+                                right=min(w-12,max(r.x1+3,w-24))
+                                if token in ('potencia','telhado'):right=min(right,w*.46)
+                                if token in ('geracao','area'):right=min(right,w*.93)
+                                for other in page.get_text('blocks'):
+                                    if other[0]>=r.x1 and other[1]<r.y1 and other[3]>r.y0:right=min(right,other[0]-2)
+                                left=max(0,r.x0-1.5);top=max(0,r.y0-1.5);bottom=min(h,r.y1+max(3,size*.35))
+                                slots.append(dict(page=n,key=PLACEHOLDERS[token],x=left/w*100,y=top/h*100,w=(max(r.x1+2,right)-left)/w*100,h=(bottom-top)/h*100,size=size,color='#%06x'%span['color'],bold=bool(span['flags']&16) or any(k in font for k in ('bold','black')),family='Times' if 'times' in font else 'Courier' if 'courier' in font else 'Helvetica',align='left'))
+                                page.add_redact_annot(r,fill=False,cross_out=False)
+                if any(s['page']==n for s in slots):page.apply_redactions(images=0,graphics=0,text=0)
+            if not slots:raise ValueError('Nenhuma variável encontrada. Insira campos de texto como [cliente] e [valor_total] no PDF.')
+            return doc.tobytes(garbage=4,deflate=True),slots
+    except ValueError as e:raise HTTPException(422,str(e)) from None
+    except Exception:raise HTTPException(422,'Não foi possível ler as variáveis do PDF.') from None
+
 def rasterize(raw):
     """Never preserve original PDF objects/attachments/scripts. Only compressed page images."""
     import pypdfium2 as pdfium
-    if not raw.startswith(b'%PDF-') or len(raw)>MAX_FILE:raise HTTPException(422,'Envie um PDF válido de até 7,9 MB.')
+    if not raw.startswith(b'%PDF-') or len(raw)>MAX_FILE:raise HTTPException(422,'Envie um PDF válido de até 11,9 MB.')
     pages=[];total=0
     try:
         with LOCK:
@@ -88,7 +122,7 @@ def proposal_values(p,client,brand,org,seller,day,snapshot):
         kwp,hsp,loss=float(p['kwp']),float(p['hsp']),float(p['losses'])
         if all(map(math.isfinite,(kwp,hsp,loss))) and kwp>=0 and 0<hsp<=10 and 0<=loss<1:gen=kwp*hsp*30*(1-loss)
     except (KeyError,TypeError,ValueError):pass
-    return {'client':client.get('name'),'phone':client.get('phone'),'email':client.get('email'),'seller':seller,'company':brand.get('displayName') or org,'city':' / '.join(filter(None,[client.get('city'),client.get('state')])) or (snapshot or {}).get('deliveryCity'),'address':client.get('address'),'consumption':unit(p.get('consumption') or client.get('consumption'),'kWh/mês',0),'kwp':unit(p.get('kwp'),'kWp',2),'generation':unit(gen,'kWh/mês',0),'panels':num(p.get('panels'),0),'modules':equipment(('módulo','modulo','painel'),'moduleModel'),'inverters':equipment(('inversor',),'inverter'),'roof':(snapshot or {}).get('roofType') or p.get('roof'),'price':'R$ '+num(p.get('price')),'payment':p.get('paymentTerms'),'date':day}
+    return {'client':client.get('name'),'phone':client.get('phone'),'email':client.get('email'),'seller':p.get('sellerName') or seller,'connection':(snapshot or {}).get('phases'),'moduleWarranty':p.get('moduleWarranty'),'inverterWarranty':p.get('inverterWarranty'),'area':unit(p.get('installationArea'),'m²',1),'cpf':client.get('cpf'),'company':brand.get('displayName') or org,'city':' / '.join(filter(None,[client.get('city'),client.get('state')])) or (snapshot or {}).get('deliveryCity'),'address':client.get('address'),'consumption':unit(p.get('consumption') or client.get('consumption'),'kWh/mês',0),'kwp':unit(p.get('kwp'),'kWp',2),'generation':unit(gen,'kWh/mês',0),'panels':num(p.get('panels'),0),'modules':equipment(('módulo','modulo','painel'),'moduleModel'),'inverters':equipment(('inversor',),'inverter'),'roof':(snapshot or {}).get('roofType') or p.get('roof'),'price':'R$ '+num(p.get('price')),'payment':p.get('paymentTerms'),'date':day}
 
 def lines_for(text,font,size,width):
     lines=[]
@@ -177,12 +211,12 @@ def install(app,g):
                 thumbs.append({'page':n,'jpeg':base64.b64encode(out.getvalue()).decode()})
         return Response(json.dumps({'pageCount':len(pages),'pages':thumbs}),media_type='application/json',headers={'Cache-Control':'private, no-store'})
     @app.post('/api/pdf-templates')
-    def upload(file:UploadFile=File(...),name:str=Form(...),mapping:str=Form('[]'),mode:Literal['manual','smart']=Form('manual'),selectedPages:str|None=Form(None),confirmFixed:bool=Form(False),reviewUnknown:bool=Form(False),c=Depends(ctx)):
+    def upload(file:UploadFile=File(...),name:str=Form(...),mapping:str=Form('[]'),mode:Literal['manual','smart','placeholders']=Form('manual'),selectedPages:str|None=Form(None),confirmFixed:bool=Form(False),reviewUnknown:bool=Form(False),c=Depends(ctx)):
         d,u,_=c;role(u,admin)
         if not name.strip() or len(name)>100:raise HTTPException(422,'Informe um nome de até 100 caracteres.')
         if d.scalar(select(func.count()).select_from(Template).where(Template.org_id==u.org_id))>=5:raise HTTPException(409,'Limite de cinco modelos por empresa.')
         raw=file.file.read(MAX_FILE+1)
-        if not raw.startswith(b'%PDF-') or len(raw)>MAX_FILE:raise HTTPException(422,'Envie um PDF válido de até 7,9 MB.')
+        if not raw.startswith(b'%PDF-') or len(raw)>MAX_FILE:raise HTTPException(422,'Envie um PDF válido de até 11,9 MB.')
         selected=None
         review_items=[] if mode=='smart' and reviewUnknown else None
         if mode=='smart':
@@ -192,10 +226,12 @@ def install(app,g):
                 except (ValueError,TypeError):raise HTTPException(422,'Seleção de páginas inválida.') from None
                 if not isinstance(selected,list):raise HTTPException(422,'Seleção de páginas inválida.')
             raw,suggested=infer_and_scrub(raw,selected,confirmFixed,review_items);mapping=json.dumps(suggested)
+        if mode=='placeholders':
+            raw,suggested=placeholder_pdf(raw);mapping=json.dumps(suggested)
         pages=rasterize(raw)
         if review_items is not None:
             pages[0]['reviewMode']=True
-        if mode=='smart':
+        if mode in ('smart','placeholders'):
             variable_pages={s['page'] for s in suggested}
             for n,p in enumerate(pages,1):
                 if (selected is not None and n not in selected) or (selected is None and n not in variable_pages):p['fixed']=True
