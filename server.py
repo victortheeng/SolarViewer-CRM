@@ -1183,6 +1183,8 @@ from v26_admin import install as install_v26_admin
 install_v26_admin(app,globals())
 from v272_excel import install as install_v272_excel
 install_v272_excel(app,globals())
+from prospecting import install as install_prospecting
+install_prospecting(app,globals())
 
 @app.middleware('http')
 async def security_headers(request:Request,call_next):
