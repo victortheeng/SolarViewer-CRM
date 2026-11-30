@@ -1,7 +1,7 @@
 """Detect labeled commercial fields and redact their original glyphs before rasterization.
 No external AI, no transfer of old customer information. Unsupported layouts fail closed.
 """
-import re, unicodedata
+import re, unicodedata, statistics, subprocess, csv, io
 import fitz
 from fastapi import HTTPException
 
@@ -31,7 +31,7 @@ def line_records(page):
     out=[]
     for block in page.get_text('rawdict',flags=fitz.TEXTFLAGS_RAWDICT & ~fitz.TEXT_PRESERVE_IMAGES)['blocks']:
         for line in block.get('lines',[]):
-            if abs(line['dir'][0]-1)>0.01:raise ValueError('Texto rotacionado exige importação manual.')
+            if abs(line['dir'][0]-1)>0.01:raise ValueError('Não foi possível interpretar texto rotacionado nesta proposta.')
             chars=[(ch,sp) for sp in line['spans'] for ch in sp['chars']]
             if not chars:continue
             s=''.join(ch['c'] for ch,_ in chars)
@@ -44,11 +44,34 @@ def label(s):
         m=re.match(re.escape(a)+r'\s*[:\-–—]\s*(?=\S)',n)
         if m:return k,m.end()+len(s)-len(s.lstrip())
     return None,None
-def ocr_page(page):
-    """OCR text boxes in page coordinates, not just extracted plain text."""
-    dirs=glob.glob('/usr/share/tesseract-ocr/*/tessdata')
-    kwargs={'tessdata':dirs[0]} if dirs else {}
-    return page.get_textpage_ocr(language='por+eng',dpi=200,full=True,**kwargs)
+def ocr_records(pix,w,h):
+    """Recognize image words locally and map bounding boxes to PDF points."""
+    result=subprocess.run(['tesseract','stdin','stdout','--dpi','200','-l','por+eng','--psm','3','tsv'],input=pix.tobytes('png'),stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=25,check=True)
+    sx,sy=w/pix.width,h/pix.height
+    groups={}
+    for row in csv.DictReader(io.StringIO(result.stdout.decode('utf-8-sig')),delimiter='\t'):
+        word=(row.get('text') or '').strip()
+        if row.get('level')!='5' or not word:continue
+        x,y,ww,hh=(int(row[k]) for k in ('left','top','width','height'))
+        if ww<=0 or hh<=0:continue
+        rect=fitz.Rect(x*sx,y*sy,(x+ww)*sx,(y+hh)*sy)
+        key=tuple(row[k] for k in ('block_num','par_num','line_num'))
+        groups.setdefault(key,[]).append((word,rect))
+    records=[]
+    for words in groups.values():
+        chars=[];pieces=[];bbox=fitz.Rect(words[0][1])
+        for word,rect in words:
+            size=max(6,min(72,rect.height*1.3))
+            sp={'size':size,'color':0,'font':'Helvetica','flags':0}
+            if chars:
+                prev=fitz.Rect(chars[-1][0]['bbox'])
+                chars.append(({'c':' ','bbox':(prev.x1,rect.y0,max(prev.x1,rect.x0),rect.y1)},sp))
+            for i,ch in enumerate(word):
+                x0=rect.x0+rect.width*i/len(word);x1=rect.x0+rect.width*(i+1)/len(word)
+                chars.append(({'c':ch,'bbox':(x0,rect.y0,x1,rect.y1)},sp))
+            pieces.append(word);bbox|=rect
+        records.append((bbox,' '.join(pieces),chars))
+    return sorted(records,key=lambda l:(round(l[0].y0,1),l[0].x0))
 
 def bg_color(pix,rect,w,h):
     """Estimate the local paper color from a narrow ring around the value."""
@@ -77,7 +100,7 @@ def infer_and_scrub(raw):
                     pix=page.get_pixmap(dpi=200,alpha=False,colorspace=fitz.csRGB)
                     page=cleaned.new_page(width=w,height=h)
                     page.insert_image(page.rect,pixmap=pix)
-                    try:lines=line_records(page,ocr_page(page))
+                    try:lines=ocr_records(pix,w,h)
                     except Exception:raise ValueError(f'Não foi possível reconhecer o texto da página {n} por OCR.') from None
                 targets={}
                 for i,(rect,s,chars) in enumerate(lines):
