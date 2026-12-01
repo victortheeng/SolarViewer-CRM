@@ -161,6 +161,7 @@ def install(app,g):
     def field_update(rid:str,body:WorkUpdate,ctx=Depends(context)):
         d,u,_=ctx;role(u,{'owner','admin','manager','technician'});r=get(d,u.org_id,'workorders',rid);data=json.loads(r.body)
         if u.role=='technician' and data.get('technician') not in (u.id,u.name,u.email):raise HTTPException(403,'OS não atribuída a você')
+        g['sv_ops_field_guard'](d,u,rid,data)
         if set(body.checklist)-set(CHECKS):raise HTTPException(422,'Checklist inválido')
         if body.complete and (set(body.checklist)!=set(CHECKS) or not body.result.strip()):raise HTTPException(422,'Conclua todos os itens e registre o resultado')
         data.update(checklist=list(dict.fromkeys(body.checklist)),result=body.result)
