@@ -614,9 +614,11 @@ def create_record(kind:str,body:DataBody,ctx=Depends(context)):
     if kind=='proposals' and u.role=='seller':raise HTTPException(403,'Utilize o construtor de propostas para aplicar as regras comerciais.')
     if kind=='notes': data['author']=u.name;data['date']=business_day()
     validate_links(d,u,kind,data)
+    if kind=='financings':sv_cf_prepare_financing(d,u,data)
     row=Record(org_id=u.org_id,kind=kind,body=json.dumps(data,ensure_ascii=False))
     d.add(row);d.flush()
     if kind=='proposals':v250_init_validity(d,row)
+    if kind=='financings':sv_cf_sync_pipeline(d,u,data)
     add_audit(d,u,u.org_id,f'{kind}.create',{'id':row.id})
     # Automação de tarefas desativada na V23.10.
     if kind=='appointments' and data.get('leadId') and data.get('date') and data.get('status') not in ('Cancelada','Concluída','Cancelado','Concluído'):
@@ -644,6 +646,8 @@ def edit_record(kind:str,rid:str,body:DataBody,ctx=Depends(context)):
         if changes&{'commissionId','financingId','transactionId','releasedOn'}:raise HTTPException(422,'Vínculos financeiros são gerados pelo sistema.')
         if kind=='transactions' and (old.get('commissionId') or old.get('financingId')) and changes-{'due','method','bankAccount'}:raise HTTPException(409,'Use o módulo de origem ou a baixa financeira para alterar este lançamento vinculado.')
         if kind in {'commissions','financings'} and old.get('transactionId') and changes-{'notes'}:raise HTTPException(409,'Registro vinculado ao financeiro; preserve os valores e utilize as ações específicas.')
+        if kind=='commissions' and old.get('proposalId') and changes-{'due','status'}:raise HTTPException(409,'Comissão gerada pela venda; preserve a regra e o valor calculado.')
+        if kind=='commissions' and old.get('proposalId') and 'status' in changes and incoming['status'] not in ('Pendente','Cancelado'):raise HTTPException(409,'Use a liberação e baixa da comissão.')
     if kind=='proposals':
         if u.role=='seller' and set(incoming)-{'status'}:raise HTTPException(403,'Utilize uma revisão pelo construtor.')
         v238_editable(d,row)
@@ -657,11 +661,13 @@ def edit_record(kind:str,rid:str,body:DataBody,ctx=Depends(context)):
     if kind=='notes': incoming.pop('author',None);incoming.pop('date',None)
     if kind=='proposals' and v17_snapshot(d,u.org_id,rid) and set(incoming)-{'status'}:raise HTTPException(409,'Proposta V17 congelada. Crie outra versão pelo construtor.')
     data={**old,**incoming};clean(kind,data);validate_links(d,u,kind,data)
+    if kind=='financings':sv_cf_prepare_financing(d,u,data,rid)
     if kind=='leads' and 'address' in incoming:sync_free_address(data,old)
     elif kind=='leads' and set(incoming)&{'street','addressNumber','district','addressComplement'}:sync_lead_address(data)
     if kind=='leads' and incoming.get('stage')=='Perdido' and old.get('stage')!='Perdido' and not str(data.get('lossReason') or '').strip():raise HTTPException(422,'Informe o motivo do arquivamento.')
     row.body=json.dumps(data,ensure_ascii=False);row.updated=utc()
     add_audit(d,u,u.org_id,f'{kind}.update',{'id':rid,'changed':list(incoming)})
+    if kind=='financings' and ('status' in incoming or 'proposalId' in incoming):sv_cf_sync_pipeline(d,u,data)
     if kind=='leads' and incoming.get('stage') and incoming['stage']!=old.get('stage'):
         create_automatic_tasks(d,u,row,data,trigger='stage_changed')
     d.commit();return serialize(row)

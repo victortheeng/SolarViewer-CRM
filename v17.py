@@ -113,6 +113,7 @@ def install(app,g):
     def is_sold(d,p):
         h=d.get(Handoff,p.id)
         return json.loads(p.body).get('status')=='Vendida' or bool(h and h.org_id==p.org_id)
+    g['sv_cf_is_sold']=is_sold
     def locked(d,p):
         return is_sold(d,p) or json.loads(p.body).get('status')=='Aprovada'
     def ensure_editable(d,p):
@@ -395,13 +396,26 @@ def install(app,g):
         result={};name=lead['name'];lid=s['leadId']
         from commercial_finance import financing_parts
         funding=financing_parts(s,None)
+        # A pre-sale credit application linked to this exact proposal is reused.
+        existing=g['sv_cf_active_financing'](d,u.org_id,rid) if funding else None
+        if existing:
+            fx=json.loads(existing.body)
+            if fx.get('transactionId') or g['sv_cf_state'](d,u.org_id,'financings',fx)=='Liberado':raise HTTPException(409,'Crédito já vinculado ou recebido. Revise o histórico financeiro.')
+            principal=cent(fx.get('amount') or 0);sale=cent(s['price'])
+            if not 0<principal<=sale:raise HTTPException(422,'Valor do crédito fora do valor da venda.')
+            funding.update(amount=float(principal),entry=float(sale-principal),bank=fx.get('bank') or funding['bank'],installments=fx.get('installments') or funding['installments'],rate=fx.get('rate') if fx.get('rate') is not None else funding['rate'])
         for kind,data in [('contracts',{'name':'Contrato — '+name,'proposalId':rid,'value':s['price'],'status':'Rascunho','terms':s['paymentTerms']}),('installations',{'name':'Instalação — '+name,'kwp':s['kwp'],'status':'Pendente','progress':0}),('engineering',{'name':'Projeto — '+name,'status':'Pendente'}),('transactions',{'name':'Recebimento previsto — '+name,'type':'Entrada','amount':s['price'],'status':'Previsto','paid':False,'category':'Proposta aprovada','proposalId':rid}),('tasks',{'title':'Validar contrato e cronograma — '+name,'status':'Pendente'})]:
             if kind=='transactions' and funding:continue
             r=Record(org_id=u.org_id,kind=kind,body=json.dumps({'leadId':lid,**data},ensure_ascii=False));d.add(r);d.flush();result[kind]=r.id
         if funding:
             fin={'name':'Financiamento — '+name,'leadId':lid,'proposalId':rid,**funding,'status':'Aprovado' if lead.get('pipelinePhase')=='finance-approved' else 'Pendente'}
-            fr=Record(org_id=u.org_id,kind='financings',body=json.dumps(fin,ensure_ascii=False));d.add(fr);d.flush()
+            if existing:
+                fin={**json.loads(existing.body),**funding}
+                fr=existing
+            else:
+                fr=Record(org_id=u.org_id,kind='financings',body=json.dumps(fin,ensure_ascii=False));d.add(fr);d.flush()
             tx={'name':'Crédito bancário — '+name,'type':'Entrada','amount':funding['amount'],'status':'Previsto','paid':False,'category':'Venda solar','method':'Financiamento','leadId':lid,'proposalId':rid,'financingId':fr.id,'bankAccount':funding['bank']}
+            if fin.get('due'):tx['due']=fin['due']
             tr=Record(org_id=u.org_id,kind='transactions',body=json.dumps(tx,ensure_ascii=False));d.add(tr);d.flush();fin['transactionId']=tr.id;fr.body=json.dumps(fin,ensure_ascii=False)
             result.update(financings=fr.id,transactions=tr.id)
             if funding['entry']:
@@ -416,7 +430,7 @@ def install(app,g):
             if mode=='fixed':commission_amount=float(cent(value))
             elif mode=='percent':commission_amount=float(cent(Decimal(str(s['price']))*Decimal(str(value))/100))
             if commission_amount:
-                comm=Record(org_id=u.org_id,kind='commissions',body=json.dumps({'name':'Comissão — '+name,'leadId':lid,'proposalId':rid,'sellerId':staff.name,'amount':commission_amount,'saleAmount':s['price'],'commissionMode':mode,'commissionValue':value if mode!='default' else pct,'releaseAfterReceipt':rule.get('releaseAfterReceipt',False),'status':'Pendente'},ensure_ascii=False));d.add(comm);d.flush();result['commissions']=comm.id
+                comm=Record(org_id=u.org_id,kind='commissions',body=json.dumps({'name':'Comissão — '+name,'leadId':lid,'proposalId':rid,'sellerId':staff.name,'amount':commission_amount,'saleAmount':s['price'],'commissionMode':mode,'commissionValue':value if mode!='default' else round(100*commission_amount/s['price'],4),'releaseAfterReceipt':rule.get('releaseAfterReceipt',False),'status':'Pendente'},ensure_ascii=False));d.add(comm);d.flush();result['commissions']=comm.id
         g['sv26_admin_init'](d,u.org_id,result['contracts'],lid)
         claim.body=json.dumps(result);audit(d,u,u.org_id,'quote.handoff',{'id':rid,'records':result});d.commit();return result
     @app.post('/api/v23/proposals/{rid}/sold')

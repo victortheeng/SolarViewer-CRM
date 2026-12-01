@@ -34,6 +34,9 @@ class CommissionRule(BaseModel):
     value:float=Field(default=0,ge=0,le=1e9)
     releaseAfterReceipt:bool=False
 
+class BankInput(BaseModel):
+    name:str=Field(min_length=1,max_length=80)
+
 class FinancingState(BaseModel):
     status:str=Field(pattern='^(Pendente|Em análise|Aprovado|Recusado|Cancelado)$')
 
@@ -46,6 +49,11 @@ def install(app,g):
         id=Column(String,primary_key=True)
         org_id=Column(String,nullable=False,index=True)
         body=Column(Text,nullable=False)
+    class Bank(Base):
+        __tablename__='sv_commercial_finance_banks'
+        id=Column(String,primary_key=True)
+        org_id=Column(String,nullable=False,index=True)
+        name=Column(String(80),nullable=False)
     Base.metadata.create_all(g['engine'])
     def rules(d,oid):
         return [json.loads(r.body) for r in d.scalars(select(Rule).where(Rule.org_id==oid))]
@@ -101,6 +109,51 @@ def install(app,g):
         d.merge(Rule(id=key,org_id=u.org_id,body=b.model_dump_json()))
         audit(d,u,u.org_id,'commission.rule',{'seller':b.sellerId});d.commit()
         return b
+    def active_financing(d,oid,pid,exclude=None):
+        found=[]
+        for r in d.scalars(select(R).where(R.org_id==oid,R.kind=='financings')):
+            x=json.loads(r.body)
+            if r.id!=exclude and x.get('proposalId')==pid and state(d,oid,'financings',x) not in ('Cancelado','Recusado'):
+                found.append(r)
+        if len(found)>1:raise HTTPException(409,'Há mais de um crédito ativo para a proposta. Regularize antes de continuar.')
+        return found[0] if found else None
+    g['sv_cf_active_financing']=active_financing
+    def prepare_financing(d,u,x,exclude=None):
+        if not x.get('proposalId') or x.get('transactionId'):return
+        p=lock(d,u.org_id,'proposals',x['proposalId'])
+        if g['sv_cf_is_sold'](d,p):raise HTTPException(409,'Venda já encaminhada ao financeiro. Utilize o registro existente.')
+        snap=g['v17_snapshot'](d,u.org_id,p.id)
+        if not snap or not financing_parts(snap,None):raise HTTPException(422,'Vincule uma proposta com financiamento configurado.')
+        if x.get('leadId') and x['leadId']!=snap['leadId']:raise HTTPException(422,'Proposta de outro cliente.')
+        x['leadId']=snap['leadId']
+        sale=cents(snap['price']);principal=cents(x.get('amount'))
+        if not 0<principal<=sale or not str(x.get('bank') or '').strip():raise HTTPException(422,'Informe banco e crédito maior que zero e até o valor da proposta.')
+        x.update(saleAmount=float(sale),entry=float(sale-principal),amount=float(principal))
+        if state(d,u.org_id,'financings',x) not in ('Cancelado','Recusado') and active_financing(d,u.org_id,p.id,exclude):raise HTTPException(409,'Já existe solicitação de crédito ativa para esta proposta.')
+    g['sv_cf_prepare_financing']=prepare_financing
+    def sync_pipeline(d,u,x):
+        if x.get('leadId') and x.get('status') in ('Aprovado','Recusado'):
+            lead=get(d,u.org_id,'leads',x['leadId']);ld=json.loads(lead.body)
+            if ld.get('stage') not in ('Fechado','Ganho','Venda fechada','Perdido'):
+                ld.update(stage='Negociação',pipelinePhase='finance-approved' if x['status']=='Aprovado' else 'finance-rejected')
+                write(lead,ld)
+    g['sv_cf_sync_pipeline']=sync_pipeline
+    @app.get('/api/v23/commercial-finance/banks')
+    def list_banks(c=Depends(ctx)):
+        d,u,_=c;role(u,managers)
+        return [{'id':r.id,'name':r.name} for r in d.scalars(select(Bank).where(Bank.org_id==u.org_id).order_by(Bank.name))]
+    @app.post('/api/v23/commercial-finance/banks',status_code=201)
+    def save_bank(b:BankInput,c=Depends(ctx)):
+        d,u,_=c;role(u,managers)
+        name=' '.join(b.name.split())
+        if not name:raise HTTPException(422,'Informe o nome da instituição.')
+        import hashlib
+        key=hashlib.sha256((u.org_id+'|'+norm(name)).encode()).hexdigest()
+        r=d.get(Bank,key)
+        if not r:
+            r=Bank(id=key,org_id=u.org_id,name=name);d.add(r)
+            audit(d,u,u.org_id,'financing.bank',{'id':key});d.commit()
+        return {'id':r.id,'name':r.name}
     @app.get('/api/v23/commercial-finance/{kind}')
     def workspace(kind:str,c=Depends(ctx)):
         d,u,_=c;role(u,managers)
@@ -148,12 +201,9 @@ def install(app,g):
         if state(d,u.org_id,'financings',x)=='Liberado':raise HTTPException(409,'Crédito já recebido; preserve o histórico.')
         if x.get('transactionId') and b.status in ('Recusado','Cancelado'):
             raise HTTPException(409,'Crédito de venda fechada: regularize a venda e o recebimento no financeiro.')
-        x['status']=b.status;write(r,x)
-        if x.get('leadId') and b.status in ('Aprovado','Recusado'):
-            lead=get(d,u.org_id,'leads',x['leadId']);ld=json.loads(lead.body)
-            if ld.get('stage') not in ('Fechado','Ganho','Venda fechada','Perdido'):
-                ld.update(stage='Negociação',pipelinePhase='finance-approved' if b.status=='Aprovado' else 'finance-rejected')
-                write(lead,ld)
+        x['status']=b.status
+        prepare_financing(d,u,x,r.id)
+        write(r,x);sync_pipeline(d,u,x)
         audit(d,u,u.org_id,'financing.status',{'id':rid,'status':b.status});d.commit();return serial(r)
     def settled(d,u,tx,x):
         for key,kind,target in [('commissionId','commissions','Pago'),('financingId','financings','Liberado')]:
