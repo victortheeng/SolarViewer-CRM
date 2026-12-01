@@ -370,7 +370,7 @@ def install(app,g):
                 body.paymentTerms=f'{body.cardBrand} • {body.cardMonths}x • total R$ {gross:.2f} (parcela média R$ {cent(gross/body.cardMonths):.2f}).'
             else:raise HTTPException(422,'Forma de pagamento inválida.')
         else:
-            if u.role=='seller':raise HTTPException(403,'Atualize a página para usar o novo construtor comercial.')
+            if (u.role=='seller' or g['sv_staff_managed_agent'](u)):raise HTTPException(403,'Atualize a página para usar o novo construtor comercial.')
             if body.pricingMode:
                 if not body.phases or not body.roofType:raise HTTPException(422,'Informe fases e estrutura.')
                 rules=g['v236_quote_rules'](d,u.org_id)
@@ -510,7 +510,7 @@ def install(app,g):
     def proposal_page():return FileResponse(g['ROOT']/'static'/'quote.html',headers={'Cache-Control':'no-store'})
     def work(d,u,rid):
         role(u,{'owner','admin','manager','technician'});r=get(d,u.org_id,'workorders',rid);x=serial(r)
-        if u.role=='technician' and x.get('technician') not in (u.id,u.name,u.email):raise HTTPException(404,'OS não atribuída.')
+        if g['sv_staff_assigned'](u) and x.get('technician') not in (u.id,u.name,u.email):raise HTTPException(404,'OS não atribuída.')
         return r
     @app.get('/api/v17/work/{rid}/photos')
     def work_list(rid:str,c=Depends(ctx)):

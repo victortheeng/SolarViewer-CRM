@@ -117,16 +117,23 @@ def install(app,g):
         pid=resolve(d,u.org_id,'workorders',rid,data)
         if pid and not released(d,u.org_id,handoffs(d,u.org_id).get(pid,{})):raise HTTPException(409,'Obra aguardando liberação administrativa.')
     g['sv_ops_field_guard']=field_guard
+    def visible(d,u,p):
+        from team_access import RESOURCE,level
+        p['records']={k:v if level(u,RESOURCE[k]) else [] for k,v in p['records'].items()}
+        if not level(u,'finance'):p['finance']={'sale':0,'estimatedCost':0,'expensesRecorded':0,'expensesPaid':0,'receiptsPaid':0,'purchaseTotal':0,'transactions':[]}
+        if not max(level(u,'purchases'),level(u,'engineering')):p['materials']=[]
+        return p
     @app.get('/api/operations')
     def workspace(c=Depends(ctx)):
         d,u,_=c;role(u,managers);maps,rows=project_records(d,u.org_id)
         projects=[get_project(d,u.org_id,p['id'],maps,rows) for p in rows['proposals'] if p['id'] in maps]
-        return {'projects':[{k:v for k,v in p.items() if k not in ('materials','finance','records')} for p in projects],'records':{k:rows[k] for k in KINDS},'unlinked':{k:[x for x in rows[k] if not x.get('proposalId')] for k in KINDS}}
+        return {'projects':[{k:v for k,v in p.items() if k not in ('materials','finance','records')} for p in projects],'records':{k:rows[k] if g['sv_staff_level'](u, __import__('team_access').RESOURCE[k]) else [] for k in KINDS},'unlinked':{k:[x for x in rows[k] if not x.get('proposalId')] if g['sv_staff_level'](u,__import__('team_access').RESOURCE[k]) else [] for k in KINDS}}
     @app.get('/api/operations/{pid}')
     def detail(pid:str,c=Depends(ctx)):
         d,u,_=c;role(u,managers);p=get_project(d,u.org_id,pid)
         p['documents']=[{'id':x.id,'name':x.name,'category':x.category,'created':x.created.isoformat()} for x in d.scalars(select(ProjectFile).where(ProjectFile.org_id==u.org_id,ProjectFile.proposal_id==pid).order_by(ProjectFile.created.desc()))]
-        return p
+        if not max(g['sv_staff_level'](u,'engineering'),g['sv_staff_level'](u,'administrative')):p['documents']=[]
+        return visible(d,u,p)
     @app.post('/api/operations/{pid}/purchase/{rid}/payable')
     def payable(pid:str,rid:str,c=Depends(ctx)):
         d,u,_=c;role(u,managers);p=get_project(d,u.org_id,pid)

@@ -307,6 +307,8 @@ def context(req:Request,d:Session=Depends(db)):
     user=d.get(User,session.user_id)
     if not user or user.active!='true': raise HTTPException(401,'Usuário inativo')
     enforce_csrf(req,session)
+    sv_staff_attach(d,user)
+    sv_staff_gate(user,req.url.path,req.method)
     if user.role=='administrative' and req.url.path not in {'/api/auth/me','/api/auth/logout','/api/auth/change-password','/api/billing/plans'} and not req.url.path.startswith('/api/sv26/'):
         raise HTTPException(403,'Perfil administrativo: acesso restrito à documentação e contratos.')
     if req.url.path not in BILLING_ONLY_PATHS and not paid_access(d,user.org_id):
@@ -446,10 +448,17 @@ class NewUser(BaseModel):
     email:str
     password:str=Field(min_length=12,max_length=128)
     role:str='seller'
+    profile:str|None=None
+    permissions:dict[str,int]|None=None
+    actions:list[str]|None=None
 class PatchUser(BaseModel):
     name:str|None=None
     role:str|None=None
     active:bool|None=None
+    email:str|None=None
+    profile:str|None=None
+    permissions:dict[str,int]|None=None
+    actions:list[str]|None=None
 class DataBody(BaseModel):
     data:dict[str,Any]
 
@@ -465,9 +474,9 @@ def throttle(req:Request,email:str):
 def create_session(d:Session,u:User,response:Response):
     token=secrets.token_urlsafe(48)
     row=LoginSession(hash=hashlib.sha256(token.encode()).hexdigest(),user_id=u.id,csrf=secrets.token_urlsafe(32),expires=utc()+timedelta(days=SESSION_DAYS))
-    d.add(row);d.commit()
+    d.add(row);sv_staff_track(d,u);d.commit()
     response.set_cookie('sv_session',token,httponly=True,secure=COOKIE_SECURE,samesite='lax',max_age=SESSION_DAYS*86400,path='/')
-    return {'csrf':row.csrf,'user':{'id':u.id,'name':u.name,'email':u.email,'role':u.role,'org_id':u.org_id}}
+    return {'csrf':row.csrf,'user':sv_staff_public(d,u)}
 
 @app.post('/api/auth/signup',status_code=201)
 def signup(body:Signup,req:Request,response:Response,d:Session=Depends(db)):
@@ -504,7 +513,7 @@ def login(body:Credentials,req:Request,response:Response,d:Session=Depends(db)):
 def me(ctx=Depends(context)):
     d,u,s=ctx;org=d.get(Org,u.org_id)
     bill=d.get(ManualSubscription,u.org_id)
-    return {'csrf':s.csrf,'user':{'id':u.id,'name':u.name,'email':u.email,'role':u.role,'org_id':u.org_id},'org':{'id':org.id,'name':org.name,'slug':org.slug,'plan':org.plan},'accessGranted':paid_access(d,u.org_id),'billingStatus':manual_status(bill),'brand':v16_brand(d,u.org_id) if paid_access(d,u.org_id) else {}}
+    return {'csrf':s.csrf,'user':sv_staff_public(d,u),'org':{'id':org.id,'name':org.name,'slug':org.slug,'plan':org.plan},'accessGranted':paid_access(d,u.org_id),'billingStatus':manual_status(bill),'brand':v16_brand(d,u.org_id) if paid_access(d,u.org_id) else {}}
 
 @app.post('/api/auth/logout')
 def logout(response:Response,ctx=Depends(context)):
@@ -513,21 +522,30 @@ def logout(response:Response,ctx=Depends(context)):
 @app.get('/api/team')
 def team(ctx=Depends(context)):
     d,u,s=ctx
-    return [{'id':x.id,'name':x.name,'email':x.email,'role':x.role,'active':x.active=='true'} for x in d.scalars(select(User).where(User.org_id==u.org_id).order_by(User.created)).all()]
+    full=u.role in {'owner','admin'}
+    rows=[]
+    for x in d.scalars(select(User).where(User.org_id==u.org_id).order_by(User.created)):
+        a=sv_staff_data(d,x) if full else None
+        rows.append({'id':x.id,'name':x.name,'email':x.email if full or not getattr(u,'_sv_staff_access',None) else '', 'role':x.role,'active':x.active=='true',**({'profile':a['profile'] if a else 'legacy','permissions':a['permissions'] if a else None,'actions':a['actions'] if a else None,'lastAccess':a['lastAccess'] if a else None,'mustChangePassword':a['mustChangePassword'] if a else False} if full else {})})
+    return rows
 
 @app.post('/api/team',status_code=201)
 def add_team(body:NewUser,ctx=Depends(context)):
     d,u,s=ctx;req_role(u,{'owner','admin'})
     if body.role not in ROLES or body.role=='owner': raise HTTPException(422,'Função inválida')
-    plan=d.get(Org,u.org_id).plan
+    profile=body.profile or body.role
+    if profile=='admin' and u.role!='owner':raise HTTPException(403,'Somente o proprietário pode criar administradores.')
+    org=d.scalar(select(Org).where(Org.id==u.org_id).with_for_update())
+    plan=org.plan
     seats={'trial':3,'starter':3,'pro':12,'business':60}.get(plan,3)
     if d.scalar(select(func.count()).select_from(User).where(User.org_id==u.org_id,User.active=='true'))>=seats:
         raise HTTPException(403,'Limite de usuários do plano atingido')
-    if '@' not in body.email: raise HTTPException(422,'E-mail inválido')
+    if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',body.email.strip()) or len(body.email.strip())>254: raise HTTPException(422,'E-mail inválido')
+    if len(body.name.strip())<2:raise HTTPException(422,'Nome inválido')
     if d.scalar(select(User).where(User.org_id==u.org_id,User.email==body.email.lower().strip())):
         raise HTTPException(409,'E-mail já cadastrado nesta empresa')
     x=User(org_id=u.org_id,name=body.name.strip(),email=body.email.strip().lower(),password=PH.hash(body.password),role=body.role)
-    d.add(x);add_audit(d,u,u.org_id,'team.create',{'id':x.id,'email':x.email});d.commit();return {'id':x.id}
+    d.add(x);d.flush();sv_staff_configure(d,u,x,profile,body.permissions,body.actions,True);add_audit(d,u,u.org_id,'team.create',{'id':x.id,'email':x.email});d.commit();return {'id':x.id}
 
 @app.patch('/api/team/{user_id}')
 def patch_team(user_id:str,body:PatchUser,ctx=Depends(context)):
@@ -535,15 +553,29 @@ def patch_team(user_id:str,body:PatchUser,ctx=Depends(context)):
     x=d.scalar(select(User).where(User.id==user_id,User.org_id==u.org_id))
     if not x: raise HTTPException(404,'Usuário não encontrado')
     if x.role=='owner' and u.id!=x.id: raise HTTPException(403,'Não é possível alterar o proprietário')
+    if x.role=='admin' and x.id!=u.id and u.role!='owner':raise HTTPException(403,'Somente o proprietário gerencia administradores.')
+    if (body.profile is not None or body.permissions is not None or body.actions is not None or body.role is not None) and x.id==u.id:raise HTTPException(403,'Não altere suas próprias permissões.')
     if body.role is not None:
         if x.role=='owner' and body.role!='owner':raise HTTPException(403,'O proprietário não pode perder a função nesta tela.')
         if body.role not in ROLES or (body.role=='owner' and x.id!=u.id): raise HTTPException(422,'Função inválida')
-        x.role=body.role
-    if body.name is not None: x.name=trim(body.name,100)
+    if body.profile is not None or body.role is not None or body.permissions is not None or body.actions is not None:
+        existing=sv_staff_data(d,x)
+        profile=body.profile or body.role or (existing['profile'] if existing and existing['profile']!='legacy' else x.role)
+        same=existing and existing['profile']==profile
+        sv_staff_configure(d,u,x,profile,body.permissions if body.permissions is not None else existing['permissions'] if same else None,body.actions if body.actions is not None else existing['actions'] if same else None)
+    if body.name is not None:
+        if len(body.name.strip())<2:raise HTTPException(422,'Nome inválido')
+        x.name=trim(body.name,100)
+    if body.email is not None:
+        email=body.email.strip().lower()
+        if len(email)>254 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email):raise HTTPException(422,'E-mail inválido')
+        if d.scalar(select(User).where(User.org_id==u.org_id,User.email==email,User.id!=x.id)):raise HTTPException(409,'E-mail já cadastrado nesta empresa')
+        x.email=email
     if body.active is not None:
         if x.id==u.id and not body.active: raise HTTPException(422,'Não é possível desativar sua própria conta')
         if body.active and x.active!='true':
-            seats={'trial':3,'starter':3,'pro':12,'business':60}.get(d.get(Org,u.org_id).plan,3)
+            org=d.scalar(select(Org).where(Org.id==u.org_id).with_for_update())
+            seats={'trial':3,'starter':3,'pro':12,'business':60}.get(org.plan,3)
             if (d.scalar(select(func.count(User.id)).where(User.org_id==u.org_id,User.active=='true')) or 0)>=seats:raise HTTPException(403,'Limite de usuários do plano atingido')
         x.active='true' if body.active else 'false'
         if not body.active:d.execute(delete(LoginSession).where(LoginSession.user_id==x.id))
@@ -602,6 +634,7 @@ def list_records(kind:str,q:str='',limit:int=500,offset:int=0,leadFilter:str='',
 def create_record(kind:str,body:DataBody,ctx=Depends(context)):
     d,u,s=ctx;write_kind(kind,u)
     data=clean(kind,body.data)
+    sv_staff_guard_record(u,kind,data)
     if kind in {'transactions','commissions','financings'} and set(data)&{'commissionId','financingId','transactionId','releasedOn'}:raise HTTPException(422,'Vínculos financeiros são gerados pelo sistema.')
     if kind=='transactions' and data.get('type') not in {'Entrada','Saída'}:raise HTTPException(422,'Selecione Entrada ou Saída.')
     if kind=='leads':
@@ -611,7 +644,7 @@ def create_record(kind:str,body:DataBody,ctx=Depends(context)):
     if kind=='leads':
         if 'address' not in data: sync_lead_address(data)
         else: sync_free_address(data)
-    if kind=='proposals' and u.role=='seller':raise HTTPException(403,'Utilize o construtor de propostas para aplicar as regras comerciais.')
+    if kind=='proposals' and (u.role=='seller' or sv_staff_managed_agent(u)):raise HTTPException(403,'Utilize o construtor de propostas para aplicar as regras comerciais.')
     if kind=='notes': data['author']=u.name;data['date']=business_day()
     validate_links(d,u,kind,data)
     if kind=='purchases' and data.get('transactionId'):raise HTTPException(422,'Vínculo financeiro gerado pelo sistema.')
@@ -644,6 +677,7 @@ def edit_record(kind:str,rid:str,body:DataBody,ctx=Depends(context)):
     if kind=='contracts' and sv273_has_case(d,u.org_id,kind,rid):raise HTTPException(409,'Use o processo administrativo para alterar o contrato vinculado.')
     old=json.loads(row.body)
     incoming=clean(kind,body.data,partial=True)
+    sv_staff_guard_record(u,kind,{**old,**incoming},old)
     if kind=='purchases' and 'transactionId' in incoming and incoming['transactionId']!=old.get('transactionId'):raise HTTPException(422,'Vínculo financeiro gerado pelo sistema.')
     if kind=='transactions' and ('purchaseId' in incoming and incoming['purchaseId']!=old.get('purchaseId') or old.get('purchaseId') and any(old.get(k)!=v for k,v in incoming.items() if k not in ('due','method','bankAccount'))):raise HTTPException(409,'Lançamento de compra vinculado; use a baixa financeira.')
     if kind in {'transactions','commissions','financings'}:
@@ -654,7 +688,7 @@ def edit_record(kind:str,rid:str,body:DataBody,ctx=Depends(context)):
         if kind=='commissions' and old.get('proposalId') and changes-{'due','status'}:raise HTTPException(409,'Comissão gerada pela venda; preserve a regra e o valor calculado.')
         if kind=='commissions' and old.get('proposalId') and 'status' in changes and incoming['status'] not in ('Pendente','Cancelado'):raise HTTPException(409,'Use a liberação e baixa da comissão.')
     if kind=='proposals':
-        if u.role=='seller' and set(incoming)-{'status'}:raise HTTPException(403,'Utilize uma revisão pelo construtor.')
+        if (u.role=='seller' or sv_staff_managed_agent(u)) and set(incoming)-{'status'}:raise HTTPException(403,'Utilize uma revisão pelo construtor.')
         v238_editable(d,row)
         if incoming.get('status') in ('Aprovada','Vendida'):
             req_role(u,{'owner','admin','manager'})
@@ -731,11 +765,14 @@ def module_summary(kind:str,ctx=Depends(context)):
 def dashboard(ctx=Depends(context)):
     d,u,s=ctx
     allowed=set(RESOURCE_CONFIG) if u.role in {'owner','admin','manager'} else set(RESOURCE_CONFIG)-SENSITIVE_KINDS
+    if getattr(u,'_sv_staff_access',None) and u.role not in ('owner','admin'):
+        from team_access import RESOURCE
+        allowed={k for k in allowed if k in RESOURCE and sv_staff_level(u,RESOURCE[k])}
     counts=dict(d.execute(select(Record.kind,func.count(Record.id)).where(Record.org_id==u.org_id,Record.kind.in_(allowed)).group_by(Record.kind)).all())
     by={k:[] for k in RESOURCE_CONFIG}
     needed={'leads','tasks','installations'}|({'transactions'} if 'transactions' in allowed else set())
     if u.role=='technician':needed.add('workorders')
-    for row in d.scalars(select(Record).where(Record.org_id==u.org_id,Record.kind.in_(needed)).execution_options(yield_per=250)):
+    for row in d.scalars(select(Record).where(Record.org_id==u.org_id,Record.kind.in_(needed&allowed)).execution_options(yield_per=250)):
         x=serialize(row)
         if row.kind=='workorders' and x.get('technician') not in (u.id,u.email,u.name):continue
         by[row.kind].append(x)
@@ -746,7 +783,7 @@ def dashboard(ctx=Depends(context)):
     tasks=by['tasks'];pending=[x for x in tasks if task_state(x)=='pending'];done_count=sum(task_state(x)=='done' for x in tasks);cancelled_count=sum(task_state(x)=='cancelled' for x in tasks)
     if u.role not in {'owner','admin','manager'}:
         by['transactions']=[]
-    return {'leads':len(leads),'proposals':counts.get('proposals',0),'wins':len(won),'revenue':round(val,2) if u.role in {'owner','admin','manager'} else 0,
+    return {'leads':len(leads),'proposals':counts.get('proposals',0),'wins':len(won),'revenue':round(val,2) if u.role in {'owner','admin','manager'} and sv_staff_level(u,'finance') else 0,
         'kwp':round(sum(money(x.get('kwp')) for x in won),2),'conversion':round(len(won)*100/len(leads),1) if leads else 0,
         'pipeline':pipeline,'pendingTasks':len(pending),'installations':len([x for x in by['installations'] if x.get('status')!='Concluído']),
         **cashflow(by['transactions']),
@@ -1008,7 +1045,8 @@ def change_password(body:ChangePassword,ctx=Depends(context)):
     try:
         if not PH.verify(u.password,body.old):raise HTTPException(401,'Senha atual incorreta')
     except (VerifyMismatchError,VerificationError):raise HTTPException(401,'Senha atual incorreta')
-    u.password=PH.hash(body.new)
+    if body.old==body.new:raise HTTPException(422,'Escolha uma senha diferente da atual.')
+    u.password=PH.hash(body.new);sv_staff_clear(d,u)
     for other in d.scalars(select(LoginSession).where(LoginSession.user_id==u.id)).all():
         if other.hash!=s.hash:d.delete(other)
     add_audit(d,u,u.org_id,'auth.password_changed',{})
@@ -1212,6 +1250,8 @@ from regional_grid import install as install_regional_grid
 install_regional_grid(app,globals())
 from operations_workspace import install as install_operations
 install_operations(app,globals())
+from team_access import install as install_team_access
+install_team_access(app,globals())
 
 @app.middleware('http')
 async def security_headers(request:Request,call_next):
