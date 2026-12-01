@@ -390,7 +390,7 @@ def install(app,g):
             data={'name':name,'phone':phone,'owner':u.name,'stage':'Novo lead','pipelinePhase':'initial'}
             lead=Record(org_id=u.org_id,kind='leads',body=json.dumps(data,ensure_ascii=False));d.add(lead);d.flush();body.leadId=lead.id
             audit(d,u,u.org_id,'leads.create_from_quote',{'id':lead.id})
-        p={'sellerName':body.sellerName.strip(),'moduleWarranty':body.moduleWarranty.strip(),'inverterWarranty':body.inverterWarranty.strip(),'installationArea':body.installationArea,'leadId':body.leadId,'kwp':body.kwp,'consumption':body.consumption,'tariff':body.tariff,'hsp':body.hsp,'losses':body.losses,'price':float(price),'cost':float(cost),'status':'Rascunho','panels':panels,'moduleModel':', '.join(models)[:300],'inverter':', '.join(inverters)[:300],'paymentTerms':body.paymentTerms,'notes':body.notes}
+        p={'sellerName':body.sellerName.strip(),'sellerUserId':u.id,'moduleWarranty':body.moduleWarranty.strip(),'inverterWarranty':body.inverterWarranty.strip(),'installationArea':body.installationArea,'leadId':body.leadId,'kwp':body.kwp,'consumption':body.consumption,'tariff':body.tariff,'hsp':body.hsp,'losses':body.losses,'price':float(price),'cost':float(cost),'status':'Rascunho','panels':panels,'moduleModel':', '.join(models)[:300],'inverter':', '.join(inverters)[:300],'paymentTerms':body.paymentTerms,'notes':body.notes}
         if body.commercialVersion==2:p['estimatedGeneration']=estimate_generation(body.kwp)
         r=Record(org_id=u.org_id,kind='proposals',body=json.dumps(p,ensure_ascii=False));d.add(r);d.flush();init_validity(d,r)
         s={**p,'id':r.id,'items':items,'equipmentTotal':float(total),'labor':body.labor,'expenses':body.expenses,'marginPct':body.marginPct,'discount':body.discount,'quotedAt':utc().isoformat()+'Z','revisesId':body.revisesId,'costBreakdown':breakdown,**body.model_dump(include={'pricingMode','extraDiscount','systemType','sizingMode','phases','deliveryCity','roofType','commercialVersion','discountPct','bank','entry','bankRate','bankMonths','cardBrand','cardMonths','passCardFee','criticalKwhDay','autonomyDays','batteryDod','batteryEfficiency','fortlevSurface'})}
@@ -439,7 +439,7 @@ def install(app,g):
                 entry={'name':'Entrada do cliente — '+name,'type':'Entrada','amount':funding['entry'],'status':'Previsto','paid':False,'category':'Venda solar','leadId':lid,'proposalId':rid}
                 er=Record(org_id=u.org_id,kind='transactions',body=json.dumps(entry,ensure_ascii=False));d.add(er);d.flush();result['entryTransaction']=er.id
         pct=g['v23_prefs'](d,u.org_id).commissionPct if 'v23_prefs' in g else 0
-        seller=lead.get('owner','');staff=d.scalar(select(g['User']).where(g['User'].org_id==u.org_id,g['User'].active=='true',g['User'].name==seller).limit(1)) if seller else None
+        seller=lead.get('owner','');staff=d.scalar(select(g['User']).where(g['User'].org_id==u.org_id,g['User'].id==s['sellerUserId'])) if s.get('sellerUserId') else d.scalar(select(g['User']).where(g['User'].org_id==u.org_id,g['User'].active=='true',g['User'].name==seller).limit(1)) if seller else None
         commission_amount=s.get('costBreakdown',{}).get('commission',float(cent(Decimal(str(s['price']))*Decimal(str(pct))/100)))
         if staff:
             rule=g['sv_cf_rule_for'](d,u.org_id,staff.name) or {}
@@ -467,7 +467,8 @@ def install(app,g):
         a=activity(d,p)
         if a.expires<=utc():raise HTTPException(409,'Proposta vencida. Renove antes de compartilhar.')
         # Render before revoking an existing link: a bad mapping must not invalidate it.
-        raw=g['sv299_render_proposal_template'](d,u,body.templateId,rid,body) if body and body.templateId else pdf_bytes(d,p,True,auto_template=False)
+        template=g['sv_default_template'](d,u.org_id) if not (body and body.templateId) else None
+        raw=g['sv299_render_proposal_template'](d,u,body.templateId,rid,body) if body and body.templateId else g['sv_render_company_template'](d,template,p,body.custom if body else {}) if template else pdf_bytes(d,p,True,auto_template=False)
         if len(raw)>16*1024*1024:raise HTTPException(422,'PDF gerado acima de 16 MB. Reduza o tamanho do modelo.')
         a.shared=utc();data=json.loads(p.body);data['status']='Enviada';p.body=json.dumps(data,ensure_ascii=False)
         revoke_links(d,u.org_id,rid);token=secrets.token_urlsafe(36);digest=hashlib.sha256(token.encode()).hexdigest()

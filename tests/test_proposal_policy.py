@@ -33,3 +33,22 @@ def test_search_is_name_based_accent_insensitive_and_private():
     x=c.get('/api/proposal-policy/clients',params={'q':'joao'}).json()
     assert len(x)==1 and x[0]['id']==rid
     assert c.get('/api/proposal-policy/clients',params={'q':'81999999999'}).json()==[]
+
+def test_automatic_company_template_for_download_and_share():
+    from io import BytesIO
+    from reportlab.pdfgen import canvas
+    from pypdf import PdfReader
+    c,_,_=account();buf=BytesIO();cv=canvas.Canvas(buf)
+    cv.drawString(40,700,'MODELO DA EMPRESA');cv.drawString(40,650,'[cliente]');cv.drawString(40,600,'[valor_total]');cv.save()
+    r=c.post('/api/pdf-templates',files={'file':('modelo.pdf',buf.getvalue(),'application/pdf')},data={'name':'Modelo comercial','mode':'placeholders'})
+    assert r.status_code==200,r.text
+    lid=record(c,'leads',{'name':'Cliente Automático'});eid=record(c,'equipment',{'name':'Painel','price':500,'stock':10})
+    q=c.post('/api/v17/quotes',json={'leadId':lid,'kwp':3,'items':[{'equipmentId':eid,'quantity':2}]})
+    assert q.status_code==201,q.text
+    rid=q.json()['id'];pdf=c.get('/api/proposals/'+rid+'/pdf')
+    assert pdf.status_code==200,pdf.text
+    assert 'Cliente Automático' in PdfReader(BytesIO(pdf.content)).pages[0].extract_text()
+    link=c.post('/api/v17/quotes/'+rid+'/share',json={});assert link.status_code==200,link.text
+    shared=c.get('/api/v17/public/quote/pdf',headers={'X-Quote-Token':link.json()['path'].split('#')[1]})
+    assert shared.status_code==200
+    assert 'Cliente Automático' in PdfReader(BytesIO(shared.content)).pages[0].extract_text()
