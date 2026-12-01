@@ -41,3 +41,30 @@ def test_agenda_csv_and_transaction_type():
     assert 'Visita' in c.get('/api/v23/appointments/export').text
     assert 'Visita' not in other.get('/api/v23/appointments/export').text
     assert c.post('/api/v23/appointments/import',json={'csvText':'name,date,time\nVisita,2026-12-01,25:00\n'}).status_code==422
+
+
+def test_finance_workspace_period_alerts_and_isolation():
+    from datetime import date,timedelta
+    import server
+    c,_,_=account();other,_,_=account()
+    today=date.fromisoformat(server.business_day())
+    yesterday=str(today-timedelta(days=1));now=str(today);soon=str(today+timedelta(days=3));later=str(today+timedelta(days=20))
+    ids={}
+    for name,kind,amount,due,paid,status in [('overdue','Entrada',100,yesterday,False,'Previsto'),('today','Saída',50,now,False,'Pendente'),('soon','Saída',20,soon,False,'Pendente'),('later','Entrada',200,later,False,'Previsto'),('settled','Entrada',300,now,True,'Pago'),('paid','Saída',30,now,True,'Pago'),('cancelled','Saída',999,now,False,'Cancelado')]:
+        ids[name]=record(c,'transactions',{'name':name,'type':kind,'amount':amount,'due':due,'paid':paid,'status':status,'category':'Equipamentos'})
+    record(c,'transactions',{'name':'undated','type':'Entrada','amount':10,'paid':False})
+    record(other,'transactions',{'name':'external','type':'Entrada','amount':888,'due':now,'paid':False})
+    x=c.get('/api/v23/finance').json()
+    assert x['received']==300 and x['paid']==30 and x['receivable']==310 and x['payable']==70
+    assert x['balance']==270 and x['projectedBalance']==510
+    assert x['alerts']['overdue']['receivable']==100 and x['alerts']['today']['payable']==50 and x['alerts']['upcoming']['payable']==20
+    assert x['counts']['cancelled']==1 and x['counts']['undated']==1
+    assert x['expenseCategories'][0]['paid']==30 and x['expenseCategories'][0]['payable']==70
+    for key,names in [('overdue',{'overdue'}),('today',{'today'}),('upcoming',{'soon'}),('undated',{'undated'}),('paid',{'settled','paid'}),('cancelled',{'cancelled'})]:
+        assert {z['name'] for z in c.get('/api/r/transactions',params={'financeFilter':key}).json()}==names
+    period={'start':now,'end':now}
+    f=c.get('/api/v23/finance',params=period).json()
+    rows=c.get('/api/r/transactions',params={'financeStart':now,'financeEnd':now}).json()
+    assert len(rows)==f['total']==4 and f['receivable']==0 and f['payable']==50 and f['undated']==1
+    assert c.get('/api/r/transactions',params={'financeStart':soon,'financeEnd':now}).status_code==422
+    assert c.get('/api/v23/finance',params={'start':soon,'end':now}).status_code==422

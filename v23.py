@@ -181,15 +181,36 @@ def install(app,g):
     def finance(start:date|None=None,end:date|None=None,c=Depends(ctx)):
         d,u,_=c;role(u,managers)
         if start and end and start>end:raise HTTPException(422,'Período inválido.')
-        rows=[];undated=0;today=g['business_day']();overdue=0
+        from stability_v19 import finance_match
+        from collections import defaultdict
+        today=g['business_day']();week_end=str(date.fromisoformat(today)+timedelta(days=7))
+        rows=[];undated=0
         for r in d.scalars(select(R).where(R.org_id==u.org_id,R.kind=='transactions').execution_options(yield_per=250)):
-            x=serial(r);day=str(x.get('due') or '')[:10]
-            if not day:undated+=1
-            if (start or end) and (not day or start and day<str(start) or end and day>str(end)):continue
-            rows.append(x)
-            if day and day<today and payment_state(x)=='pending':overdue+=1
+            x=serial(r)
+            if finance_match(x,'undated',today=today):undated+=1
+            if finance_match(x,start=start,end=end,today=today):rows.append(x)
         f=cashflow(rows)
-        return {'received':f['financeIn'],'paid':f['financeOut'],'receivable':f['financePendingIn'],'payable':f['financePendingOut'],'balance':round(f['financeIn']-f['financeOut'],2),'overdue':overdue,'undated':undated,'basis':'Vencimento cadastrado; não é data de liquidação bancária.'}
+        alerts={};counts={}
+        for key in ('receivable','payable','paid','overdue','today','undated','cancelled'):
+            matches=[x for x in rows if finance_match(x,key,today=today)]
+            counts[key]=len(matches)
+            if key in ('overdue','today','undated'):
+                z=cashflow(matches);alerts[key]={'count':len(matches),'receivable':z['financePendingIn'],'payable':z['financePendingOut']}
+        upcoming=[x for x in rows if payment_state(x)=='pending' and today<str(x.get('due') or '')[:10]<=week_end]
+        z=cashflow(upcoming);alerts['upcoming']={'count':len(upcoming),'receivable':z['financePendingIn'],'payable':z['financePendingOut']}
+        months=defaultdict(list);categories=defaultdict(list)
+        for x in rows:
+            day=str(x.get('due') or '')[:10]
+            if day and payment_state(x)!='cancelled':months[day[:7]].append(x)
+            if norm(x.get('type')) in ('saida','despesa') and payment_state(x)!='cancelled':categories[str(x.get('category') or 'Sem categoria')].append(x)
+        monthly=[]
+        for key,group in sorted(months.items())[-12:]:
+            m=cashflow(group);monthly.append({'month':key,'received':m['financeIn'],'paid':m['financeOut'],'receivable':m['financePendingIn'],'payable':m['financePendingOut']})
+        expense_categories=[]
+        for key,group in categories.items():
+            m=cashflow(group);expense_categories.append({'name':key,'paid':m['financeOut'],'payable':m['financePendingOut']})
+        expense_categories.sort(key=lambda x:-(x['paid']+x['payable']))
+        return {'received':f['financeIn'],'paid':f['financeOut'],'receivable':f['financePendingIn'],'payable':f['financePendingOut'],'balance':round(f['financeIn']-f['financeOut'],2),'projectedBalance':round(f['financeIn']+f['financePendingIn']-f['financeOut']-f['financePendingOut'],2),'overdue':counts['overdue'],'undated':undated,'counts':counts,'total':len(rows),'alerts':alerts,'monthly':monthly,'expenseCategories':expense_categories[:8],'today':today,'basis':'Vencimento cadastrado; não é data de liquidação bancária.'}
     @app.get('/api/v23/appointments/export')
     def export_agenda(c=Depends(ctx)):
         d,u,_=c;role(u,commercial|{'technician'});buf=io.StringIO();w=csv.writer(buf);keys=['name','date','time','location','status','notes'];w.writerow(keys)
