@@ -569,7 +569,7 @@ def resources(ctx=Depends(context)):
     return {k:list(v['fields']) for k,v in RESOURCE_CONFIG.items() if not(k in SENSITIVE_KINDS and u.role not in {'owner','admin','manager'})}
 
 @app.get('/api/r/{kind}')
-def list_records(kind:str,q:str='',limit:int=500,offset:int=0,leadFilter:str='',financeFilter:str='',trafficOnly:bool=False,ctx=Depends(context)):
+def list_records(kind:str,q:str='',limit:int=500,offset:int=0,leadFilter:str='',financeFilter:str='',trafficOnly:bool=False,financeStart:date|None=None,financeEnd:date|None=None,ctx=Depends(context)):
     d,u,s=ctx;read_kind(kind,u)
     limit=min(1500,max(1,limit));offset=max(0,offset);q=q.strip().casefold()[:150]
     stmt=select(Record).where(Record.org_id==u.org_id,Record.kind==kind).order_by(Record.updated.desc(),Record.id.desc())
@@ -577,8 +577,9 @@ def list_records(kind:str,q:str='',limit:int=500,offset:int=0,leadFilter:str='',
         rows=[serialize(r) for r in d.scalars(stmt)];rows.sort(key=lambda x:x.get('status') in ('Aprovada','Vendida','Recusada','Cancelada'))
         if q:rows=[x for x in rows if q in json.dumps(x,ensure_ascii=False).casefold()]
         return rows[offset:offset+limit]
+    if kind=='transactions' and financeStart and financeEnd and financeStart>financeEnd:raise HTTPException(422,'Período inválido.')
     tech=kind=='workorders' and u.role=='technician'
-    if not q and not tech and not (kind=='leads' and (leadFilter or trafficOnly)) and not (kind=='transactions' and financeFilter):return [serialize(x) for x in d.scalars(stmt.offset(offset).limit(limit))]
+    if not q and not tech and not (kind=='leads' and (leadFilter or trafficOnly)) and not (kind=='transactions' and (financeFilter or financeStart or financeEnd)):return [serialize(x) for x in d.scalars(stmt.offset(offset).limit(limit))]
     result=[];skipped=0
     # Apply the filters before paging; stream to bound memory and preserve Unicode search.
     for row in d.scalars(stmt.execution_options(yield_per=250)):
@@ -587,14 +588,9 @@ def list_records(kind:str,q:str='',limit:int=500,offset:int=0,leadFilter:str='',
         if kind=='leads' and leadFilter:
             state='lost' if x.get('stage')=='Perdido' else 'won' if x.get('stage') in ('Fechado','Ganho','Venda fechada') or x.get('leadBoard')=='converted' else 'scheduled' if x.get('leadBoard')=='scheduled' else 'active'
             if state!=leadFilter:continue
-        if kind=='transactions' and financeFilter:
-            from stability_v19 import payment_state
-            from module_summary import norm
-            state=payment_state(x);direction=norm(x.get('type'))
-            if financeFilter=='receivable' and not (state=='pending' and direction in {'entrada','receita'}):continue
-            if financeFilter=='payable' and not (state=='pending' and direction in {'saida','despesa'}):continue
-            if financeFilter=='paid' and state!='paid':continue
-            if financeFilter=='overdue' and not (state=='pending' and x.get('due') and str(x['due'])[:10]<business_day()):continue
+        if kind=='transactions':
+            from stability_v19 import finance_match
+            if not finance_match(x,financeFilter,financeStart,financeEnd,business_day()):continue
         if tech and x.get('technician') not in (u.id,u.email,u.name):continue
         if q and q not in json.dumps(x,ensure_ascii=False).casefold():continue
         if skipped<offset:skipped+=1;continue
