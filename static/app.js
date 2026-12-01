@@ -1407,16 +1407,16 @@ async function svPolicyModal(){
   list.scrollTop=top;$('[data-sv-brand-clear]',form).disabled=!selected.size;
  }
  input.addEventListener('input',()=>{paint();list.scrollTop=0});
- input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const options=$('[data-sv-brand-option]',list);if(options.length===1)options[0].click()}});
+ input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const options=Array.from(list.querySelectorAll('[data-sv-brand-option]'));if(options.length===1)options[0].click()}});
  form.addEventListener('click',e=>{
-  const option=e.target.closest('[data-sv-brand-option]');if(option){const k=option.dataset.svBrandOption;if(selected.has(k))selected.delete(k);else{if(selected.size>=100){toast('Limite de 100 marcas bloqueadas.',true);return}selected.set(k,brands.get(k))}paint();$('[data-sv-brand-option]',list).find(b=>b.dataset.svBrandOption===k)?.focus({preventScroll:true});return}
+  const option=e.target.closest('[data-sv-brand-option]');if(option){const k=option.dataset.svBrandOption;if(selected.has(k))selected.delete(k);else{if(selected.size>=100){toast('Limite de 100 marcas bloqueadas.',true);return}selected.set(k,brands.get(k))}paint();Array.from(list.querySelectorAll('[data-sv-brand-option]')).find(b=>b.dataset.svBrandOption===k)?.focus({preventScroll:true});return}
   const remove=e.target.closest('[data-sv-brand-remove]');if(remove){selected.delete(remove.dataset.svBrandRemove);paint();input.focus();return}
   if(e.target.closest('[data-sv-brand-clear]')){selected.clear();paint();input.focus()}
  });
  paint();api('/api/fortlev/brands').then(data=>{if(!form.isConnected)return;addBrands(data.brands);paint();status.textContent=data.status==='ok'?'Marcas do catálogo da empresa e da Fortlev.':data.status==='not_configured'?'Marcas do catálogo da empresa. Conecte a Fortlev para ampliar a lista.':'Fortlev indisponível. As marcas já conhecidas continuam disponíveis.'}).catch(()=>{if(form.isConnected)status.textContent='Não foi possível consultar a Fortlev. As marcas locais continuam disponíveis.'});
  $('[data-sv-region-add]',form).addEventListener('click',()=>{$('[data-sv-regions]',form).insertAdjacentHTML('beforeend',phaseRow('',FT_PHASES))});
  form.addEventListener('click',e=>{const b=e.target.closest('[data-sv-region-remove]');if(b)b.closest('[data-sv-region]').remove()});
- form.addEventListener('submit',async e=>{e.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;try{const excludedBrands=[...selected.values()],regionalPhases={};for(const row of $('[data-sv-region]',form)){const name=$('[data-sv-region-name]',row).value.trim(),phases=$('[data-sv-phase]:checked',row).map(x=>x.dataset.svPhase);if(!name||!phases.length)throw Error('Informe a região e selecione pelo menos uma fase.');regionalPhases[name]=phases}await request('/api/proposal-policy',{excludedBrands,regionalPhases,templateId:form.elements.templateId.value},'PUT');toast('Configurações salvas.');close()}catch(err){toast(err.message,true)}finally{btn.disabled=false}});
+ form.addEventListener('submit',async e=>{e.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;try{const excludedBrands=[...selected.values()],regionalPhases={};for(const row of form.querySelectorAll('[data-sv-region]')){const name=$('[data-sv-region-name]',row).value.trim(),phases=Array.from(row.querySelectorAll('[data-sv-phase]:checked'),x=>x.dataset.svPhase);if(!name||!phases.length)throw Error('Informe a região e selecione pelo menos uma fase.');regionalPhases[name]=phases}await request('/api/proposal-policy',{excludedBrands,regionalPhases,templateId:form.elements.templateId.value},'PUT');toast('Configurações salvas.');close()}catch(err){toast(err.message,true)}finally{btn.disabled=false}});
 }
 document.addEventListener('click',e=>{if(e.target.closest('[data-sv-proposal-policy]'))svPolicyModal().catch(err=>toast(err.message,true))});
 

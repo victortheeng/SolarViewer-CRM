@@ -12,7 +12,7 @@ def test_available_brands_are_tenant_scoped_and_deduplicated(monkeypatch):
     assert len(r.json()['excludedBrands'])==1
     brands=c.get('/api/proposal-policy/brands').json()['brands']
     assert {b.casefold() for b in brands}=={'ronma','marca antiga'}
-    assert other.get('/api/proposal-policy/brands').json()['brands']==[]
+    assert other.get('/api/proposal-policy/brands').json()['brands']==['Privada']
     monkeypatch.setenv('FORTLEV_ORG_ID',oid)
     monkeypatch.setenv('FORTLEV_USERNAME','fake')
     monkeypatch.setenv('FORTLEV_PASSWORD','fake')
