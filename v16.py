@@ -400,7 +400,7 @@ def install(app,g,admin_context):
         d=a[0];d.add(Entry(name=body.name,cents=body.cents,day=body.day.isoformat()));d.commit();return finance(a)
     @app.get('/api/v16/trash')
     def trash(c=Depends(ctx)):
-        d,u,_=c;role(u,{'owner','admin','manager'});out=[]
+        d,u,_=c;role(u,{'owner','admin'});out=[]
         for t in d.scalars(select(Trash).where(Trash.org_id==u.org_id).order_by(Trash.deleted.desc()).limit(500)):
             try:g['read_kind'](t.kind,u)
             except HTTPException:continue
@@ -408,7 +408,7 @@ def install(app,g,admin_context):
         return out
     @app.post('/api/v16/trash/{rid}')
     def restore(rid:str,c=Depends(ctx)):
-        d,u,_=c;role(u,{'owner','admin','manager'});t=d.get(Trash,rid)
+        d,u,_=c;role(u,{'owner','admin'});t=d.get(Trash,rid)
         if not t or t.org_id!=u.org_id:raise HTTPException(404,'Registro não encontrado')
         g['write_kind'](t.kind,u);g['validate_links'](d,u,t.kind,json.loads(t.body))
         if d.get(Record,rid):raise HTTPException(409,'Registro já existente')

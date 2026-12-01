@@ -209,7 +209,7 @@ def install(app,g):
     g['v235_delivered_leads']=delivered_leads
     @app.post("/api/v23/proposals/{rid}/delivered")
     def delivered(rid:str,c=Depends(ctx)):
-        d,u,_=c;role(u,{"owner","admin","manager","seller"});p=get(d,u.org_id,"proposals",rid);ensure_editable(d,p);a=activity(d,p);first=not a.delivered;a.delivered=a.delivered or utc()
+        d,u,_=c;role(u,{"owner","admin","manager","seller"});p=get(d,u.org_id,"proposals",rid);ensure_editable(d,p);ensure_no_pending_discount(d,p);a=activity(d,p);first=not a.delivered;a.delivered=a.delivered or utc()
         lid=json.loads(p.body).get('leadId')
         if first and lid:
             lead=d.scalar(select(Record).where(Record.id==lid,Record.org_id==u.org_id,Record.kind=='leads'))
@@ -411,10 +411,16 @@ def install(app,g):
         if claim:claim.quote_id=r.id
         audit(d,u,u.org_id,'quote.build',{'id':r.id});d.commit();return g['sv351_public_record']('proposals',{**p,'id':r.id},u)
     def discount_json(x):
-        return {'id':x.id,'proposalId':x.proposal_id,'sellerId':x.seller_id,'supervisorId':x.supervisor_id,'status':x.state,'created':x.created.isoformat()+'Z',**json.loads(x.body)}
+        data=json.loads(x.body);data.pop('basePrice',None)
+        return {'id':x.id,'proposalId':x.proposal_id,'sellerId':x.seller_id,'supervisorId':x.supervisor_id,'status':x.state,'created':x.created.isoformat()+'Z',**data}
+    def ensure_no_pending_discount(d,p):
+        if d.scalar(select(DiscountRequest.id).where(DiscountRequest.org_id==p.org_id,DiscountRequest.proposal_id==p.id,DiscountRequest.state=='pending').limit(1)):raise HTTPException(409,'Aguarde a análise do desconto antes de enviar ou fechar a proposta.')
+    g['sv351_no_pending_discount']=ensure_no_pending_discount
     @app.post('/api/v17/quotes/{rid}/discount-request',status_code=201)
     def request_discount(rid:str,b:DiscountInput,c=Depends(ctx)):
-        d,u,_=c;role(u,{'seller'});p,s=safe_quote(d,u,rid);ensure_editable(d,p)
+        d,u,_=c;role(u,{'seller'});p=d.scalar(select(Record).where(Record.id==rid,Record.org_id==u.org_id,Record.kind=='proposals').with_for_update())
+        if not p:raise HTTPException(404,'Proposta não encontrada.')
+        p,s=safe_quote(d,u,rid);ensure_editable(d,p)
         if s.get('sellerUserId')!=u.id:raise HTTPException(403,'Solicite desconto na sua própria proposta.')
         supervisor=g['sv351_supervisor'](d,u.id,u.org_id);m=d.get(g['User'],supervisor) if supervisor else None
         if not m or m.org_id!=u.org_id or m.role!='manager' or m.active!='true':raise HTTPException(422,'Solicite ao administrador o vínculo com um supervisor ativo.')
@@ -423,8 +429,7 @@ def install(app,g):
         a=d.get(Activity,rid)
         if a and (a.delivered or a.shared):raise HTTPException(409,'Crie uma revisão antes de solicitar desconto em proposta enviada.')
         if s.get('commercialVersion')!=2 or not s.get('costBreakdown',{}).get('basePrice'):raise HTTPException(409,'Crie uma nova proposta no construtor atual.')
-        # Lock proposal and invalidate any earlier pending request.
-        d.scalar(select(Record).where(Record.id==rid,Record.org_id==u.org_id).with_for_update())
+        # Proposal is locked; invalidate any earlier pending request.
         for old in d.scalars(select(DiscountRequest).where(DiscountRequest.org_id==u.org_id,DiscountRequest.proposal_id==rid,DiscountRequest.state=='pending')):old.state='superseded'
         x=DiscountRequest(org_id=u.org_id,proposal_id=rid,seller_id=u.id,supervisor_id=supervisor,body=json.dumps({'percent':b.percent,'reason':b.reason.strip(),'priceBefore':s['price'],'basePrice':s['costBreakdown']['basePrice'],'sellerName':u.name}))
         d.add(x);d.flush();audit(d,u,u.org_id,'discount.request',{'id':x.id,'proposalId':rid});d.commit();return discount_json(x)
@@ -438,11 +443,14 @@ def install(app,g):
     @app.post('/api/v17/discount-requests/{request_id}/decision')
     def decide_discount(request_id:str,b:DiscountDecision,c=Depends(ctx)):
         d,u,_=c;role(u,{'manager'})
-        x=d.scalar(select(DiscountRequest).where(DiscountRequest.id==request_id,DiscountRequest.org_id==u.org_id).with_for_update())
+        x=d.scalar(select(DiscountRequest).where(DiscountRequest.id==request_id,DiscountRequest.org_id==u.org_id))
         if not x or x.supervisor_id!=u.id or g['sv351_supervisor'](d,x.seller_id,u.org_id)!=u.id:raise HTTPException(404,'Solicitação não encontrada.')
         if x.state!='pending':raise HTTPException(409,'Solicitação já analisada.')
+        p=d.scalar(select(Record).where(Record.id==x.proposal_id,Record.org_id==u.org_id,Record.kind=='proposals').with_for_update())
+        if not p:raise HTTPException(404,'Proposta não encontrada.')
+        d.refresh(x,with_for_update=True)
+        if x.state!='pending':raise HTTPException(409,'Solicitação já analisada.')
         p,s=safe_quote(d,u,x.proposal_id);ensure_editable(d,p)
-        d.scalar(select(Record).where(Record.id==p.id,Record.org_id==u.org_id).with_for_update())
         data=json.loads(x.body);a=d.get(Activity,p.id)
         if b.approve:
             if a and (a.shared or a.delivered):raise HTTPException(409,'Proposta já compartilhada. Solicite uma revisão.')
@@ -546,7 +554,7 @@ def install(app,g):
         claim.body=json.dumps(result);audit(d,u,u.org_id,'quote.handoff',{'id':rid,'records':result});d.commit();return result
     @app.post('/api/v23/proposals/{rid}/sold')
     def sold(rid:str,c=Depends(ctx)):
-        d,u,_=c;role(u,{'owner','admin','manager'});p,s=safe_quote(d,u,rid);x=json.loads(p.body);a=activity(d,p)
+        d,u,_=c;role(u,{'owner','admin','manager'});p,s=safe_quote(d,u,rid);ensure_no_pending_discount(d,p);x=json.loads(p.body);a=activity(d,p)
         if is_sold(d,p):
             prev=d.get(Handoff,rid)
             if prev:return json.loads(prev.body)
@@ -557,6 +565,7 @@ def install(app,g):
     @app.post('/api/v17/quotes/{rid}/share')
     def share(rid:str,body:ShareDocument|None=None,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager','seller'});p,s=safe_quote(d,u,rid)
+        ensure_no_pending_discount(d,p)
         if json.loads(p.body).get('status') not in {'Rascunho','Enviada','Pendente','Em negociação'}:raise HTTPException(409,'Proposta não disponível para compartilhamento.')
         a=activity(d,p)
         if a.expires<=utc():raise HTTPException(409,'Proposta vencida. Renove antes de compartilhar.')

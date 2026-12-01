@@ -5,15 +5,15 @@ from sqlalchemy import Column, String, select, func, and_, or_, not_, event, cas
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session, with_loader_criteria
 
-SCOPED={'leads','proposals','contacts','notes','appointments','tasks','messages','commissions','financings'}
-COST_KEYS={'cost','unitPrice','equipmentTotal','labor','expenses','marginPct','costBreakdown','netProfit','pricePerUnit','unitCost','freight','material','infrastructure','engineeringCost','taxPct','commissionPct','infraPct','extraDiscount'}
+SCOPED={'leads','proposals','contacts','notes','appointments','tasks','messages','commissions','financings','contracts','documents','transactions','installations','purchases','deliveries','engineering','homologations','workorders','plants','maintenance','subscriptions'}
+COST_KEYS={'cost','unitPrice','equipmentTotal','labor','expenses','marginPct','costBreakdown','netProfit','pricePerUnit','unitCost','freight','material','infrastructure','engineeringCost','taxPct','commissionPct','infraPct','extraDiscount','estimatedCost','stockCost','costPrice','netProfitPct','unit_price','single_price','final_price'}
 def can_cost(u):return u.role in {'owner','admin'}
 def redact(value, catalog=False):
     if isinstance(value,list):return [redact(x,catalog) for x in value]
     if not isinstance(value,dict):return value
     blocked=COST_KEYS|({'price','total','single_price','unit_price','final_price','costPrice'} if catalog else set())
     result={k:redact(v,catalog) for k,v in value.items() if k not in blocked}
-    if catalog and 'price' in value:result['priced']=value['price'] is not None and value['price']>0
+    if catalog and 'price' in value:result['priced']=value['price'] is not None and float(value['price'] or 0)>=0
     return result
 def public_record(kind,data,u):
     if can_cost(u):return data
@@ -71,19 +71,23 @@ def install(g):
         table=R.__table__
         leads=table.alias('sv351_visible_leads')
         lead_ids=select(leads.c.id).where(leads.c.org_id==oid,leads.c.kind=='leads',own(leads,['owner']))
-        link=field(table,'leadId')
-        visible=or_(not_(table.c.kind.in_(SCOPED)),and_(table.c.kind=='leads',own(table,['owner'])),and_(table.c.kind!='leads',or_(link.in_(lead_ids),and_(blank(link),or_(own(table,['owner','assignedTo','author','sellerId']),field(table,'sellerUserId').in_(ids))))))
+        link=field(table,'leadId');proposal_link=field(table,'proposalId')
+        proposals=table.alias('sv351_visible_proposals')
+        proposal_ids=select(proposals.c.id).where(proposals.c.org_id==oid,proposals.c.kind=='proposals',field(proposals,'leadId').in_(lead_ids))
+        linked=or_(link.in_(lead_ids),and_(blank(link),proposal_link.in_(proposal_ids)),and_(blank(link),blank(proposal_link),or_(own(table,['owner','assignedTo','author','sellerId']),field(table,'sellerUserId').in_(ids))))
+        visible=or_(not_(table.c.kind.in_(SCOPED)),and_(table.c.kind=='leads',own(table,['owner'])),and_(table.c.kind!='leads',linked))
         # Apply to every ORM Record query, including lists, counts, lookups, exports and joined reports.
         state.statement=state.statement.options(with_loader_criteria(R,visible,include_aliases=True))
+    def visible_lead_ids(d,oid):
+        return set(d.scalars(select(R.id).where(R.org_id==oid,R.kind=='leads')))
     def stamp(d,u,kind,data,old=None):
         if kind not in SCOPED:return
         if kind=='leads':
             if u.role=='seller':
                 if old and 'owner' in data and data['owner']!=old.get('owner'):raise HTTPException(403,'O vendedor não pode transferir clientes.')
                 data['owner']=u.name;data['ownerUserId']=u.id;return
-            if old and data.get('owner')==old.get('owner'):
-                if old.get('ownerUserId'):data['ownerUserId']=old['ownerUserId']
-                return
+            if old and data.get('owner')==old.get('owner') and old.get('ownerUserId'):
+                data['ownerUserId']=old['ownerUserId'];return
             name=data.get('owner') or u.name
             users=d.scalars(select(U).where(U.org_id==u.org_id,U.name==name)).all()
             if name==u.name:target=u
@@ -95,4 +99,4 @@ def install(g):
             data['owner']=target.name;data['ownerUserId']=target.id
         elif not data.get('leadId') and not old:
             data['ownerUserId']=u.id
-    g.update(sv351_supervisor=supervisor,sv351_assign=assign,sv351_members=members,sv351_scope=set_scope,sv351_stamp=stamp,sv351_can_cost=can_cost,sv351_redact=redact,sv351_public_record=public_record)
+    g.update(sv351_supervisor=supervisor,sv351_assign=assign,sv351_members=members,sv351_scope=set_scope,sv351_stamp=stamp,sv351_can_cost=can_cost,sv351_redact=redact,sv351_public_record=public_record,sv351_visible_lead_ids=visible_lead_ids)

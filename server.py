@@ -334,6 +334,7 @@ def write_kind(kind:str,user:User):
     if kind=='workorders' and user.role=='technician':raise HTTPException(403,'Use a Área do técnico para registrar a execução')
     if kind in {'transactions','commissions','financings','subscriptions','webhooks','branches','customfields'}:
         req_role(user,{'owner','admin','manager'})
+    if kind in {'equipment','kits','suppliers'}:req_role(user,{'owner','admin'})
     if kind in {'automations','equipment','kits','suppliers','campaigns','goals'}:
         req_role(user,{'owner','admin','manager'})
 
@@ -512,7 +513,9 @@ def login(body:Credentials,req:Request,response:Response,d:Session=Depends(db)):
 def me(ctx=Depends(context)):
     d,u,s=ctx;org=d.get(Org,u.org_id)
     bill=d.get(ManualSubscription,u.org_id)
-    return {'csrf':s.csrf,'user':{'id':u.id,'name':u.name,'email':u.email,'role':u.role,'org_id':u.org_id},'org':{'id':org.id,'name':org.name,'slug':org.slug,'plan':org.plan},'accessGranted':paid_access(d,u.org_id),'billingStatus':manual_status(bill),'brand':v16_brand(d,u.org_id) if paid_access(d,u.org_id) else {}}
+    supervisor_id=sv351_supervisor(d,u.id,u.org_id) if u.role=='seller' else None
+    supervisor=d.get(User,supervisor_id) if supervisor_id else None
+    return {'csrf':s.csrf,'user':{'id':u.id,'name':u.name,'email':u.email,'role':u.role,'org_id':u.org_id,'supervisorId':supervisor_id,'supervisorName':supervisor.name if supervisor and supervisor.role=='manager' and supervisor.active=='true' else None},'org':{'id':org.id,'name':org.name,'slug':org.slug,'plan':org.plan},'accessGranted':paid_access(d,u.org_id),'billingStatus':manual_status(bill),'brand':v16_brand(d,u.org_id) if paid_access(d,u.org_id) else {}}
 
 @app.post('/api/auth/logout')
 def logout(response:Response,ctx=Depends(context)):
@@ -617,6 +620,7 @@ def create_record(kind:str,body:DataBody,ctx=Depends(context)):
     if kind in {'transactions','commissions','financings'} and set(data)&{'commissionId','financingId','transactionId','releasedOn'}:raise HTTPException(422,'Vínculos financeiros são gerados pelo sistema.')
     if kind=='transactions' and data.get('type') not in {'Entrada','Saída'}:raise HTTPException(422,'Selecione Entrada ou Saída.')
     if kind=='leads':
+        if u.role=='seller' and data.get('stage') in ('Fechado','Ganho','Venda fechada'):raise HTTPException(403,'O supervisor confirma a venda.')
         data.setdefault('owner',u.name)
         data.setdefault('stage','Novo lead')
         if data.get('stage')=='Perdido' and not str(data.get('lossReason') or '').strip():raise HTTPException(422,'Informe o motivo do arquivamento.')
@@ -657,6 +661,7 @@ def edit_record(kind:str,rid:str,body:DataBody,ctx=Depends(context)):
     if kind=='contracts' and sv273_has_case(d,u.org_id,kind,rid):raise HTTPException(409,'Use o processo administrativo para alterar o contrato vinculado.')
     old=json.loads(row.body)
     incoming=clean(kind,body.data,partial=True)
+    if kind=='leads' and u.role=='seller' and incoming.get('stage') in ('Fechado','Ganho','Venda fechada') and incoming.get('stage')!=old.get('stage'):raise HTTPException(403,'O supervisor confirma a venda.')
     if kind=='purchases' and 'transactionId' in incoming and incoming['transactionId']!=old.get('transactionId'):raise HTTPException(422,'Vínculo financeiro gerado pelo sistema.')
     if kind=='transactions' and ('purchaseId' in incoming and incoming['purchaseId']!=old.get('purchaseId') or old.get('purchaseId') and any(old.get(k)!=v for k,v in incoming.items() if k not in ('due','method','bankAccount'))):raise HTTPException(409,'Lançamento de compra vinculado; use a baixa financeira.')
     if kind in {'transactions','commissions','financings'}:
@@ -673,6 +678,7 @@ def edit_record(kind:str,rid:str,body:DataBody,ctx=Depends(context)):
             req_role(u,{'owner','admin','manager'})
             if set(incoming)-{'status'}:raise HTTPException(409,'Salve as alterações antes de aprovar.')
             if incoming.get('status')=='Vendida':raise HTTPException(409,'Use o registro de venda da proposta.')
+            sv351_no_pending_discount(d,row)
             v238_pdf_bytes(d,row,True)
             if old.get('leadId'):
                 mark_lead_converted(d,u,old['leadId']);lead=get_record(d,u.org_id,'leads',old['leadId']);ld=json.loads(lead.body);ld['pipelinePhase']='sent';lead.body=json.dumps(ld,ensure_ascii=False)
@@ -739,7 +745,7 @@ def module_summary(kind:str,ctx=Depends(context)):
     read_kind(actual,u)
     if kind=='proposals':return {'metrics':v237_proposal_summary(d,oid)}
     rows=d.scalars(select(Record).where(Record.org_id==oid,Record.kind==actual)).all()
-    data=[serialize(x) for x in rows]
+    data=[sv351_public_record(actual,serialize(x),u) for x in rows]
     if actual=='workorders' and u.role=='technician':data=[x for x in data if x.get('technician') in (u.id,u.email,u.name)]
     return {'metrics':summarize(kind,data,today)}
 
@@ -770,7 +776,7 @@ def dashboard(ctx=Depends(context)):
         'recentTasks':sorted(pending,key=lambda x:x.get('due') or '9999')[:6], 'recentLeads':sorted(leads,key=lambda x:x.get('updated',''),reverse=True)[:6],
         'recentInstallations':sorted(by['installations'],key=lambda x:x.get('updated',''),reverse=True)[:5],
         'tasksTotal':len(tasks),'tasksDone':done_count,'tasksCancelled':cancelled_count,
-        'teamCount':d.scalar(select(func.count(User.id)).where(User.org_id==u.org_id,User.active=='true')) or 0,
+        'teamCount':d.scalar(select(func.count(User.id)).where(User.org_id==u.org_id,User.active=='true',*( [User.id.in_(sv351_members(d,u))] if u.role in {'seller','manager'} else [] ))) or 0,
         'moduleCounts':{k:counts.get(k,0) for k in RESOURCE_CONFIG if k in allowed}}
 
 # Pesquisa global limitada a dados da empresa autenticada e aos tipos permitidos ao usuário.
@@ -849,6 +855,7 @@ def import_leads_csv(body:CSVLeadsPayload,ctx=Depends(context)):
             if bad_numeric:
                 skipped+=1;errors.append(f'Linha {lineno}: número inválido');continue
             obj.setdefault('stage','Novo lead')
+            if u.role=='seller' and obj['stage'] in ('Fechado','Ganho','Venda fechada'):obj['stage']='Novo lead'
             if obj['stage'] not in {'Novo lead','Qualificação','Proposta','Negociação','Fechado','Perdido'}:
                 obj['stage']='Novo lead'
             try: cleaned=clean('leads',obj)
@@ -881,6 +888,7 @@ def export_csv(kind:str,ctx=Depends(context)):
         data=json.loads(r.body)
         if kind=='workorders' and u.role=='technician' and data.get('technician') not in (u.id,u.email,u.name):continue
         if kind=='leads' and data.get('stage')=='Perdido':data['stage']='Arquivado'
+        data=sv351_public_record(kind,data,u)
         writer.writerow([r.id]+[safe_cell(data.get(k,'')) if not isinstance(data.get(k),list) else safe_cell(', '.join(map(str,data[k]))) for k in cols])
     b=io.BytesIO(('\ufeff'+buf.getvalue()).encode('utf-8'))
     return StreamingResponse(b,media_type='text/csv; charset=utf-8',headers={'Content-Disposition':f'attachment; filename="solarviewer-{kind}.csv"'})

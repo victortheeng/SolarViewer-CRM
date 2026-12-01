@@ -289,7 +289,10 @@ def kit_candidate(order,catalog_images=None):
     for line in k.get("pv_kit_components") or []:
         c=obj(line.get("component"));q=numeric(line.get("quantity"),True)
         if not c.get("id") or not c.get("name") or q is None or q!=int(q):return None
-        components.append({"id":ident(c),"name":str(c["name"]),"kind":KINDS.get(c.get("family"),"Outros"),"quantity":int(q),"brand":str(obj(c.get("manufacturer")).get("name") or ""),"imageUrl":image_url(c.get("image")) or image_url(catalog_images.get(ident(c)))})
+        unit=numeric(line.get('unit_price'),True) or numeric(line.get('single_price'),True)
+        line_total=numeric(line.get('final_price'),True)
+        if unit is None and line_total is not None:unit=round(line_total/q,2)
+        components.append({"unitPrice":unit,"id":ident(c),"name":str(c["name"]),"kind":KINDS.get(c.get("family"),"Outros"),"quantity":int(q),"brand":str(obj(c.get("manufacturer")).get("name") or ""),"imageUrl":image_url(c.get("image")) or image_url(catalog_images.get(ident(c)))})
     if not components or not any(x["kind"]=="Inversor" for x in components) or not any(x["kind"]=="Módulo" for x in components):return None
     photos=[]
     for kind,label in (("Inversor","Foto do inversor"),("Módulo","Foto do módulo")):

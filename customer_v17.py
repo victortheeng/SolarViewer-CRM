@@ -29,7 +29,7 @@ def install(app,g):
         token=secrets.token_urlsafe(36);r.invite=digest(token);r.expires=utc()+timedelta(days=2);r.used=0;r.active=0;r.password='';d.execute(delete(Session).where(Session.lead_id==lid));audit(d,u,u.org_id,'client.invite',{'leadId':lid});d.commit();return {'path':'/cliente#'+token,'code':r.code}
     @app.get('/api/v17/client-accounts')
     def accounts(c=Depends(ctx)):
-        d,u,_=c;role(u,{'owner','admin','manager'});return [{'leadId':x.lead_id,'code':x.code,'active':bool(x.active),'pending':bool(not x.used and x.invite and x.expires>utc())} for x in d.scalars(select(Client).where(Client.org_id==u.org_id))]
+        d,u,_=c;role(u,{'owner','admin','manager'});return [{'leadId':x.lead_id,'code':x.code,'active':bool(x.active),'pending':bool(not x.used and x.invite and x.expires>utc())} for x in d.scalars(select(Client).where(Client.org_id==u.org_id)) if x.lead_id in g['sv351_visible_lead_ids'](d,u.org_id)]
     @app.post('/api/v17/client-accounts/{lid}/revoke')
     def revoke(lid:str,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager'});get(d,u.org_id,'leads',lid);r=d.get(Client,lid)

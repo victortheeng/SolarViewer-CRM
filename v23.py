@@ -114,14 +114,15 @@ def install(app,g):
         d,u,_=c;return {'pricingConfigured':d.get(Pricing,u.org_id) is not None,'alertsConfigured':d.get(Pref,u.org_id) is not None}
     @app.get('/api/v23/preferences')
     def preferences(c=Depends(ctx)):
-        d,u,_=c;return prefs(d,u.org_id)
+        d,u,_=c;p=prefs(d,u.org_id).model_dump();return p if g['sv351_can_cost'](u) else g['sv351_redact'](p)
     @app.put('/api/v23/preferences')
     def save_prefs(b:Preferences,c=Depends(ctx)):
         d,u,_=c;role(u,managers)
+        if not g['sv351_can_cost'](u):b.commissionPct=prefs(d,u.org_id).commissionPct
         if b.yellow>=b.red:raise HTTPException(422,'O prazo Atrasado deve ser maior que o prazo Atenção.')
         rules=quote_rules(d,u.org_id)
         if b.commissionPct+rules.marginPct+rules.taxPct>=100:raise HTTPException(422,'Margem, imposto e comissão devem somar menos de 100%.')
-        d.merge(Pref(id=u.org_id,body=b.model_dump_json()));audit(d,u,u.org_id,'commercial.preferences',{});d.commit();return b
+        d.merge(Pref(id=u.org_id,body=b.model_dump_json()));audit(d,u,u.org_id,'commercial.preferences',{});d.commit();return b if g['sv351_can_cost'](u) else g['sv351_redact'](b.model_dump())
     def update_lead(d,u,rid,data,action):
         role(u,commercial);r=get(d,u.org_id,'leads',rid);old=json.loads(r.body);r.body=json.dumps({**old,**data},ensure_ascii=False);r.updated=utc();audit(d,u,u.org_id,action,{'id':rid});d.commit();return serial(r)
     @app.post('/api/v23/leads/{rid}/contact')
@@ -310,6 +311,6 @@ def install(app,g):
             if row.get('time'):
                 try:datetime.strptime(row['time'],'%H:%M')
                 except ValueError:raise HTTPException(422,f'Horário inválido na linha {i+2}.')
-            data.append(row)
+            g['sv351_stamp'](d,u,'appointments',row);data.append(row)
         for row in data:d.add(R(org_id=u.org_id,kind='appointments',body=json.dumps(row,ensure_ascii=False)))
         audit(d,u,u.org_id,'appointments.import',{'count':len(data)});d.commit();return {'added':len(data)}
