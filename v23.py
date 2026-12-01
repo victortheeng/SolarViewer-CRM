@@ -214,7 +214,7 @@ def install(app,g):
         r=d.scalar(select(R).where(R.org_id==u.org_id,R.kind=='transactions',R.id==rid).with_for_update())
         if not r:raise HTTPException(404,'Lançamento não encontrado.')
         x=json.loads(r.body)
-        if payment_state(x)!='pending' or x.get('installmentGroup') or x.get('externalId') or x.get('commissionId') or x.get('financingId'):raise HTTPException(409,'Somente lançamento em aberto, ainda não parcelado e sem cobrança externa.')
+        if payment_state(x)!='pending' or x.get('installmentGroup') or x.get('externalId') or x.get('commissionId') or x.get('financingId') or x.get('purchaseId'):raise HTTPException(409,'Somente lançamento em aberto, ainda não parcelado e sem cobrança externa.')
         total=int((Decimal(str(x.get('amount') or 0))*100).quantize(Decimal('1'),rounding=ROUND_HALF_UP))
         entry=int((Decimal(str(b.entry))*100).quantize(Decimal('1'),rounding=ROUND_HALF_UP))
         if (b.count==1 and not entry) or entry>=total or total-entry<b.count:raise HTTPException(422,'Valor insuficiente para as parcelas.')

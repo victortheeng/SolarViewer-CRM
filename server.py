@@ -237,10 +237,10 @@ RESOURCE_CONFIG = {
     'equipment':{'fields':{'name','kind','brand','model','power','cost','price','stock','sku','supplierId','description'},'required':{'name'}},
     'kits':{'fields':{'name','panels','inverter','kwp','price','cost','description','equipmentIds'},'required':{'name'}},
     'suppliers':{'fields':{'name','phone','email','document','city','notes'},'required':{'name'}},
-    'purchases':{'fields':{'proposalId','transactionId','name','leadId','supplierId','amount','status','due','description','items'},'required':{'name'}},
-    'deliveries':{'fields':{'proposalId','name','leadId','purchaseId','status','due','address','carrier','tracking','notes'},'required':{'name'}},
+    'purchases':{'fields':{'proposalId','transactionId','name','leadId','supplierId','amount','status','due','description','items','invoiceNumber'},'required':{'name'}},
+    'deliveries':{'fields':{'proposalId','name','leadId','purchaseId','status','due','address','carrier','tracking','notes','receivedBy','receivedOn','deliveryIssues'},'required':{'name'}},
     'workorders':{'fields':{'proposalId','name','leadId','installationId','type','status','technician','scheduled','address','notes','checklist','result'},'required':{'name'}},
-    'engineering':{'fields':{'proposalId','name','leadId','status','utility','protocol','deadline','technicalOwner','art','notes'},'required':{'name'}},
+    'engineering':{'fields':{'proposalId','name','leadId','status','utility','protocol','deadline','technicalOwner','art','notes','strings','cables','protections','technicalSurvey','revision'},'required':{'name'}},
     'homologations':{'fields':{'proposalId','name','leadId','utility','protocol','status','submitted','approved','inspection','meterChange','notes'},'required':{'name'}},
     'contracts':{'fields':{'name','leadId','proposalId','value','status','signedAt','terms','number','documentUrl'},'required':{'name'}},
     'commissions':{'fields':{'name','leadId','sellerId','amount','status','due','proposalId','saleAmount','commissionMode','commissionValue','releaseAfterReceipt','transactionId','releasedOn','settledOn'},'required':{'name'}},
@@ -261,7 +261,7 @@ RESOURCE_CONFIG = {
     'customfields':{'fields':{'name','entity','type','required','options','defaultValue'},'required':{'name'}},
 }
 NUMERIC_FIELDS={'saleAmount','entry','commissionValue','value','price','amount','kwp','consumption','panels','tariff','hsp','losses','annualAdjustment','cost','discount','stock','power','progress','installments','rate','lastGenerationKwh','targetKwh','monthly','budget','leads','target','achieved'}
-DATE_FIELDS={'releasedOn','settledOn','due','start','end','scheduled','submitted','approved','inspection','meterChange','signedAt','installedAt','maintenanceDue','nextDue','created_at','date','sentAt','next_contact','commissioning','deadline','firstMeeting','lastContactAt','lostAt'}
+DATE_FIELDS={'receivedOn','releasedOn','settledOn','due','start','end','scheduled','submitted','approved','inspection','meterChange','signedAt','installedAt','maintenanceDue','nextDue','created_at','date','sentAt','next_contact','commissioning','deadline','firstMeeting','lastContactAt','lostAt'}
 SENSITIVE_KINDS={'transactions','commissions','financings','subscriptions','webhooks'}
 ROLES={'owner','admin','manager','seller','technician','viewer','administrative'}
 app=FastAPI(title='SolarViewer CRM API',version='1.0.0',docs_url=None if PRODUCTION_MODE else '/api/docs',openapi_url=None if PRODUCTION_MODE else '/api/openapi.json',redoc_url=None if PRODUCTION_MODE else '/redoc')

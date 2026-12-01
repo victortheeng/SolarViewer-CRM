@@ -98,7 +98,11 @@ def install(app,g):
         if not released(d,u.org_id,h):
             if norm(data.get('status')) not in ('','pendente') or float(data.get('progress') or 0)>0:
                 raise HTTPException(409,'Aguarde a liberação administrativa da obra.')
-        if kind=='purchases' and old and old.get('transactionId') and any(data.get(k)!=old.get(k) for k in ('amount','supplierId')):
+        if kind=='plants' and norm(data.get('status'))=='ativa':
+            p=get_project(d,u.org_id,pid)
+            if not all(p['flags'][k] for k in ('engineering','homologations','installations')):raise HTTPException(409,'Conclua engenharia, instalação e homologação antes de ativar a usina.')
+            if any(active(p['records'][k]) and not p['flags'][k] for k in ('purchases','deliveries','workorders')):raise HTTPException(409,'Existem pendências de compras, entregas ou ordens de serviço.')
+        if kind=='purchases' and old and old.get('transactionId') and (any(data.get(k)!=old.get(k) for k in ('amount','supplierId')) or norm(data.get('status')) in CANCEL):
             raise HTTPException(409,'Compra vinculada ao financeiro. Preserve o valor e fornecedor registrados.')
     g['sv_ops_validate']=validate
     def protect(d,u,kind,rid,data):
@@ -125,7 +129,9 @@ def install(app,g):
         if not any(x['id']==rid for x in p['records']['purchases']):raise HTTPException(404,'Compra não vinculada à obra.')
         r=d.scalar(select(R).where(R.org_id==u.org_id,R.kind=='purchases',R.id==rid).with_for_update())
         x=json.loads(r.body)
-        if x.get('transactionId'):return {'transactionId':x['transactionId']}
+        if x.get('transactionId'):
+            tx=g['get_record'](d,u.org_id,'transactions',x['transactionId'])
+            return {'transactionId':tx.id}
         if norm(x.get('status')) not in ('comprado','recebido') or float(x.get('amount') or 0)<=0:raise HTTPException(409,'Confirme a compra e o valor antes de lançar.')
         tid=str(uuid.uuid5(uuid.NAMESPACE_URL,'solarviewer:purchase:'+u.org_id+':'+rid))
         body={'name':'Compra — '+x['name'],'type':'Saída','amount':x['amount'],'category':'Materiais da obra','status':'Previsto','paid':False,'leadId':p['leadId'],'proposalId':pid,'purchaseId':rid}
