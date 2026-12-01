@@ -582,8 +582,8 @@ def install(app,g):
         for key,entry in list(cache.items()):
             if key.startswith(u.org_id+":catalog:"):
                 catalog_images.update({p["externalId"]:p["imageUrl"] for p in entry[1] if p.get("imageUrl")})
-        for order in orders:
-            if not isinstance(order,dict):continue
+        for order in sorted((o for o in orders if isinstance(o,dict)),key=lambda o:numeric(o.get('final_price'),True) or float('inf')):
+            if len(result)>=6:break
             p=kit_candidate(order,catalog_images)
             if p is None or not allowed_brand(p,policy.excludedBrands) or (selected_surface and not surface_module_compatible(selected_surface,p)):continue
             p.update(id="ftk-"+uuid.uuid4().hex,expiresAt=time.time()+900,selection=body.model_dump(),requestedPower=body.power,queryPower=effective_power,alternativePower=effective_power!=body.power,surfaceName=selected_surface["name"] if selected_surface else None,resolvedSurface=ident(selected_surface) or None,roofGroup=group)

@@ -120,7 +120,7 @@ def install(app,g):
         if locked(d,p):raise HTTPException(409,'Proposta aprovada ou vendida. Documento bloqueado para alterações.')
     g['v238_locked']=locked
     g['v238_editable']=ensure_editable
-    def pdf_bytes(d,p,freeze=False):
+    def pdf_bytes(d,p,freeze=False,auto_template=True):
         existing=d.get(IssuedPDF,p.id)
         if existing and existing.org_id==p.org_id:return existing.content
         from branded_pdf import proposal_document
@@ -128,7 +128,15 @@ def install(app,g):
         client=json.loads(get(d,p.org_id,'leads',data['leadId']).body)
         org=d.get(g['Org'],p.org_id)
         a=d.get(Activity,p.id);expiry=a.expires if a else p.created+timedelta(days=10)
-        raw=proposal_document(g['v16_brand'](d,p.org_id),org.name,data,client,snap,p.id,p.created.strftime('%d/%m/%Y'),valid_until=expiry.strftime('%d/%m/%Y')).getvalue()
+        template=g['sv_default_template'](d,p.org_id) if auto_template else None
+        raw=None
+        if auto_template and (freeze or locked(d,p)):
+            latest=d.scalar(select(Link).where(Link.org_id==p.org_id,Link.quote_id==p.id,Link.revoked==0).order_by(Link.expires.desc()).limit(1))
+            shared=d.get(SharedPDF,latest.digest) if latest else None
+            if shared:raw=shared.content
+        if raw is None and template:
+            raw=g['sv_render_company_template'](d,template,p,{})
+        if raw is None:raw=proposal_document(g['v16_brand'](d,p.org_id),org.name,data,client,snap,p.id,p.created.strftime('%d/%m/%Y'),valid_until=expiry.strftime('%d/%m/%Y')).getvalue()
         if freeze or locked(d,p):
             d.add(IssuedPDF(id=p.id,org_id=p.org_id,content=raw));d.flush()
         return raw
@@ -309,7 +317,7 @@ def install(app,g):
                 if selected['phase']!=phase or selected['voltage']!=voltage or selected['system']!=body.systemType or selected['city']!=body.deliveryCity.strip() or (selected.get('surface') or '')!=(body.fortlevSurface or '') or not __import__('fortlev_catalog').matches_sizing(selected,body.sizingMode,body.kwp,body.consumption):
                     raise HTTPException(422,'Dimensionamento alterado. Gere novamente o kit Fortlev.')
                 fortlev_power=x['power']/1000;total+=cent(x['price']);panels+=x['panels'];models.extend(short_equipment(z) for z in x['components'] if z['kind']=='Módulo');inverters.extend(short_equipment(z) for z in x['components'] if z['kind']=='Inversor')
-                items.append({'equipmentId':rid,'name':x['name']+' • '+x['module']+' • '+x['inverter'],'quantity':1,'unitPrice':x['price'],'supplier':'Fortlev Solar','photo':None,'brand':'','model':'','power':x['power'],'kind':x['kind'],'kitComponents':x['components'],'fortlevSelection':selected,'fortlevResolvedSurface':x.get('resolvedSurface'),'fortlevSurfaceName':x.get('surfaceName'),'fortlevRoofGroup':x.get('roofGroup')})
+                items.append({'equipmentId':rid,'name':x['name']+' • '+x['module']+' • '+x['inverter'],'quantity':1,'unitPrice':x['price'],'supplier':'Fortlev Solar','photo':None,'brand':'','model':'','power':x['power'],'kind':x['kind'],'kitComponents':[{**c,'shortName':short_equipment(c)} for c in x['components']],'fortlevSelection':selected,'fortlevResolvedSurface':x.get('resolvedSurface'),'fortlevSurfaceName':x.get('surfaceName'),'fortlevRoofGroup':x.get('roofGroup')})
                 continue
             imported=rid.startswith('xls-')
             x=g['sv272_excel_item'](d,u.org_id,rid) if imported else serial(get(d,u.org_id,'equipment',rid))
@@ -321,7 +329,7 @@ def install(app,g):
             total+=price*q;p=None if imported else photo(d,u.org_id,rid);supplier='Planilha de fornecedor' if imported else 'Catálogo próprio'
             if x.get('supplierId'):
                 supplier=json.loads(get(d,u.org_id,'suppliers',x['supplierId']).body).get('name',supplier)
-            item={'equipmentId':rid,'name':x.get('name',''),'quantity':q,'unitPrice':float(price),'supplier':supplier,'photo':p.data if p else None,'brand':x.get('brand',''),'model':x.get('model',''),'power':x.get('power'),'kind':x.get('kind','')};items.append(item)
+            item={'equipmentId':rid,'name':x.get('name',''),'shortName':short_equipment(x),'quantity':q,'unitPrice':float(price),'supplier':supplier,'photo':p.data if p else None,'brand':x.get('brand',''),'model':x.get('model',''),'power':x.get('power'),'kind':x.get('kind','')};items.append(item)
             kind=str(x.get('kind','')).lower()
             if 'módulo' in kind or 'modulo' in kind or 'painel' in kind:panels+=q;models.append(short_equipment(x))
             if 'inversor' in kind:inverters.append(short_equipment(x))
@@ -459,7 +467,7 @@ def install(app,g):
         a=activity(d,p)
         if a.expires<=utc():raise HTTPException(409,'Proposta vencida. Renove antes de compartilhar.')
         # Render before revoking an existing link: a bad mapping must not invalidate it.
-        raw=g['sv299_render_proposal_template'](d,u,body.templateId,rid,body) if body and body.templateId else pdf_bytes(d,p,True)
+        raw=g['sv299_render_proposal_template'](d,u,body.templateId,rid,body) if body and body.templateId else pdf_bytes(d,p,True,auto_template=False)
         if len(raw)>16*1024*1024:raise HTTPException(422,'PDF gerado acima de 16 MB. Reduza o tamanho do modelo.')
         a.shared=utc();data=json.loads(p.body);data['status']='Enviada';p.body=json.dumps(data,ensure_ascii=False)
         revoke_links(d,u.org_id,rid);token=secrets.token_urlsafe(36);digest=hashlib.sha256(token.encode()).hexdigest()

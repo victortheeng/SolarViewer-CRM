@@ -23,3 +23,13 @@ def test_company_policy_isolated_and_author_automatic():
     r=c.post('/api/v17/quotes',json=p);assert r.status_code==201,r.text
     q=c.get('/api/v17/quotes/'+r.json()['id']).json()
     assert q['sellerName']=='Teste proprietário' and q['installationArea']==28 and q['estimatedGeneration']==800 and q['consumption']==800
+
+def test_search_is_name_based_accent_insensitive_and_private():
+    from proposal_policy import panels_fit
+    assert panels_fit(8,4)==11
+    c,_,_=account();other,_,_=account()
+    rid=record(c,'leads',{'name':'João da Silva','phone':'81999999999'})
+    record(other,'leads',{'name':'João Externo'})
+    x=c.get('/api/proposal-policy/clients',params={'q':'joao'}).json()
+    assert len(x)==1 and x[0]['id']==rid
+    assert c.get('/api/proposal-policy/clients',params={'q':'81999999999'}).json()==[]

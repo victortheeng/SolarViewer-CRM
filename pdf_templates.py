@@ -278,6 +278,12 @@ def install(app,g):
         t=d.scalar(select(Template).where(Template.org_id==oid,Template.id==tid))
         return bool(t and json.loads(t.slots) and not review_required(json.loads(t.slots),json.loads(t.pages)))
     g['sv_template_is_mapped']=is_mapped
+    def default_template(d,oid):
+        policy=g['sv_proposal_policy'](d,oid)
+        rows=d.scalars(select(Template).where(Template.org_id==oid).order_by(Template.name,Template.id)).all()
+        ready=[t for t in rows if json.loads(t.slots) and not review_required(json.loads(t.slots),json.loads(t.pages))]
+        return next((t for t in ready if t.id==policy.templateId),ready[0] if ready else None)
+    g['sv_default_template']=default_template
     @app.get('/api/pdf-templates')
     def listing(c=Depends(ctx)):
         d,u,_=c;role(u,commercial)
@@ -351,13 +357,17 @@ def install(app,g):
         d,u,_=c;role(u,admin);t=find(d,u,tid)
         values={'client':'Cliente de exemplo','phone':'(81) 99999-0000','email':'cliente@exemplo.com','seller':'Vendedor exemplo','connection':'Monofásico','moduleWarranty':'10 anos','inverterWarranty':'10 anos','area':'28 m²','company':'Empresa exemplo','city':'Recife / PE','address':'Rua de exemplo, 100','consumption':'600 kWh/mês','kwp':'5,50 kWp','generation':'594 kWh/mês','panels':'10','modules':'10 × Módulo 550 W','inverters':'1 × Inversor 5 kW','roof':'Cerâmico','price':'R$ 25.000,00','payment':'Condições ilustrativas','date':'01/01/2026'}
         return document(t,values,body,True)
-    def render_proposal(d,u,tid,rid,body):
-        role(u,commercial);t=find(d,u,tid);rec=get(d,u.org_id,'proposals',rid);g['v238_editable'](d,rec);p=json.loads(rec.body);client=json.loads(get(d,u.org_id,'leads',p['leadId']).body);org=d.get(g['Org'],u.org_id)
+    def render_company(d,t,rec,custom):
+        oid=rec.org_id;rid=rec.id;p=json.loads(rec.body);client=json.loads(get(d,oid,'leads',p['leadId']).body);org=d.get(g['Org'],oid)
         owner=client.get('owner');seller=''
         if owner:
-            User=g['User'];match=d.scalar(select(User).where(User.org_id==u.org_id, (User.id==str(owner))|(User.email==str(owner))|(User.name==str(owner))).limit(1));seller=match.name if match else ''
-        values=proposal_values(p,client,g['v16_brand'](d,u.org_id),org.name,seller,rec.created.strftime('%d/%m/%Y'),g['v17_snapshot'](d,u.org_id,rid))
-        return render(json.loads(t.pages),[Slot.model_validate(s) for s in json.loads(t.slots)],values,body.custom)
+            User=g['User'];match=d.scalar(select(User).where(User.org_id==oid, (User.id==str(owner))|(User.email==str(owner))|(User.name==str(owner))).limit(1));seller=match.name if match else ''
+        values=proposal_values(p,client,g['v16_brand'](d,oid),org.name,seller,rec.created.strftime('%d/%m/%Y'),g['v17_snapshot'](d,oid,rid))
+        return render(json.loads(t.pages),[Slot.model_validate(s) for s in json.loads(t.slots)],values,custom)
+    g['sv_render_company_template']=render_company
+    def render_proposal(d,u,tid,rid,body):
+        role(u,commercial);t=find(d,u,tid);rec=get(d,u.org_id,'proposals',rid);g['v238_editable'](d,rec)
+        return render_company(d,t,rec,body.custom)
     g['sv299_render_proposal_template']=render_proposal
     @app.post('/api/pdf-templates/{tid}/proposal/{rid}')
     def generate(tid:str,rid:str,body:Generate,c=Depends(ctx)):

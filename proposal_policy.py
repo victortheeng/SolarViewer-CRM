@@ -2,7 +2,7 @@
 import json,re,unicodedata,math
 from fastapi import Depends,HTTPException
 from pydantic import BaseModel,Field
-from sqlalchemy import Column,String,Text
+from sqlalchemy import Column,String,Text,select
 PHASES=['Monofásico 127 V','Monofásico 220 V','Bifásico 127/220 V','Bifásico 220/380 V','Trifásico 127/220 V','Trifásico 220/380 V']
 def norm(s):
     return ' '.join(re.sub(r'[^a-z0-9]+',' ',''.join(c for c in unicodedata.normalize('NFKD',str(s or '').lower()) if not unicodedata.combining(c))).split())
@@ -10,6 +10,9 @@ def estimate_generation(kwp):
     return round(float(kwp or 0)*80/.62,2)
 def estimate_area(panels):
     return round(int(panels or 0)*2.8,2)
+def panels_fit(width,length):
+    return math.floor(float(width)*float(length)/2.8) if width>0 and length>0 else 0
+
 def region_phases(city,rules):
     k=norm(city)
     keys={norm(a):v for a,v in rules.items()}
@@ -76,6 +79,17 @@ def install(app,g):
     @app.get('/api/proposal-policy')
     def read(c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager','seller'});return get(d,u.org_id)
+    @app.get('/api/proposal-policy/clients')
+    def clients(q:str='',c=Depends(ctx)):
+        d,u,_=c;role(u,{'owner','admin','manager','seller'})
+        query=norm(q)
+        if len(query)<2 or len(query)>160:return []
+        R=g['Record'];rows=[]
+        for r in d.scalars(select(R).where(R.org_id==u.org_id,R.kind=='leads').order_by(R.updated.desc()).execution_options(yield_per=200)):
+            x=g['serialize'](r)
+            if query in norm(x.get('name')):rows.append({k:x.get(k) for k in ('id','name','phone','city','state','consumption','kwp','latitude','longitude')})
+            if len(rows)>=30:break
+        return rows
     @app.put('/api/proposal-policy')
     def save(b:Policy,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager'})
