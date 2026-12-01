@@ -553,11 +553,9 @@ def install(app,g):
         g["req_role"](c[1],roles);return lookup(c[0],c[1].org_id,rid)
     @app.post("/api/fortlev/kits")
     def generate(body:KitRequest,c=Depends(ctx)):
-        from proposal_policy import allowed_brand,validate_phase,PHASES
+        from proposal_policy import allowed_brand
         d,u,_=c;g["req_role"](u,roles);a=client(d,u)
         policy=g['sv_proposal_policy'](d,u.org_id)
-        phase=next((p for p in PHASES if p.startswith({1:'Monofásico',2:'Bifásico',3:'Trifásico'}[body.phase]) and p.split(' ')[1].split('/')[-1]==body.voltage),None)
-        validate_phase(body.city,phase,policy.regionalPhases)
         if body.system!="On-grid":raise HTTPException(422,"O gerador Fortlev ainda não documenta seleção de híbrido/off-grid. Não será sugerido kit incompatível.")
         city_id,city_center=resolve_city(a,u.org_id,body.city)
         selected_surface=None

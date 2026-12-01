@@ -269,10 +269,9 @@ def install(app,g):
     @app.post('/api/v17/quotes',status_code=201)
     def create(body:Quote,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager','seller'})
-        from proposal_policy import allowed_brand,validate_phase,estimate_area,estimate_generation,short_equipment
+        from proposal_policy import allowed_brand,estimate_area,estimate_generation,short_equipment
         policy=g['sv_proposal_policy'](d,u.org_id)
         body.sellerName=u.name
-        if body.commercialVersion==2:validate_phase(body.deliveryCity,body.phases,policy.regionalPhases)
         if bool(body.leadId)==bool(body.quickClient):raise HTTPException(422,'Selecione um lead existente ou informe nome e telefone do novo cliente.')
         if body.quickClient:
             if body.revisesId:raise HTTPException(422,'Uma revisão deve manter o cliente original.')

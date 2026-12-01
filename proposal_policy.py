@@ -83,7 +83,7 @@ def install(app,g):
     Base.metadata.create_all(g['engine'])
     def get(d,oid):
         r=d.get(CompanyPolicy,oid)
-        return Policy.model_validate_json(r.body) if r else Policy()
+        return Policy.model_validate_json(r.body).model_copy(update={'regionalPhases':{}}) if r else Policy()
     g['sv_proposal_policy']=get
     @app.get('/api/proposal-policy')
     def read(c=Depends(ctx)):
@@ -112,7 +112,7 @@ def install(app,g):
         d,u,_=c;role(u,{'owner','admin','manager'})
         if any(len(x.strip())>100 for x in b.excludedBrands):raise HTTPException(422,'Marca muito longa.')
         b.excludedBrands=unique_brands(b.excludedBrands)
-        if any(not norm(k) or len(k)>160 or not v or not set(v)<=set(PHASES) for k,v in b.regionalPhases.items()):raise HTTPException(422,'Confira município/UF e fases selecionadas.')
+        b.regionalPhases={}  # compatibility with older clients; never enforce per-company regional restrictions
         if b.templateId and not g['sv_template_is_mapped'](d,u.org_id,b.templateId):raise HTTPException(422,'Modelo próprio não está pronto ou não pertence à empresa.')
         d.merge(CompanyPolicy(id=u.org_id,body=b.model_dump_json()))
         g['add_audit'](d,u,u.org_id,'proposal.policy',{});d.commit();return b

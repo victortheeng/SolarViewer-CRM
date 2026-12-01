@@ -1200,6 +1200,8 @@ from fortlev_catalog import install as install_fortlev_catalog
 install_fortlev_catalog(app,globals())
 from proposal_policy import install as install_proposal_policy
 install_proposal_policy(app,globals())
+from regional_grid import install as install_regional_grid
+install_regional_grid(app,globals())
 
 @app.middleware('http')
 async def security_headers(request:Request,call_next):

@@ -19,7 +19,7 @@ def test_company_policy_isolated_and_author_automatic():
     p={'leadId':lid,'kwp':6.2,'commercialVersion':2,'pricingMode':'cash','systemType':'On-grid','sizingMode':'kwp','phases':'Monofásico 220 V','deliveryCity':'Recife - PE','roofType':'Metálico','sellerName':'Outro vendedor','items':[{'equipmentId':e,'quantity':10}]}
     assert c.post('/api/v17/quotes',json=p).status_code==422
     p['items']=[{'equipmentId':good,'quantity':10}]
-    assert c.post('/api/v17/quotes',json={**p,'phases':'Monofásico 127 V'}).status_code==422
+    assert c.post('/api/v17/quotes',json={**p,'phases':'Monofásico 127 V'}).status_code==201  # manually confirmed alternative
     r=c.post('/api/v17/quotes',json=p);assert r.status_code==201,r.text
     q=c.get('/api/v17/quotes/'+r.json()['id']).json()
     assert q['sellerName']=='Teste proprietário' and q['installationArea']==28 and q['estimatedGeneration']==800 and q['consumption']==800

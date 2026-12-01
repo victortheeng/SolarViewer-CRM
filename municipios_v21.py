@@ -12,7 +12,7 @@ def read_rows(raw):
     for r in csv.DictReader(io.StringIO(raw.lstrip('\ufeff'))):
         lat,lon=float(r['latitude']),float(r['longitude']);uf=UF.get(r['codigo_uf'])
         if not uf or not -35<=lat<=6 or not -75<=lon<=-28 or not r['nome'].strip():raise ValueError('Dados fora do formato esperado.')
-        out.append({'city':r['nome'],'uf':uf,'latitude':lat,'longitude':lon})
+        out.append({'city':r['nome'],'uf':uf,'latitude':lat,'longitude':lon,'id':str(r.get('codigo_ibge') or '')})
     return out
 
 @lru_cache(maxsize=4)
