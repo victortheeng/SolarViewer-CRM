@@ -233,7 +233,7 @@ RESOURCE_CONFIG = {
     'proposals':{'fields':{'leadId','status','kwp','panels','moduleModel','inverter','tariff','price','notes','consumption','hsp','losses','annualAdjustment','paymentTerms','cost','discount','roof','utility','kitId'},'required':{'leadId','kwp','price'}},
     'installations':{'fields':{'leadId','name','status','progress','due','owner','kwp','notes','start','address','commissioning'},'required':{'name'}},
     'tasks':{'fields':{'title','description','leadId','assignedTo','due','time','done','priority','status'},'required':{'title'}},
-    'transactions':{'fields':{'name','type','amount','category','due','paid','leadId','method','status','externalId','invoiceUrl','asaasCustomerId','proposalId'},'required':{'name','amount','type'}},
+    'transactions':{'fields':{'name','type','amount','category','due','paid','leadId','method','status','externalId','invoiceUrl','asaasCustomerId','proposalId','settledOn','bankAccount','installmentGroup','installmentNumber','installmentCount'},'required':{'name','amount','type'}},
     'equipment':{'fields':{'name','kind','brand','model','power','cost','price','stock','sku','supplierId','description'},'required':{'name'}},
     'kits':{'fields':{'name','panels','inverter','kwp','price','cost','description','equipmentIds'},'required':{'name'}},
     'suppliers':{'fields':{'name','phone','email','document','city','notes'},'required':{'name'}},
@@ -261,7 +261,7 @@ RESOURCE_CONFIG = {
     'customfields':{'fields':{'name','entity','type','required','options','defaultValue'},'required':{'name'}},
 }
 NUMERIC_FIELDS={'value','price','amount','kwp','consumption','panels','tariff','hsp','losses','annualAdjustment','cost','discount','stock','power','progress','installments','rate','lastGenerationKwh','targetKwh','monthly','budget','leads','target','achieved'}
-DATE_FIELDS={'due','start','end','scheduled','submitted','approved','inspection','meterChange','signedAt','installedAt','maintenanceDue','nextDue','created_at','date','sentAt','next_contact','commissioning','deadline','firstMeeting','lastContactAt','lostAt'}
+DATE_FIELDS={'settledOn','due','start','end','scheduled','submitted','approved','inspection','meterChange','signedAt','installedAt','maintenanceDue','nextDue','created_at','date','sentAt','next_contact','commissioning','deadline','firstMeeting','lastContactAt','lostAt'}
 SENSITIVE_KINDS={'transactions','commissions','financings','subscriptions','webhooks'}
 ROLES={'owner','admin','manager','seller','technician','viewer','administrative'}
 app=FastAPI(title='SolarViewer CRM API',version='1.0.0',docs_url=None if PRODUCTION_MODE else '/api/docs',openapi_url=None if PRODUCTION_MODE else '/api/openapi.json',redoc_url=None if PRODUCTION_MODE else '/redoc')
