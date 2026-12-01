@@ -537,7 +537,11 @@ def install(app,g):
         g["req_role"](c[1],roles);return lookup(c[0],c[1].org_id,rid)
     @app.post("/api/fortlev/kits")
     def generate(body:KitRequest,c=Depends(ctx)):
+        from proposal_policy import allowed_brand,validate_phase,PHASES
         d,u,_=c;g["req_role"](u,roles);a=client(d,u)
+        policy=g['sv_proposal_policy'](d,u.org_id)
+        phase=next((p for p in PHASES if p.startswith({1:'Monofásico',2:'Bifásico',3:'Trifásico'}[body.phase]) and p.split(' ')[1].split('/')[-1]==body.voltage),None)
+        validate_phase(body.city,phase,policy.regionalPhases)
         if body.system!="On-grid":raise HTTPException(422,"O gerador Fortlev ainda não documenta seleção de híbrido/off-grid. Não será sugerido kit incompatível.")
         city_id,city_center=resolve_city(a,u.org_id,body.city)
         selected_surface=None
@@ -563,7 +567,7 @@ def install(app,g):
                 for order in raw_orders:
                     if not isinstance(order,dict):continue
                     p=kit_candidate(order)
-                    if p is None or (s and not surface_module_compatible(s,p)):continue
+                    if p is None or not allowed_brand(p,policy.excludedBrands) or (s and not surface_module_compatible(s,p)):continue
                     if target!=body.power and p["power"]<body.power*1000:continue
                     valid.append(order)
                 if valid:
@@ -578,13 +582,14 @@ def install(app,g):
         for key,entry in list(cache.items()):
             if key.startswith(u.org_id+":catalog:"):
                 catalog_images.update({p["externalId"]:p["imageUrl"] for p in entry[1] if p.get("imageUrl")})
-        for order in orders[:100]:
+        for order in orders:
             if not isinstance(order,dict):continue
             p=kit_candidate(order,catalog_images)
-            if p is None or (selected_surface and not surface_module_compatible(selected_surface,p)):continue
+            if p is None or not allowed_brand(p,policy.excludedBrands) or (selected_surface and not surface_module_compatible(selected_surface,p)):continue
             p.update(id="ftk-"+uuid.uuid4().hex,expiresAt=time.time()+900,selection=body.model_dump(),requestedPower=body.power,queryPower=effective_power,alternativePower=effective_power!=body.power,surfaceName=selected_surface["name"] if selected_surface else None,resolvedSurface=ident(selected_surface) or None,roofGroup=group)
             d.add(Candidate(id=p["id"],org_id=u.org_id,body=json.dumps(p,ensure_ascii=False)));result.append(p)
-        d.commit();logging.getLogger("fortlev").warning("Fortlev kit generation: returned=%d normalized=%d",len(orders),len(result));return sorted(result,key=lambda x:x["price"])
+        result.sort(key=lambda x:x['price'])
+        d.commit();logging.getLogger("fortlev").warning("Fortlev kit generation: returned=%d normalized=%d",len(orders),len(result));return result[:6]
     @app.post("/api/fortlev/import-catalog")
     async def import_catalog(supplier:str=Form(...),file:UploadFile=File(...),c=Depends(ctx)):
         d,u,_=c;g["write_kind"]("equipment",u);g["write_kind"]("suppliers",u)

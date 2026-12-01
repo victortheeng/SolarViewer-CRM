@@ -1,0 +1,87 @@
+"""Per-company sales proposal preferences and commercial estimates."""
+import json,re,unicodedata,math
+from fastapi import Depends,HTTPException
+from pydantic import BaseModel,Field
+from sqlalchemy import Column,String,Text
+PHASES=['Monofásico 127 V','Monofásico 220 V','Bifásico 127/220 V','Bifásico 220/380 V','Trifásico 127/220 V','Trifásico 220/380 V']
+def norm(s):
+    return ' '.join(re.sub(r'[^a-z0-9]+',' ',''.join(c for c in unicodedata.normalize('NFKD',str(s or '').lower()) if not unicodedata.combining(c))).split())
+def estimate_generation(kwp):
+    return round(float(kwp or 0)*80/.62,2)
+def estimate_area(panels):
+    return round(int(panels or 0)*2.8,2)
+def region_phases(city,rules):
+    k=norm(city)
+    keys={norm(a):v for a,v in rules.items()}
+    if k in keys:return keys[k]
+    m=re.search(r'(?:[-/,]|\s)\s*([A-Za-z]{2})\s*$',str(city or ''))
+    return keys.get(norm(m.group(1)),PHASES) if m else keys.get(k,PHASES)
+def validate_phase(city,phase,rules):
+    allowed=region_phases(city,rules)
+    if allowed!=PHASES and phase not in allowed:raise HTTPException(422,'Fase e tensão não habilitadas para a região configurada pela empresa.')
+def allowed_brand(item,excluded):
+    for x in [item,*item.get('components',[]),*item.get('kitComponents',[])]:
+        name=' '+norm(x.get('name'))+' '
+        brand=norm(x.get('brand'))
+        for b in excluded:
+            k=norm(b)
+            if k and (k==brand or ' '+k+' ' in name):return False
+    return True
+def short_equipment(item):
+    name=str(item.get('name') or '').strip()
+    kind=norm(item.get('kind'))
+    if not name:return str(item.get('kind') or 'Equipamento')
+    module=kind in ('modulo','painel','modulo fotovoltaico') or bool(re.match(r'(?i)^(m[oó]dulo|painel)\b',name))
+    inv=kind=='inversor' or bool(re.match(r'(?i)^inversor\b',name))
+    if not (module or inv):return name
+    brand=str(item.get('brand') or '').strip()
+    if not brand:
+        rest=re.sub(r'(?i)^(?:m[oó]dulo|painel|inversor)\s+(?:solar\s+|fotovoltaico\s+)?','',name)
+        m=re.match(r'[A-Za-z][A-Za-z0-9-]*',rest)
+        brand=m.group() if m else ''
+    brand=brand.title() if brand.isupper() else brand
+    m=re.search(r'(?i)(\d+(?:[.,]\d+)?)\s*(kW|Wp|W)\b',name)
+    power=m.group(1)+('kW' if m.group(2).lower()=='kw' else 'W') if m else ''
+    if not power and item.get('power'):
+        try:
+            w=float(item['power'])
+            power=f'{w/1000:g}kW' if inv else f'{w:g}W'
+        except (TypeError,ValueError):pass
+    if not brand or not power:return name[:150]
+    suffix=' bifacial' if module and 'bifacial' in norm(name) else ''
+    if inv and 'hibrido' in norm(name):suffix=' híbrido'
+    return ('Módulo' if module else 'Inversor')+' '+brand+' '+power+suffix
+def equipment_rows(items):
+    rows=[]
+    for i in items:
+        if i.get('kitComponents'):
+            rows.extend({**c,'quantity':c.get('quantity',0)*i.get('quantity',1)} for c in i['kitComponents'] if norm(c.get('kind')) in ('modulo','inversor','bateria'))
+        else:rows.append(i)
+    return rows
+class Policy(BaseModel):
+    excludedBrands:list[str]=Field(default_factory=list,max_length=100)
+    regionalPhases:dict[str,list[str]]=Field(default_factory=dict,max_length=200)
+    templateId:str=Field(default='',max_length=100)
+def install(app,g):
+    Base=g['Base'];ctx=g['context'];role=g['req_role']
+    class CompanyPolicy(Base):
+        __tablename__='sv_proposal_policy'
+        id=Column(String,primary_key=True)
+        body=Column(Text,nullable=False)
+    Base.metadata.create_all(g['engine'])
+    def get(d,oid):
+        r=d.get(CompanyPolicy,oid)
+        return Policy.model_validate_json(r.body) if r else Policy()
+    g['sv_proposal_policy']=get
+    @app.get('/api/proposal-policy')
+    def read(c=Depends(ctx)):
+        d,u,_=c;role(u,{'owner','admin','manager','seller'});return get(d,u.org_id)
+    @app.put('/api/proposal-policy')
+    def save(b:Policy,c=Depends(ctx)):
+        d,u,_=c;role(u,{'owner','admin','manager'})
+        b.excludedBrands=list(dict.fromkeys(x.strip() for x in b.excludedBrands if x.strip()))
+        if any(len(x)>100 for x in b.excludedBrands):raise HTTPException(422,'Marca muito longa.')
+        if any(not norm(k) or len(k)>160 or not v or not set(v)<=set(PHASES) for k,v in b.regionalPhases.items()):raise HTTPException(422,'Confira município/UF e fases selecionadas.')
+        if b.templateId and not g['sv_template_is_mapped'](d,u.org_id,b.templateId):raise HTTPException(422,'Modelo próprio não está pronto ou não pertence à empresa.')
+        d.merge(CompanyPolicy(id=u.org_id,body=b.model_dump_json()))
+        g['add_audit'](d,u,u.org_id,'proposal.policy',{});d.commit();return b

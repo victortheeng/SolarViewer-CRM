@@ -261,6 +261,10 @@ def install(app,g):
     @app.post('/api/v17/quotes',status_code=201)
     def create(body:Quote,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager','seller'})
+        from proposal_policy import allowed_brand,validate_phase,estimate_area,estimate_generation,short_equipment
+        policy=g['sv_proposal_policy'](d,u.org_id)
+        body.sellerName=u.name
+        if body.commercialVersion==2:validate_phase(body.deliveryCity,body.phases,policy.regionalPhases)
         if bool(body.leadId)==bool(body.quickClient):raise HTTPException(422,'Selecione um lead existente ou informe nome e telefone do novo cliente.')
         if body.quickClient:
             if body.revisesId:raise HTTPException(422,'Uma revisão deve manter o cliente original.')
@@ -296,6 +300,7 @@ def install(app,g):
             if rid.startswith('ftk-'):
                 if q!=1 or fortlev_power is not None:raise HTTPException(422,'Selecione apenas um kit Fortlev por proposta.')
                 x=g['fortlev_quote_item'](d,u.org_id,rid)
+                if not allowed_brand(x,policy.excludedBrands):raise HTTPException(422,'O kit contém marca não autorizada pela empresa.')
                 selected=x['selection']
                 groups=__import__('fortlev_catalog').ROOF_GROUPS
                 if selected.get('surface') in groups and body.roofType!=groups[selected['surface']][1]:raise HTTPException(422,'Tipo de telhado alterado. Gere novamente o kit Fortlev.')
@@ -303,11 +308,12 @@ def install(app,g):
                 voltage=body.phases.split(' ')[-2].split('/')[-1] if ' V' in body.phases else ''
                 if selected['phase']!=phase or selected['voltage']!=voltage or selected['system']!=body.systemType or selected['city']!=body.deliveryCity.strip() or (selected.get('surface') or '')!=(body.fortlevSurface or '') or not __import__('fortlev_catalog').matches_sizing(selected,body.sizingMode,body.kwp,body.consumption):
                     raise HTTPException(422,'Dimensionamento alterado. Gere novamente o kit Fortlev.')
-                fortlev_power=x['power']/1000;total+=cent(x['price']);panels+=x['panels'];models.append(x['module']);inverters.append(x['inverter'])
+                fortlev_power=x['power']/1000;total+=cent(x['price']);panels+=x['panels'];models.extend(short_equipment(z) for z in x['components'] if z['kind']=='Módulo');inverters.extend(short_equipment(z) for z in x['components'] if z['kind']=='Inversor')
                 items.append({'equipmentId':rid,'name':x['name']+' • '+x['module']+' • '+x['inverter'],'quantity':1,'unitPrice':x['price'],'supplier':'Fortlev Solar','photo':None,'brand':'','model':'','power':x['power'],'kind':x['kind'],'kitComponents':x['components'],'fortlevSelection':selected,'fortlevResolvedSurface':x.get('resolvedSurface'),'fortlevSurfaceName':x.get('surfaceName'),'fortlevRoofGroup':x.get('roofGroup')})
                 continue
             imported=rid.startswith('xls-')
             x=g['sv272_excel_item'](d,u.org_id,rid) if imported else serial(get(d,u.org_id,'equipment',rid))
+            if not allowed_brand(x,policy.excludedBrands):raise HTTPException(422,'Equipamento de marca não autorizada pela empresa.')
             try:
                 price=cent(x['price']);stock=Decimal(str(x['stock']))
                 if not price.is_finite() or not stock.is_finite() or price<0 or stock<q or q>10000:raise ValueError()
@@ -317,8 +323,8 @@ def install(app,g):
                 supplier=json.loads(get(d,u.org_id,'suppliers',x['supplierId']).body).get('name',supplier)
             item={'equipmentId':rid,'name':x.get('name',''),'quantity':q,'unitPrice':float(price),'supplier':supplier,'photo':p.data if p else None,'brand':x.get('brand',''),'model':x.get('model',''),'power':x.get('power'),'kind':x.get('kind','')};items.append(item)
             kind=str(x.get('kind','')).lower()
-            if 'módulo' in kind or 'modulo' in kind or 'painel' in kind:panels+=q;models.append(x.get('name',''))
-            if 'inversor' in kind:inverters.append(x.get('name',''))
+            if 'módulo' in kind or 'modulo' in kind or 'painel' in kind:panels+=q;models.append(short_equipment(x))
+            if 'inversor' in kind:inverters.append(short_equipment(x))
         breakdown={}
         if body.commercialVersion==2:
             if not body.phases or not body.roofType or not body.pricingMode:raise HTTPException(422,'Complete dimensionamento e pagamento.')
@@ -338,6 +344,8 @@ def install(app,g):
             watts=sum(D(i.get('power') or 0)*i['quantity'] for i in items if 'modulo' in str(i['kind']).lower() or 'módulo' in str(i['kind']).lower() or 'painel' in str(i['kind']).lower())
             if fortlev_power is not None:body.kwp=fortlev_power+float(watts/1000)
             elif watts>0:body.kwp=float(watts/1000)
+            if panels:body.installationArea=estimate_area(panels)
+            if body.sizingMode=='kwp':body.consumption=estimate_generation(body.kwp)
             breakdown={'material':float(total),'infrastructure':float(infra),'engineering':float(engineering),'tax':float(tax_value),'commission':float(commission_value),'basePrice':float(base),'netProfit':float(price-cost),'taxBase':rules.taxBase}
             if body.pricingMode=='cash':body.paymentTerms=f'À vista: R$ {price:.2f} (desconto {body.discountPct:g}%).'
             elif body.pricingMode=='finance':
@@ -375,6 +383,7 @@ def install(app,g):
             lead=Record(org_id=u.org_id,kind='leads',body=json.dumps(data,ensure_ascii=False));d.add(lead);d.flush();body.leadId=lead.id
             audit(d,u,u.org_id,'leads.create_from_quote',{'id':lead.id})
         p={'sellerName':body.sellerName.strip(),'moduleWarranty':body.moduleWarranty.strip(),'inverterWarranty':body.inverterWarranty.strip(),'installationArea':body.installationArea,'leadId':body.leadId,'kwp':body.kwp,'consumption':body.consumption,'tariff':body.tariff,'hsp':body.hsp,'losses':body.losses,'price':float(price),'cost':float(cost),'status':'Rascunho','panels':panels,'moduleModel':', '.join(models)[:300],'inverter':', '.join(inverters)[:300],'paymentTerms':body.paymentTerms,'notes':body.notes}
+        if body.commercialVersion==2:p['estimatedGeneration']=estimate_generation(body.kwp)
         r=Record(org_id=u.org_id,kind='proposals',body=json.dumps(p,ensure_ascii=False));d.add(r);d.flush();init_validity(d,r)
         s={**p,'id':r.id,'items':items,'equipmentTotal':float(total),'labor':body.labor,'expenses':body.expenses,'marginPct':body.marginPct,'discount':body.discount,'quotedAt':utc().isoformat()+'Z','revisesId':body.revisesId,'costBreakdown':breakdown,**body.model_dump(include={'pricingMode','extraDiscount','systemType','sizingMode','phases','deliveryCity','roofType','commercialVersion','discountPct','bank','entry','bankRate','bankMonths','cardBrand','cardMonths','passCardFee','criticalKwhDay','autonomyDays','batteryDod','batteryEfficiency','fortlevSurface'})}
         d.add(Snapshot(id=r.id,org_id=u.org_id,body=json.dumps(s,ensure_ascii=False)))
