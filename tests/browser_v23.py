@@ -97,6 +97,21 @@ with sync_playwright() as p:
   assert page.locator('.v17-product h3').first.text_content()=='Módulo Fortlev teste'
   page.locator('[data-ft=refresh]').click()
   page.wait_for_selector('.v17-product:has-text("Inversor Fortlev teste")')
+  page.evaluate("location.hash='/settings'");page.wait_for_selector('[data-sv-proposal-policy]')
+  page.locator('[data-sv-proposal-policy]').click();page.wait_for_selector('[data-sv-brand-option="fabricante oficial teste"]')
+  option=page.locator('[data-sv-brand-option="fabricante oficial teste"]')
+  page.locator('[data-sv-brand-search]').fill('não existe')
+  assert page.locator('[data-sv-brand-option]').count()==0
+  page.locator('[data-sv-brand-search]').fill('FABRICANTE')
+  option.click();assert option.get_attribute('aria-pressed')=='true'
+  assert '1 bloqueada' in page.locator('[data-sv-brand-count]').text_content()
+  page.locator('#sv-policy-form [type=submit]').click();page.wait_for_selector('#sv-policy-form',state='detached')
+  page.locator('[data-sv-proposal-policy]').click();page.wait_for_selector('[data-sv-brand-remove="fabricante oficial teste"]')
+  page.locator('[data-sv-brand-remove="fabricante oficial teste"]').click()
+  assert '0 bloqueada' in page.locator('[data-sv-brand-count]').text_content()
+  page.locator('#sv-policy-form [type=submit]').click();page.wait_for_selector('#sv-policy-form',state='detached')
+  page.evaluate("location.hash='/marketplace'");page.wait_for_selector('.v17-product:has-text("Módulo Fortlev teste")')
+  print('Searchable brand picker, selection and persistence OK',flush=True)
   def mock_candidates(self,*args,**kwargs):
    return [{"final_price":5000,"freight_value":100,"expiring_date":"2026-12-03","pv_kits":[{"power":5.58,"pv_kit_components":[{"component":{"id":"ft-browser-a","name":"Módulo Fortlev teste","family":"module","image":{"path":"https://cdn.example.com/fortlev-panel.png"}},"quantity":9},{"component":{"id":"ft-browser-b","name":"Inversor Fortlev teste","family":"inverter"},"quantity":1},{"component":{"id":"rail","name":"Trilho teste","family":"structure"},"quantity":2}]}]}]
   with patch.object(PartnerAPI,'candidates',mock_candidates):
