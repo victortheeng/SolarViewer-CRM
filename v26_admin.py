@@ -81,6 +81,10 @@ def install(app,g):
             x=Case(id=contract_id,org_id=oid,lead_id=lid);d.add(x);d.flush()
         return x
     g['sv26_admin_init']=init_case
+    def ops_released(d,oid,rid):
+        x=d.get(Case,rid)
+        return bool(x and x.org_id==oid and x.released)
+    g['sv_ops_admin_released']=ops_released
     def meta(d,x):
         m=d.get(Workflow,x.id)
         if not m:

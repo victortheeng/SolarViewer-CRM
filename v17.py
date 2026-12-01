@@ -106,6 +106,7 @@ def install(app,g):
     def snapshot(d,oid,rid):
         s=d.get(Snapshot,rid);return json.loads(s.body) if s and s.org_id==oid else None
     g['v17_snapshot']=snapshot
+    g['sv_ops_handoffs']=lambda d,oid:{x.id:json.loads(x.body) for x in d.scalars(select(Handoff).where(Handoff.org_id==oid))}
     def safe_quote(d,u,rid):
         p=get(d,u.org_id,'proposals',rid);s=snapshot(d,u.org_id,rid)
         if s is None:raise HTTPException(404,'Proposta não criada no construtor V17.')
@@ -420,7 +421,7 @@ def install(app,g):
             principal=cent(fx.get('amount') or 0);sale=cent(s['price'])
             if not 0<principal<=sale:raise HTTPException(422,'Valor do crédito fora do valor da venda.')
             funding.update(amount=float(principal),entry=float(sale-principal),bank=fx.get('bank') or funding['bank'],installments=fx.get('installments') or funding['installments'],rate=fx.get('rate') if fx.get('rate') is not None else funding['rate'])
-        for kind,data in [('contracts',{'name':'Contrato — '+name,'proposalId':rid,'value':s['price'],'status':'Rascunho','terms':s['paymentTerms']}),('installations',{'name':'Instalação — '+name,'kwp':s['kwp'],'status':'Pendente','progress':0}),('engineering',{'name':'Projeto — '+name,'status':'Pendente'}),('transactions',{'name':'Recebimento previsto — '+name,'type':'Entrada','amount':s['price'],'status':'Previsto','paid':False,'category':'Proposta aprovada','proposalId':rid}),('tasks',{'title':'Validar contrato e cronograma — '+name,'status':'Pendente'})]:
+        for kind,data in [('contracts',{'name':'Contrato — '+name,'proposalId':rid,'value':s['price'],'status':'Rascunho','terms':s['paymentTerms']}),('installations',{'name':'Instalação — '+name,'kwp':s['kwp'],'status':'Pendente','progress':0,'address':lead.get('address',''),'proposalId':rid}),('engineering',{'name':'Projeto — '+name,'status':'Pendente','proposalId':rid}),('transactions',{'name':'Recebimento previsto — '+name,'type':'Entrada','amount':s['price'],'status':'Previsto','paid':False,'category':'Proposta aprovada','proposalId':rid}),('tasks',{'title':'Validar contrato e cronograma — '+name,'status':'Pendente'})]:
             if kind=='transactions' and funding:continue
             r=Record(org_id=u.org_id,kind=kind,body=json.dumps({'leadId':lid,**data},ensure_ascii=False));d.add(r);d.flush();result[kind]=r.id
         if funding:

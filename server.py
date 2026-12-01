@@ -231,21 +231,21 @@ RESOURCE_CONFIG = {
     'leads':{'fields':{'name','email','phone','city','state','cep','address','cnpj','source','stage','type','owner','notes','value','kwp','consumption','status','tags','created_at','next_contact','firstMeeting','latitude','longitude','lastContactAt','situation','lossReason','lostAt','street','addressNumber','district','addressComplement','leadBoard','pipelinePhase'},'required':{'name'},'roles':{'owner','admin','manager','seller'}},
     'contacts':{'fields':{'name','email','phone','company','document','city','notes','leadId'},'required':{'name'}},
     'proposals':{'fields':{'leadId','status','kwp','panels','moduleModel','inverter','tariff','price','notes','consumption','hsp','losses','annualAdjustment','paymentTerms','cost','discount','roof','utility','kitId'},'required':{'leadId','kwp','price'}},
-    'installations':{'fields':{'leadId','name','status','progress','due','owner','kwp','notes','start','address','commissioning'},'required':{'name'}},
+    'installations':{'fields':{'proposalId','leadId','name','status','progress','due','owner','kwp','notes','start','address','commissioning'},'required':{'name'}},
     'tasks':{'fields':{'title','description','leadId','assignedTo','due','time','done','priority','status'},'required':{'title'}},
-    'transactions':{'fields':{'name','type','amount','category','due','paid','leadId','method','status','externalId','invoiceUrl','asaasCustomerId','proposalId','settledOn','bankAccount','installmentGroup','installmentNumber','installmentCount','commissionId','financingId'},'required':{'name','amount','type'}},
+    'transactions':{'fields':{'purchaseId','name','type','amount','category','due','paid','leadId','method','status','externalId','invoiceUrl','asaasCustomerId','proposalId','settledOn','bankAccount','installmentGroup','installmentNumber','installmentCount','commissionId','financingId'},'required':{'name','amount','type'}},
     'equipment':{'fields':{'name','kind','brand','model','power','cost','price','stock','sku','supplierId','description'},'required':{'name'}},
     'kits':{'fields':{'name','panels','inverter','kwp','price','cost','description','equipmentIds'},'required':{'name'}},
     'suppliers':{'fields':{'name','phone','email','document','city','notes'},'required':{'name'}},
-    'purchases':{'fields':{'name','leadId','supplierId','amount','status','due','description','items'},'required':{'name'}},
-    'deliveries':{'fields':{'name','leadId','purchaseId','status','due','address','carrier','tracking','notes'},'required':{'name'}},
-    'workorders':{'fields':{'name','leadId','installationId','type','status','technician','scheduled','address','notes','checklist','result'},'required':{'name'}},
-    'engineering':{'fields':{'name','leadId','status','utility','protocol','deadline','technicalOwner','art','notes'},'required':{'name'}},
-    'homologations':{'fields':{'name','leadId','utility','protocol','status','submitted','approved','inspection','meterChange','notes'},'required':{'name'}},
+    'purchases':{'fields':{'proposalId','transactionId','name','leadId','supplierId','amount','status','due','description','items','invoiceNumber'},'required':{'name'}},
+    'deliveries':{'fields':{'proposalId','name','leadId','purchaseId','status','due','address','carrier','tracking','notes','receivedBy','receivedOn','deliveryIssues'},'required':{'name'}},
+    'workorders':{'fields':{'proposalId','name','leadId','installationId','type','status','technician','scheduled','address','notes','checklist','result','serialNumbers','measurements','extraMaterials','incidents'},'required':{'name'}},
+    'engineering':{'fields':{'proposalId','name','leadId','status','utility','protocol','deadline','technicalOwner','art','notes','strings','cables','protections','technicalSurvey','revision'},'required':{'name'}},
+    'homologations':{'fields':{'proposalId','name','leadId','utility','protocol','status','submitted','approved','inspection','meterChange','notes'},'required':{'name'}},
     'contracts':{'fields':{'name','leadId','proposalId','value','status','signedAt','terms','number','documentUrl'},'required':{'name'}},
     'commissions':{'fields':{'name','leadId','sellerId','amount','status','due','proposalId','saleAmount','commissionMode','commissionValue','releaseAfterReceipt','transactionId','releasedOn','settledOn'},'required':{'name'}},
     'financings':{'fields':{'name','leadId','bank','amount','installments','rate','status','notes','proposalId','saleAmount','entry','transactionId','settledOn','due'},'required':{'name'}},
-    'plants':{'fields':{'name','leadId','kwp','inverter','status','installedAt','lastGenerationKwh','targetKwh','location','maintenanceDue','portalCode','deyeStationId'},'required':{'name'}},
+    'plants':{'fields':{'proposalId','name','leadId','kwp','inverter','status','installedAt','lastGenerationKwh','targetKwh','location','maintenanceDue','portalCode','deyeStationId'},'required':{'name'}},
     'alerts':{'fields':{'name','plantId','status','severity','description','date'},'required':{'name'}},
     'maintenance':{'fields':{'name','plantId','leadId','status','due','owner','type','price','notes'},'required':{'name'}},
     'automations':{'fields':{'name','enabled','trigger','stage','action','taskTitle','days','message','channel'},'required':{'name'}},
@@ -261,7 +261,7 @@ RESOURCE_CONFIG = {
     'customfields':{'fields':{'name','entity','type','required','options','defaultValue'},'required':{'name'}},
 }
 NUMERIC_FIELDS={'saleAmount','entry','commissionValue','value','price','amount','kwp','consumption','panels','tariff','hsp','losses','annualAdjustment','cost','discount','stock','power','progress','installments','rate','lastGenerationKwh','targetKwh','monthly','budget','leads','target','achieved'}
-DATE_FIELDS={'releasedOn','settledOn','due','start','end','scheduled','submitted','approved','inspection','meterChange','signedAt','installedAt','maintenanceDue','nextDue','created_at','date','sentAt','next_contact','commissioning','deadline','firstMeeting','lastContactAt','lostAt'}
+DATE_FIELDS={'receivedOn','releasedOn','settledOn','due','start','end','scheduled','submitted','approved','inspection','meterChange','signedAt','installedAt','maintenanceDue','nextDue','created_at','date','sentAt','next_contact','commissioning','deadline','firstMeeting','lastContactAt','lostAt'}
 SENSITIVE_KINDS={'transactions','commissions','financings','subscriptions','webhooks'}
 ROLES={'owner','admin','manager','seller','technician','viewer','administrative'}
 app=FastAPI(title='SolarViewer CRM API',version='1.0.0',docs_url=None if PRODUCTION_MODE else '/api/docs',openapi_url=None if PRODUCTION_MODE else '/api/openapi.json',redoc_url=None if PRODUCTION_MODE else '/redoc')
@@ -614,6 +614,9 @@ def create_record(kind:str,body:DataBody,ctx=Depends(context)):
     if kind=='proposals' and u.role=='seller':raise HTTPException(403,'Utilize o construtor de propostas para aplicar as regras comerciais.')
     if kind=='notes': data['author']=u.name;data['date']=business_day()
     validate_links(d,u,kind,data)
+    if kind=='purchases' and data.get('transactionId'):raise HTTPException(422,'Vínculo financeiro gerado pelo sistema.')
+    if kind=='transactions' and data.get('purchaseId'):raise HTTPException(422,'Use Compras para gerar a conta a pagar.')
+    sv_ops_validate(d,u,kind,data)
     if kind=='financings':sv_cf_prepare_financing(d,u,data)
     row=Record(org_id=u.org_id,kind=kind,body=json.dumps(data,ensure_ascii=False))
     d.add(row);d.flush()
@@ -641,6 +644,8 @@ def edit_record(kind:str,rid:str,body:DataBody,ctx=Depends(context)):
     if kind=='contracts' and sv273_has_case(d,u.org_id,kind,rid):raise HTTPException(409,'Use o processo administrativo para alterar o contrato vinculado.')
     old=json.loads(row.body)
     incoming=clean(kind,body.data,partial=True)
+    if kind=='purchases' and 'transactionId' in incoming and incoming['transactionId']!=old.get('transactionId'):raise HTTPException(422,'Vínculo financeiro gerado pelo sistema.')
+    if kind=='transactions' and ('purchaseId' in incoming and incoming['purchaseId']!=old.get('purchaseId') or old.get('purchaseId') and any(old.get(k)!=v for k,v in incoming.items() if k not in ('due','method','bankAccount'))):raise HTTPException(409,'Lançamento de compra vinculado; use a baixa financeira.')
     if kind in {'transactions','commissions','financings'}:
         changes={k for k,v in incoming.items() if old.get(k)!=v}
         if changes&{'commissionId','financingId','transactionId','releasedOn'}:raise HTTPException(422,'Vínculos financeiros são gerados pelo sistema.')
@@ -661,6 +666,7 @@ def edit_record(kind:str,rid:str,body:DataBody,ctx=Depends(context)):
     if kind=='notes': incoming.pop('author',None);incoming.pop('date',None)
     if kind=='proposals' and v17_snapshot(d,u.org_id,rid) and set(incoming)-{'status'}:raise HTTPException(409,'Proposta V17 congelada. Crie outra versão pelo construtor.')
     data={**old,**incoming};clean(kind,data);validate_links(d,u,kind,data)
+    sv_ops_validate(d,u,kind,data,rid,old)
     if kind=='financings':sv_cf_prepare_financing(d,u,data,rid)
     if kind=='leads' and 'address' in incoming:sync_free_address(data,old)
     elif kind=='leads' and set(incoming)&{'street','addressNumber','district','addressComplement'}:sync_lead_address(data)
@@ -679,6 +685,8 @@ def delete_record(kind:str,rid:str,ctx=Depends(context)):
     row=get_record(d,u.org_id,kind,rid)
     if kind in {'contracts','leads'} and sv273_has_case(d,u.org_id,kind,rid):raise HTTPException(409,'Registro vinculado a processo administrativo.')
     if kind=='proposals':v238_editable(d,row)
+    sv_ops_protect(d,u,kind,rid,json.loads(row.body))
+    if kind=='transactions' and json.loads(row.body).get('purchaseId'):raise HTTPException(409,'Preserve o lançamento vinculado à compra.')
     if kind in {'transactions','commissions','financings'} and set(json.loads(row.body))&{'transactionId','commissionId','financingId'}:raise HTTPException(409,'Registro financeiro vinculado; preserve o histórico.')
     d.add(TrashV16(id=row.id,org_id=u.org_id,kind=kind,body=row.body,created=row.created));d.delete(row);add_audit(d,u,u.org_id,f'{kind}.delete',{'id':rid});d.commit();return {'ok':True}
 
@@ -1202,6 +1210,8 @@ from proposal_policy import install as install_proposal_policy
 install_proposal_policy(app,globals())
 from regional_grid import install as install_regional_grid
 install_regional_grid(app,globals())
+from operations_workspace import install as install_operations
+install_operations(app,globals())
 
 @app.middleware('http')
 async def security_headers(request:Request,call_next):
