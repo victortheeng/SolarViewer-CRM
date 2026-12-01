@@ -68,3 +68,33 @@ def test_finance_workspace_period_alerts_and_isolation():
     assert len(rows)==f['total']==4 and f['receivable']==0 and f['payable']==50 and f['undated']==1
     assert c.get('/api/r/transactions',params={'financeStart':soon,'financeEnd':now}).status_code==422
     assert c.get('/api/v23/finance',params={'start':soon,'end':now}).status_code==422
+
+
+def test_finance_installments_settlement_and_isolation():
+    from datetime import date,timedelta
+    import server
+    c,_,_=account();other,_,_=account()
+    rid=record(c,'transactions',{'name':'Venda solar','type':'Entrada','amount':14400,'paid':False,'status':'Previsto'})
+    now=server.business_day()
+    data={'count':1,'entry':5000,'entryDue':now,'entryMethod':'Dinheiro','firstDue':'2027-01-31','method':'Financiamento'}
+    assert other.post('/api/v23/finance/'+rid+'/split',json=data).status_code==404
+    res=c.post('/api/v23/finance/'+rid+'/split',json=data)
+    assert res.status_code==200,res.text
+    rows=res.json();assert len(rows)==2 and sum(x['amount'] for x in rows)==14400
+    assert rows[0]['amount']==5000 and rows[1]['amount']==9400
+    assert c.post('/api/v23/finance/'+rid+'/split',json=data).status_code==409
+    assert c.get('/api/v23/finance').json()['receivable']==14400
+    assert other.post('/api/v23/finance/'+rid+'/settle',json={'settledOn':now}).status_code==404
+    assert c.post('/api/v23/finance/'+rid+'/settle',json={'settledOn':str(date.fromisoformat(now)+timedelta(days=1))}).status_code==422
+    res=c.post('/api/v23/finance/'+rid+'/settle',json={'settledOn':now,'method':'Dinheiro','bankAccount':'Caixa'})
+    assert res.status_code==200,res.text
+    assert res.json()['settledOn']==now
+    assert c.post('/api/v23/finance/'+rid+'/settle',json={'settledOn':now}).status_code==409
+    x=c.get('/api/v23/finance').json()
+    assert x['received']==5000 and x['receivable']==9400 and x['settlement']['received']==5000
+    assert c.get('/api/v23/finance/operations').status_code==200
+    rid2=record(c,'transactions',{'name':'Outra conta','type':'Saída','amount':100,'paid':False})
+    res=c.post('/api/v23/finance/'+rid2+'/split',json={'count':3,'firstDue':'2027-01-31'})
+    assert res.status_code==200,res.text
+    assert [x['due'] for x in res.json()]==['2027-01-31','2027-02-28','2027-03-31']
+    assert [x['amount'] for x in res.json()]==[33.33,33.33,33.34]
