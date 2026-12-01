@@ -16,17 +16,20 @@ ACTIONS={'approveSale':'Aprovar propostas e registrar venda','releaseAdmin':'Lib
 def preset(**kw):return {'dashboard':1,**kw}
 PROFILES={
  'admin':('Administrador',{k:2 for k in GROUPS},list(ACTIONS)),
- 'manager':('Diretor / Gestor',{k:2 for k in GROUPS},list(ACTIONS)),
+ 'manager':('Gestor',{k:2 for k in GROUPS},list(ACTIONS)),
  'commercial_manager':('Gerente comercial',preset(commercial=2,calendar=2,catalog=1),['approveSale']),
- 'seller':('Vendedor',preset(commercial=2,calendar=2,catalog=1),[]),
- 'administrative':('Administrativo',preset(administrative=2),['releaseAdmin']),
+ 'seller':('Comercial',preset(commercial=2,calendar=2,catalog=1),[]),
+ 'administrative':('Administrativo e Financeiro',preset(administrative=2,finance=2,commercial=1),['releaseAdmin']),
  'finance':('Financeiro',preset(finance=2,commercial=1),[]),
  'engineering':('Engenharia',preset(operations=1,engineering=2,commercial=1,catalog=1),[]),
- 'operations_manager':('Gestor operacional',preset(operations=1,engineering=2,purchases=2,logistics=2,installations=2,field=2,post_sale=2,commercial=1,catalog=1,calendar=2,finance=1),['approvePurchase']),
+ 'operations_manager':('Operações e Engenharia',preset(operations=1,engineering=2,purchases=2,logistics=2,installations=2,field=2,post_sale=2,commercial=1,catalog=2,calendar=2),[]),
  'buyer':('Comprador',preset(operations=1,purchases=2,catalog=2,commercial=1,logistics=1),[]),
- 'technician':('Técnico / Instalador',preset(field=2),[]),
+ 'technician':('Técnico',preset(field=2),[]),
  'viewer':('Somente leitura',preset(),[])
 }
+VISIBLE_PROFILES=('admin','manager','seller','administrative','operations_manager','technician')
+PROFILE_ALIASES={'commercial_manager':'seller','finance':'administrative','engineering':'operations_manager','buyer':'operations_manager','viewer':'seller'}
+PROFILE_DESCRIPTIONS={'admin':'Controle geral, configurações e equipe.','manager':'Supervisão de setores, relatórios e aprovações.','seller':'Leads, negociações, propostas e agenda.','administrative':'Documentação, contratos, contas e financiamentos.','operations_manager':'Engenharia, homologação, suprimentos e execução.','technician':'Ordens de serviço atribuídas e registros de campo.'}
 RESOURCE={
  'leads':'commercial','contacts':'commercial','proposals':'commercial','notes':'commercial','messages':'assistant',
  'tasks':'calendar','appointments':'calendar','equipment':'catalog','kits':'catalog','suppliers':'catalog',
@@ -189,7 +192,7 @@ def install(app,g):
         x=row(d,u)
         if not x:return None
         if x.profile=='legacy':return {'profile':'legacy','permissions':{},'actions':[],'mustChangePassword':bool(x.must_change),'lastAccess':x.last_access.isoformat()+'Z' if x.last_access else None}
-        return {'profile':x.profile,'permissions':json.loads(x.permissions),'actions':json.loads(x.actions),'mustChangePassword':bool(x.must_change),'lastAccess':x.last_access.isoformat()+'Z' if x.last_access else None}
+        return {'profile':PROFILE_ALIASES.get(x.profile,x.profile),'permissions':json.loads(x.permissions),'actions':json.loads(x.actions),'mustChangePassword':bool(x.must_change),'lastAccess':x.last_access.isoformat()+'Z' if x.last_access else None}
     def attach(d,u):
         x=data(d,u)
         # Legacy access tracking does not apply managed restrictions.
@@ -219,7 +222,7 @@ def install(app,g):
         x=row(d,target)
         if not x:
             x=StaffAccess(id=target.id,profile=profile,permissions='{}',actions='[]',must_change=temporary);d.add(x)
-        x.profile=profile;x.permissions=json.dumps(perms);x.actions=json.dumps(acts)
+        x.profile=PROFILE_ALIASES.get(profile,profile);x.permissions=json.dumps(perms);x.actions=json.dumps(acts)
         if temporary:x.must_change=True
     def temporary(d,u):
         x=row(d,u)
@@ -231,7 +234,7 @@ def install(app,g):
     def options(c=Depends(g['context'])):
         d,u,_=c;role(u,{'owner','admin'})
         seats={'trial':3,'starter':3,'pro':12,'business':60}.get(d.get(g['Org'],u.org_id).plan,3)
-        return {'groups':GROUPS,'actions':ACTIONS,'profiles':{k:{'label':v[0],'permissions':v[1],'actions':v[2]} for k,v in PROFILES.items() if k!='admin' or u.role=='owner'},'seats':seats}
+        return {'groups':GROUPS,'actions':ACTIONS,'profiles':{k:{'label':PROFILES[k][0],'permissions':PROFILES[k][1],'actions':PROFILES[k][2],'description':PROFILE_DESCRIPTIONS[k]} for k in VISIBLE_PROFILES if k!='admin' or u.role=='owner'},'seats':seats}
     @app.post('/api/team/{uid}/reset-password')
     def reset(uid:str,b:ResetPassword,c=Depends(g['context'])):
         d,u,_=c;role(u,{'owner','admin'})

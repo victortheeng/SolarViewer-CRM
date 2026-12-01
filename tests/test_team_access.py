@@ -85,3 +85,16 @@ def test_field_access_is_assigned_only_and_actions_are_explicit():
     r=c.post('/api/r/purchases',json={'data':{'name':'Kit','status':'Solicitado','amount':100}})
     assert r.status_code==201,r.text
     assert c.patch('/api/r/purchases/'+r.json()['id'],json={'data':{'status':'Comprado'}}).status_code==403
+
+def test_simple_profiles_and_narrow_legacy_aliases():
+    c,_,_=account()
+    p=c.get('/api/team/access').json()['profiles']
+    assert list(p)==['admin','manager','seller','administrative','operations_manager','technician']
+    assert p['administrative']['permissions']['finance']==2
+    assert 'finance' not in p['operations_manager']['permissions']
+    uid,email=create(c,'finance')
+    s=activate(email)
+    a=s.get('/api/auth/me').json()['user']['access']
+    assert a['profile']=='administrative'
+    assert a['permissions'].get('administrative',0)==0
+    assert s.get('/api/sv26/admin').status_code==403

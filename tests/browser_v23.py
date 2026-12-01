@@ -206,7 +206,12 @@ with sync_playwright() as p:
  page.locator('[data-act=new-user]').click();page.wait_for_selector('#staff-form')
  page.locator('#staff-form [name=name]').fill('Financeiro teste');page.locator('#staff-form [name=email]').fill('financeiro-browser@example.org')
  page.locator('#staff-form [name=password]').fill('Senha-temporaria-2026!')
- page.locator('#staff-form [name=profile]').select_option('finance')
+ assert page.locator('#staff-form [name=profile] option').count()==6
+ page.locator('#staff-form [name=profile]').select_option('administrative')
+ assert not page.locator('.staff-custom').get_attribute('open')
+ page.locator('.staff-custom summary').click()
+ page.locator('[data-staff-perm=administrative]').select_option('0')
+ page.locator('[data-staff-action=releaseAdmin]').uncheck()
  assert page.locator('[data-staff-perm=finance]').input_value()=='2'
  assert page.locator('[data-staff-perm=engineering]').input_value()=='0'
  page.locator('#staff-form [type=submit]').click();page.wait_for_selector('#staff-form',state='detached')
