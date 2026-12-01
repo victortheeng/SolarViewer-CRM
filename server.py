@@ -233,7 +233,7 @@ RESOURCE_CONFIG = {
     'proposals':{'fields':{'leadId','status','kwp','panels','moduleModel','inverter','tariff','price','notes','consumption','hsp','losses','annualAdjustment','paymentTerms','cost','discount','roof','utility','kitId'},'required':{'leadId','kwp','price'}},
     'installations':{'fields':{'leadId','name','status','progress','due','owner','kwp','notes','start','address','commissioning'},'required':{'name'}},
     'tasks':{'fields':{'title','description','leadId','assignedTo','due','time','done','priority','status'},'required':{'title'}},
-    'transactions':{'fields':{'name','type','amount','category','due','paid','leadId','method','status','externalId','invoiceUrl','asaasCustomerId','proposalId','settledOn','bankAccount','installmentGroup','installmentNumber','installmentCount'},'required':{'name','amount','type'}},
+    'transactions':{'fields':{'name','type','amount','category','due','paid','leadId','method','status','externalId','invoiceUrl','asaasCustomerId','proposalId','settledOn','bankAccount','installmentGroup','installmentNumber','installmentCount','commissionId','financingId'},'required':{'name','amount','type'}},
     'equipment':{'fields':{'name','kind','brand','model','power','cost','price','stock','sku','supplierId','description'},'required':{'name'}},
     'kits':{'fields':{'name','panels','inverter','kwp','price','cost','description','equipmentIds'},'required':{'name'}},
     'suppliers':{'fields':{'name','phone','email','document','city','notes'},'required':{'name'}},
@@ -243,8 +243,8 @@ RESOURCE_CONFIG = {
     'engineering':{'fields':{'name','leadId','status','utility','protocol','deadline','technicalOwner','art','notes'},'required':{'name'}},
     'homologations':{'fields':{'name','leadId','utility','protocol','status','submitted','approved','inspection','meterChange','notes'},'required':{'name'}},
     'contracts':{'fields':{'name','leadId','proposalId','value','status','signedAt','terms','number','documentUrl'},'required':{'name'}},
-    'commissions':{'fields':{'name','leadId','sellerId','amount','status','due'},'required':{'name'}},
-    'financings':{'fields':{'name','leadId','bank','amount','installments','rate','status','notes'},'required':{'name'}},
+    'commissions':{'fields':{'name','leadId','sellerId','amount','status','due','proposalId','saleAmount','commissionMode','commissionValue','releaseAfterReceipt','transactionId','releasedOn','settledOn'},'required':{'name'}},
+    'financings':{'fields':{'name','leadId','bank','amount','installments','rate','status','notes','proposalId','saleAmount','entry','transactionId','settledOn','due'},'required':{'name'}},
     'plants':{'fields':{'name','leadId','kwp','inverter','status','installedAt','lastGenerationKwh','targetKwh','location','maintenanceDue','portalCode','deyeStationId'},'required':{'name'}},
     'alerts':{'fields':{'name','plantId','status','severity','description','date'},'required':{'name'}},
     'maintenance':{'fields':{'name','plantId','leadId','status','due','owner','type','price','notes'},'required':{'name'}},
@@ -260,8 +260,8 @@ RESOURCE_CONFIG = {
     'webhooks':{'fields':{'name','url','events','enabled','secret','lastDelivery'},'required':{'name','url'}},
     'customfields':{'fields':{'name','entity','type','required','options','defaultValue'},'required':{'name'}},
 }
-NUMERIC_FIELDS={'value','price','amount','kwp','consumption','panels','tariff','hsp','losses','annualAdjustment','cost','discount','stock','power','progress','installments','rate','lastGenerationKwh','targetKwh','monthly','budget','leads','target','achieved'}
-DATE_FIELDS={'settledOn','due','start','end','scheduled','submitted','approved','inspection','meterChange','signedAt','installedAt','maintenanceDue','nextDue','created_at','date','sentAt','next_contact','commissioning','deadline','firstMeeting','lastContactAt','lostAt'}
+NUMERIC_FIELDS={'saleAmount','entry','commissionValue','value','price','amount','kwp','consumption','panels','tariff','hsp','losses','annualAdjustment','cost','discount','stock','power','progress','installments','rate','lastGenerationKwh','targetKwh','monthly','budget','leads','target','achieved'}
+DATE_FIELDS={'releasedOn','settledOn','due','start','end','scheduled','submitted','approved','inspection','meterChange','signedAt','installedAt','maintenanceDue','nextDue','created_at','date','sentAt','next_contact','commissioning','deadline','firstMeeting','lastContactAt','lostAt'}
 SENSITIVE_KINDS={'transactions','commissions','financings','subscriptions','webhooks'}
 ROLES={'owner','admin','manager','seller','technician','viewer','administrative'}
 app=FastAPI(title='SolarViewer CRM API',version='1.0.0',docs_url=None if PRODUCTION_MODE else '/api/docs',openapi_url=None if PRODUCTION_MODE else '/api/openapi.json',redoc_url=None if PRODUCTION_MODE else '/redoc')
@@ -602,6 +602,7 @@ def list_records(kind:str,q:str='',limit:int=500,offset:int=0,leadFilter:str='',
 def create_record(kind:str,body:DataBody,ctx=Depends(context)):
     d,u,s=ctx;write_kind(kind,u)
     data=clean(kind,body.data)
+    if kind in {'transactions','commissions','financings'} and set(data)&{'commissionId','financingId','transactionId','releasedOn'}:raise HTTPException(422,'Vínculos financeiros são gerados pelo sistema.')
     if kind=='transactions' and data.get('type') not in {'Entrada','Saída'}:raise HTTPException(422,'Selecione Entrada ou Saída.')
     if kind=='leads':
         data.setdefault('owner',u.name)
@@ -638,6 +639,11 @@ def edit_record(kind:str,rid:str,body:DataBody,ctx=Depends(context)):
     if kind=='contracts' and sv273_has_case(d,u.org_id,kind,rid):raise HTTPException(409,'Use o processo administrativo para alterar o contrato vinculado.')
     old=json.loads(row.body)
     incoming=clean(kind,body.data,partial=True)
+    if kind in {'transactions','commissions','financings'}:
+        changes={k for k,v in incoming.items() if old.get(k)!=v}
+        if changes&{'commissionId','financingId','transactionId','releasedOn'}:raise HTTPException(422,'Vínculos financeiros são gerados pelo sistema.')
+        if kind=='transactions' and (old.get('commissionId') or old.get('financingId')) and changes-{'due','method','bankAccount'}:raise HTTPException(409,'Use o módulo de origem ou a baixa financeira para alterar este lançamento vinculado.')
+        if kind in {'commissions','financings'} and old.get('transactionId') and changes-{'notes'}:raise HTTPException(409,'Registro vinculado ao financeiro; preserve os valores e utilize as ações específicas.')
     if kind=='proposals':
         if u.role=='seller' and set(incoming)-{'status'}:raise HTTPException(403,'Utilize uma revisão pelo construtor.')
         v238_editable(d,row)
@@ -667,6 +673,7 @@ def delete_record(kind:str,rid:str,ctx=Depends(context)):
     row=get_record(d,u.org_id,kind,rid)
     if kind in {'contracts','leads'} and sv273_has_case(d,u.org_id,kind,rid):raise HTTPException(409,'Registro vinculado a processo administrativo.')
     if kind=='proposals':v238_editable(d,row)
+    if kind in {'transactions','commissions','financings'} and set(json.loads(row.body))&{'transactionId','commissionId','financingId'}:raise HTTPException(409,'Registro financeiro vinculado; preserve o histórico.')
     d.add(TrashV16(id=row.id,org_id=u.org_id,kind=kind,body=row.body,created=row.created));d.delete(row);add_audit(d,u,u.org_id,f'{kind}.delete',{'id':rid});d.commit();return {'ok':True}
 
 def create_automatic_tasks(d:Session,u:User,lead:Record,lead_body:dict,trigger:str):
@@ -1175,6 +1182,8 @@ from pdf_templates import install as install_pdf_templates
 install_pdf_templates(app,globals())
 from v23 import install as install_v23
 install_v23(app,globals())
+from commercial_finance import install as install_commercial_finance
+install_commercial_finance(app,globals())
 from v26_admin import install as install_v26_admin
 install_v26_admin(app,globals())
 from v272_excel import install as install_v272_excel
