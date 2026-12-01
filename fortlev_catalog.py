@@ -458,7 +458,8 @@ def install(app,g):
             logging.getLogger("fortlev").warning("Fortlev catalogue: scoped=%d all=%d manufacturers=%d products=%d prices=%d stocks=%d photos=%d fields=%s erp_fields=%s",len(rows),len(all_rows),len(manufacturers),len(products),sum(p["price"] is not None for p in products),sum(p["stock"] is not None for p in products),sum(p["hasPhoto"] for p in products),fields,erp_fields)
             return products
         if refresh:cache.pop(key,None)
-        return cached(key,fetch_catalog)
+        products=cached(key,fetch_catalog)
+        return products if g['sv351_can_cost'](u) else g['sv351_redact'](products,True)
     @app.on_event("startup")
     def warm_connected_catalog():
         # Read-only cache warmup for a uniquely connected account. Never enumerate
@@ -550,7 +551,7 @@ def install(app,g):
 
     @app.get("/api/fortlev/candidates/{rid}")
     def candidate(rid:str,c=Depends(ctx)):
-        g["req_role"](c[1],roles);return lookup(c[0],c[1].org_id,rid)
+        g["req_role"](c[1],roles);item=lookup(c[0],c[1].org_id,rid);return item if g['sv351_can_cost'](c[1]) else g['sv351_redact'](item,True)
     @app.post("/api/fortlev/kits")
     def generate(body:KitRequest,c=Depends(ctx)):
         from proposal_policy import allowed_brand
@@ -603,7 +604,7 @@ def install(app,g):
             p.update(id="ftk-"+uuid.uuid4().hex,expiresAt=time.time()+900,selection=body.model_dump(),requestedPower=body.power,queryPower=effective_power,alternativePower=effective_power!=body.power,surfaceName=selected_surface["name"] if selected_surface else None,resolvedSurface=ident(selected_surface) or None,roofGroup=group)
             d.add(Candidate(id=p["id"],org_id=u.org_id,body=json.dumps(p,ensure_ascii=False)));result.append(p)
         result.sort(key=lambda x:x['price'])
-        d.commit();logging.getLogger("fortlev").warning("Fortlev kit generation: returned=%d normalized=%d",len(orders),len(result));return result[:6]
+        d.commit();logging.getLogger("fortlev").warning("Fortlev kit generation: returned=%d normalized=%d",len(orders),len(result));return result[:6] if g['sv351_can_cost'](u) else g['sv351_redact'](result[:6],True)
     @app.post("/api/fortlev/import-catalog")
     async def import_catalog(supplier:str=Form(...),file:UploadFile=File(...),c=Depends(ctx)):
         d,u,_=c;g["write_kind"]("equipment",u);g["write_kind"]("suppliers",u)

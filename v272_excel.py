@@ -64,11 +64,11 @@ def install(app,g):
         g['req_role'](c[1],allowed);wb=Workbook();ws=wb.active;ws.append(['Produto','Quantidade','Preço unitário','Tipo','Potência W','Marca','Modelo']);out=io.BytesIO();wb.save(out);wb.close();return Response(out.getvalue(),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="modelo-materiais.xlsx"'})
     @app.post('/api/sv272/excel')
     async def upload(file:UploadFile=File(...),c=Depends(ctx)):
-        d,u,_=c;g['req_role'](u,allowed);raw=await file.read(2_000_001)
+        d,u,_=c;g['req_role'](u,{'owner','admin'});raw=await file.read(2_000_001)
         if len(raw)>2_000_000:raise HTTPException(413,'Planilha até 2 MB.')
         items=parse(raw)
         for x in items:d.add(Imported(id=x['id'],org_id=u.org_id,body=json.dumps(x,ensure_ascii=False)))
         g['add_audit'](d,u,u.org_id,'quote.excel_import',{'count':len(items)});d.commit();return items
     @app.get('/api/sv272/excel/{rid}')
     def get_item(rid:str,c=Depends(ctx)):
-        d,u,_=c;g['req_role'](u,allowed);return item(d,u.org_id,rid)
+        d,u,_=c;g['req_role'](u,allowed);x=item(d,u.org_id,rid);return x if g['sv351_can_cost'](u) else g['sv351_redact'](x,True)

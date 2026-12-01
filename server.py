@@ -312,6 +312,7 @@ def context(req:Request,d:Session=Depends(db)):
         raise HTTPException(403,'Perfil administrativo: acesso restrito à documentação e contratos.')
     if req.url.path not in BILLING_ONLY_PATHS and not paid_access(d,user.org_id):
         raise HTTPException(402,'Pagamento necessário. Escolha um plano e aguarde a confirmação para acessar o CRM.')
+    sv351_scope(d,user)
     return (d,user,session)
 
 def req_role(user:User,allowed:set[str]):
@@ -451,10 +452,12 @@ class NewUser(BaseModel):
     email:str
     password:str=Field(min_length=12,max_length=128)
     role:str='seller'
+    supervisorId:str|None=None
 class PatchUser(BaseModel):
     name:str|None=None
     role:str|None=None
     active:bool|None=None
+    supervisorId:str|None=None
 class DataBody(BaseModel):
     data:dict[str,Any]
 
@@ -518,7 +521,8 @@ def logout(response:Response,ctx=Depends(context)):
 @app.get('/api/team')
 def team(ctx=Depends(context)):
     d,u,s=ctx
-    return [{'id':x.id,'name':x.name,'email':x.email,'role':x.role,'active':x.active=='true'} for x in d.scalars(select(User).where(User.org_id==u.org_id).order_by(User.created)).all()]
+    allowed=sv351_members(d,u) if u.role in {'seller','manager'} else None
+    return [{'id':x.id,'name':x.name,'email':x.email,'role':x.role,'active':x.active=='true','supervisorId':sv351_supervisor(d,x.id,u.org_id)} for x in d.scalars(select(User).where(User.org_id==u.org_id).order_by(User.created)).all() if allowed is None or x.id in allowed]
 
 @app.post('/api/team',status_code=201)
 def add_team(body:NewUser,ctx=Depends(context)):
@@ -532,7 +536,9 @@ def add_team(body:NewUser,ctx=Depends(context)):
     if d.scalar(select(User).where(User.org_id==u.org_id,User.email==body.email.lower().strip())):
         raise HTTPException(409,'E-mail já cadastrado nesta empresa')
     x=User(org_id=u.org_id,name=body.name.strip(),email=body.email.strip().lower(),password=PH.hash(body.password),role=body.role)
-    d.add(x);add_audit(d,u,u.org_id,'team.create',{'id':x.id,'email':x.email});d.commit();return {'id':x.id}
+    d.add(x);d.flush()
+    if body.supervisorId:sv351_assign(d,u.org_id,x.id,body.supervisorId)
+    add_audit(d,u,u.org_id,'team.create',{'id':x.id,'email':x.email});d.commit();return {'id':x.id}
 
 @app.patch('/api/team/{user_id}')
 def patch_team(user_id:str,body:PatchUser,ctx=Depends(context)):
@@ -544,6 +550,7 @@ def patch_team(user_id:str,body:PatchUser,ctx=Depends(context)):
         if x.role=='owner' and body.role!='owner':raise HTTPException(403,'O proprietário não pode perder a função nesta tela.')
         if body.role not in ROLES or (body.role=='owner' and x.id!=u.id): raise HTTPException(422,'Função inválida')
         x.role=body.role
+    if 'supervisorId' in body.model_fields_set:sv351_assign(d,u.org_id,x.id,body.supervisorId)
     if body.name is not None: x.name=trim(body.name,100)
     if body.active is not None:
         if x.id==u.id and not body.active: raise HTTPException(422,'Não é possível desativar sua própria conta')
@@ -581,10 +588,10 @@ def list_records(kind:str,q:str='',limit:int=500,offset:int=0,leadFilter:str='',
     if kind=='proposals':
         rows=[serialize(r) for r in d.scalars(stmt)];rows.sort(key=lambda x:x.get('status') in ('Aprovada','Vendida','Recusada','Cancelada'))
         if q:rows=[x for x in rows if q in json.dumps(x,ensure_ascii=False).casefold()]
-        return rows[offset:offset+limit]
+        return [sv351_public_record(kind,x,u) for x in rows[offset:offset+limit]]
     if kind=='transactions' and financeStart and financeEnd and financeStart>financeEnd:raise HTTPException(422,'Período inválido.')
     tech=kind=='workorders' and u.role=='technician'
-    if not q and not tech and not (kind=='leads' and (leadFilter or trafficOnly)) and not (kind=='transactions' and (financeFilter or financeStart or financeEnd)):return [serialize(x) for x in d.scalars(stmt.offset(offset).limit(limit))]
+    if not q and not tech and not (kind=='leads' and (leadFilter or trafficOnly)) and not (kind=='transactions' and (financeFilter or financeStart or financeEnd)):return [sv351_public_record(kind,serialize(x),u) for x in d.scalars(stmt.offset(offset).limit(limit))]
     result=[];skipped=0
     # Apply the filters before paging; stream to bound memory and preserve Unicode search.
     for row in d.scalars(stmt.execution_options(yield_per=250)):
@@ -599,7 +606,7 @@ def list_records(kind:str,q:str='',limit:int=500,offset:int=0,leadFilter:str='',
         if tech and x.get('technician') not in (u.id,u.email,u.name):continue
         if q and q not in json.dumps(x,ensure_ascii=False).casefold():continue
         if skipped<offset:skipped+=1;continue
-        result.append(x)
+        result.append(sv351_public_record(kind,x,u))
         if len(result)>=limit:break
     return result
 
@@ -616,8 +623,9 @@ def create_record(kind:str,body:DataBody,ctx=Depends(context)):
     if kind=='leads':
         if 'address' not in data: sync_lead_address(data)
         else: sync_free_address(data)
-    if kind=='proposals' and u.role=='seller':raise HTTPException(403,'Utilize o construtor de propostas para aplicar as regras comerciais.')
+    if kind=='proposals' and u.role in {'seller','manager'}:raise HTTPException(403,'Utilize o construtor de propostas para aplicar as regras comerciais.')
     if kind=='notes': data['author']=u.name;data['date']=business_day()
+    sv351_stamp(d,u,kind,data)
     validate_links(d,u,kind,data)
     if kind=='purchases' and data.get('transactionId'):raise HTTPException(422,'Vínculo financeiro gerado pelo sistema.')
     if kind=='transactions' and data.get('purchaseId'):raise HTTPException(422,'Use Compras para gerar a conta a pagar.')
@@ -633,14 +641,14 @@ def create_record(kind:str,body:DataBody,ctx=Depends(context)):
         lead=get_record(d,u.org_id,'leads',data['leadId']);ld=json.loads(lead.body)
         if ld.get('stage') not in ('Fechado','Perdido') and ld.get('leadBoard')!='converted':
             ld['leadBoard']='scheduled';lead.body=json.dumps(ld,ensure_ascii=False);lead.updated=utc()
-    d.commit();return serialize(row)
+    d.commit();return sv351_public_record(kind,serialize(row),u)
 
 @app.get('/api/r/{kind}/{rid}')
 def one_record(kind:str,rid:str,ctx=Depends(context)):
     d,u,s=ctx;read_kind(kind,u)
     result=serialize(get_record(d,u.org_id,kind,rid))
     if kind=='workorders' and u.role=='technician' and result.get('technician') not in (u.id,u.email,u.name):raise HTTPException(404,'Registro não encontrado')
-    return result
+    return sv351_public_record(kind,result,u)
 
 @app.patch('/api/r/{kind}/{rid}')
 def edit_record(kind:str,rid:str,body:DataBody,ctx=Depends(context)):
@@ -659,7 +667,7 @@ def edit_record(kind:str,rid:str,body:DataBody,ctx=Depends(context)):
         if kind=='commissions' and old.get('proposalId') and changes-{'due','status'}:raise HTTPException(409,'Comissão gerada pela venda; preserve a regra e o valor calculado.')
         if kind=='commissions' and old.get('proposalId') and 'status' in changes and incoming['status'] not in ('Pendente','Cancelado'):raise HTTPException(409,'Use a liberação e baixa da comissão.')
     if kind=='proposals':
-        if u.role=='seller' and set(incoming)-{'status'}:raise HTTPException(403,'Utilize uma revisão pelo construtor.')
+        if u.role in {'seller','manager'} and set(incoming)-{'status'}:raise HTTPException(403,'Utilize uma revisão pelo construtor.')
         v238_editable(d,row)
         if incoming.get('status') in ('Aprovada','Vendida'):
             req_role(u,{'owner','admin','manager'})
@@ -670,7 +678,7 @@ def edit_record(kind:str,rid:str,body:DataBody,ctx=Depends(context)):
                 mark_lead_converted(d,u,old['leadId']);lead=get_record(d,u.org_id,'leads',old['leadId']);ld=json.loads(lead.body);ld['pipelinePhase']='sent';lead.body=json.dumps(ld,ensure_ascii=False)
     if kind=='notes': incoming.pop('author',None);incoming.pop('date',None)
     if kind=='proposals' and v17_snapshot(d,u.org_id,rid) and set(incoming)-{'status'}:raise HTTPException(409,'Proposta V17 congelada. Crie outra versão pelo construtor.')
-    data={**old,**incoming};clean(kind,data);validate_links(d,u,kind,data)
+    data={**old,**incoming};clean(kind,{k:v for k,v in data.items() if k!='ownerUserId'});sv351_stamp(d,u,kind,data,old);validate_links(d,u,kind,data)
     sv_ops_validate(d,u,kind,data,rid,old)
     if kind=='financings':sv_cf_prepare_financing(d,u,data,rid)
     if kind=='leads' and 'address' in incoming:sync_free_address(data,old)
@@ -681,7 +689,7 @@ def edit_record(kind:str,rid:str,body:DataBody,ctx=Depends(context)):
     if kind=='financings' and ('status' in incoming or 'proposalId' in incoming):sv_cf_sync_pipeline(d,u,data)
     if kind=='leads' and incoming.get('stage') and incoming['stage']!=old.get('stage'):
         create_automatic_tasks(d,u,row,data,trigger='stage_changed')
-    d.commit();return serialize(row)
+    d.commit();return sv351_public_record(kind,serialize(row),u)
 
 @app.delete('/api/r/{kind}/{rid}')
 def delete_record(kind:str,rid:str,ctx=Depends(context)):
@@ -846,6 +854,7 @@ def import_leads_csv(body:CSVLeadsPayload,ctx=Depends(context)):
             try: cleaned=clean('leads',obj)
             except HTTPException:
                 skipped+=1;errors.append(f'Linha {lineno}: conteúdo inválido');continue
+            sv351_stamp(d,u,'leads',cleaned)
             d.add(Record(org_id=u.org_id,kind='leads',body=json.dumps(cleaned,ensure_ascii=False)))
             imported+=1
             if email:known_emails.add(email)
@@ -861,6 +870,9 @@ def export_csv(kind:str,ctx=Depends(context)):
     d,u,s=ctx;read_kind(kind,u)
     rows=d.scalars(select(Record).where(Record.org_id==u.org_id,Record.kind==kind).order_by(Record.created)).all()
     buf=io.StringIO();cols=sorted(RESOURCE_CONFIG[kind]['fields']-({'secret'} if kind=='webhooks' else set()))
+    if not sv351_can_cost(u):
+        from commercial_access import COST_KEYS
+        cols=[k for k in cols if k not in COST_KEYS and not(kind in ('equipment','kits','suppliers') and k=='price')]
     writer=csv.writer(buf,delimiter=';');writer.writerow(['ID']+cols)
     def safe_cell(value):
         cell=str(value)
@@ -1219,6 +1231,8 @@ from proposal_policy import install as install_proposal_policy
 install_proposal_policy(app,globals())
 from regional_grid import install as install_regional_grid
 install_regional_grid(app,globals())
+from commercial_access import install as install_commercial_access
+install_commercial_access(globals())
 from operations_workspace import install as install_operations
 install_operations(app,globals())
 

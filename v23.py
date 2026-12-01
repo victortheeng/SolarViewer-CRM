@@ -97,10 +97,10 @@ def install(app,g):
     g['v236_quote_rules']=quote_rules
     @app.get('/api/v23/quote-rules')
     def read_rules(c=Depends(ctx)):
-        d,u,_=c;role(u,commercial);return {**quote_rules(d,u.org_id).model_dump(),'configured':d.get(Pricing,u.org_id) is not None}
+        d,u,_=c;role(u,commercial);return {**(quote_rules(d,u.org_id).model_dump() if g['sv351_can_cost'](u) else g['sv351_redact'](quote_rules(d,u.org_id).model_dump())),'configured':d.get(Pricing,u.org_id) is not None}
     @app.put('/api/v23/quote-rules')
     def save_rules(b:QuoteRules,c=Depends(ctx)):
-        d,u,_=c;role(u,managers)
+        d,u,_=c;role(u,{'owner','admin'})
         previous=quote_rules(d,u.org_id)
         if u.role not in {'owner','admin'} and b.maxDiscountPct!=previous.maxDiscountPct:raise HTTPException(403,'Somente a direção pode alterar o teto de desconto.')
         if b.marginPct+b.taxPct+prefs(d,u.org_id).commissionPct>=100:raise HTTPException(422,'Margem, imposto e comissão devem somar menos de 100%.')

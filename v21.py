@@ -151,7 +151,7 @@ def install(app,g):
         return power_result(body.latitude,body.longitude)
     @app.post('/api/v21/kits/suggest')
     def kits(body:Kit,c=Depends(ctx)):
-        commercial(c);d,u,_=c
+        commercial(c);d,u,_=c;role(u,{'owner','admin'})
         if body.minRatio>body.maxRatio:raise HTTPException(422,'Faixa CC/CA inválida.')
         g['read_kind']('equipment',u)
         modules=[];inverters=[]

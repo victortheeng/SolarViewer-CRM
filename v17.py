@@ -61,6 +61,15 @@ class Quote(BaseModel):
     deliveryCity:str=Field(default='',max_length=160)
     roofType:str=Field(default='',pattern='^(|Fibrocimento|Cerâmico|Metálico|Laje|Solo|Outro)$')
     fortlevSurface:str|None=Field(default=None,max_length=100)
+class DiscountInput(BaseModel):
+    percent:float=Field(gt=0,le=90)
+    reason:str=Field(min_length=3,max_length=500)
+class DiscountDecision(BaseModel):
+    approve:bool
+    reason:str=Field(default='',max_length=500)
+class PricePreview(BaseModel):
+    items:list[Item]=Field(min_length=1,max_length=30)
+    discountPct:float=Field(default=0,ge=0,le=90)
 class Accept(BaseModel):
     name:str=Field(min_length=3,max_length=120)
     agree:bool
@@ -84,6 +93,9 @@ def install(app,g):
         __tablename__='v17_quote_snapshots';id=Column(String,primary_key=True);org_id=Column(String,index=True,nullable=False);body=Column(Text,nullable=False)
     class QuoteRequest(Base):
         __tablename__='v19_quote_requests';id=Column(String,primary_key=True);fingerprint=Column(String,nullable=False);quote_id=Column(String,nullable=False,default='')
+    class DiscountRequest(Base):
+        __tablename__='sv351_discount_requests'
+        id=Column(String,primary_key=True,default=ident);org_id=Column(String,index=True,nullable=False);proposal_id=Column(String,index=True,nullable=False);seller_id=Column(String,index=True,nullable=False);supervisor_id=Column(String,index=True,nullable=False);body=Column(Text,nullable=False);state=Column(String,nullable=False,default='pending');created=Column(DateTime,default=utc)
     class Handoff(Base):
         __tablename__='v17_handoffs';id=Column(String,primary_key=True);org_id=Column(String,nullable=False);body=Column(Text,nullable=False)
     class Link(Base):
@@ -223,7 +235,7 @@ def install(app,g):
         out=[]
         for r in d.scalars(select(Record).where(Record.org_id==u.org_id,Record.kind=='equipment').order_by(Record.updated.desc()).limit(1500)):
             s=serial(r);out.append({**{k:s.get(k) for k in ('id','name','kind','brand','model','power','price','stock','sku','updated')},'supplier':suppliers.get(s.get('supplierId'),'Catálogo próprio'),'hasPhoto':r.id in photos,'source':'local'})
-        return out
+        return out if g['sv351_can_cost'](u) else g['sv351_redact'](out,True)
     @app.post('/api/v17/catalog/demo')
     def seed_demo(c=Depends(ctx)):
         from demo_catalog import PRODUCTS, illustration
@@ -273,6 +285,7 @@ def install(app,g):
         from proposal_policy import allowed_brand,estimate_area,estimate_generation,short_equipment
         policy=g['sv_proposal_policy'](d,u.org_id)
         body.sellerName=u.name
+        if u.role in {'seller','manager'} and (body.discountPct>0 or body.commercialVersion!=2):raise HTTPException(403,'Desconto exige solicitação e aprovação do supervisor.')
         if bool(body.leadId)==bool(body.quickClient):raise HTTPException(422,'Selecione um lead existente ou informe nome e telefone do novo cliente.')
         if body.quickClient:
             if body.revisesId:raise HTTPException(422,'Uma revisão deve manter o cliente original.')
@@ -288,7 +301,7 @@ def install(app,g):
             fingerprint=hashlib.sha256(json.dumps(body.model_dump(exclude=excluded),sort_keys=True).encode()).hexdigest()
             def existing_response(row):
                 if row.fingerprint!=fingerprint:raise HTTPException(409,'A solicitação já foi utilizada com outros dados.')
-                return serial(get(d,u.org_id,'proposals',row.quote_id))
+                return g['sv351_public_record']('proposals',serial(get(d,u.org_id,'proposals',row.quote_id)),u)
             previous=d.get(QuoteRequest,key)
             if previous:return existing_response(previous)
             claim=QuoteRequest(id=key,fingerprint=fingerprint,quote_id='');d.add(claim)
@@ -387,7 +400,7 @@ def install(app,g):
         if price<=0 or price>Decimal('1000000000'):raise HTTPException(422,'Preço final inválido.')
         if body.quickClient:
             # Create only after quote validation, in the same transaction as the proposal.
-            data={'name':name,'phone':phone,'owner':u.name,'stage':'Novo lead','pipelinePhase':'initial'}
+            data={'name':name,'phone':phone,'owner':u.name,'ownerUserId':u.id,'stage':'Novo lead','pipelinePhase':'initial'}
             lead=Record(org_id=u.org_id,kind='leads',body=json.dumps(data,ensure_ascii=False));d.add(lead);d.flush();body.leadId=lead.id
             audit(d,u,u.org_id,'leads.create_from_quote',{'id':lead.id})
         p={'sellerName':body.sellerName.strip(),'sellerUserId':u.id,'moduleWarranty':body.moduleWarranty.strip(),'inverterWarranty':body.inverterWarranty.strip(),'installationArea':body.installationArea,'leadId':body.leadId,'kwp':body.kwp,'consumption':body.consumption,'tariff':body.tariff,'hsp':body.hsp,'losses':body.losses,'price':float(price),'cost':float(cost),'status':'Rascunho','panels':panels,'moduleModel':', '.join(models)[:300],'inverter':', '.join(inverters)[:300],'paymentTerms':body.paymentTerms,'notes':body.notes}
@@ -396,10 +409,91 @@ def install(app,g):
         s={**p,'id':r.id,'items':items,'equipmentTotal':float(total),'labor':body.labor,'expenses':body.expenses,'marginPct':body.marginPct,'discount':body.discount,'quotedAt':utc().isoformat()+'Z','revisesId':body.revisesId,'costBreakdown':breakdown,**body.model_dump(include={'pricingMode','extraDiscount','systemType','sizingMode','phases','deliveryCity','roofType','commercialVersion','discountPct','bank','entry','bankRate','bankMonths','cardBrand','cardMonths','passCardFee','criticalKwhDay','autonomyDays','batteryDod','batteryEfficiency','fortlevSurface'})}
         d.add(Snapshot(id=r.id,org_id=u.org_id,body=json.dumps(s,ensure_ascii=False)))
         if claim:claim.quote_id=r.id
-        audit(d,u,u.org_id,'quote.build',{'id':r.id});d.commit();return {**p,'id':r.id}
+        audit(d,u,u.org_id,'quote.build',{'id':r.id});d.commit();return g['sv351_public_record']('proposals',{**p,'id':r.id},u)
+    def discount_json(x):
+        return {'id':x.id,'proposalId':x.proposal_id,'sellerId':x.seller_id,'supervisorId':x.supervisor_id,'status':x.state,'created':x.created.isoformat()+'Z',**json.loads(x.body)}
+    @app.post('/api/v17/quotes/{rid}/discount-request',status_code=201)
+    def request_discount(rid:str,b:DiscountInput,c=Depends(ctx)):
+        d,u,_=c;role(u,{'seller'});p,s=safe_quote(d,u,rid);ensure_editable(d,p)
+        if s.get('sellerUserId')!=u.id:raise HTTPException(403,'Solicite desconto na sua própria proposta.')
+        supervisor=g['sv351_supervisor'](d,u.id,u.org_id);m=d.get(g['User'],supervisor) if supervisor else None
+        if not m or m.org_id!=u.org_id or m.role!='manager' or m.active!='true':raise HTTPException(422,'Solicite ao administrador o vínculo com um supervisor ativo.')
+        rules=g['v236_quote_rules'](d,u.org_id)
+        if b.percent>rules.maxDiscountPct:raise HTTPException(422,'Desconto acima do limite comercial.')
+        a=d.get(Activity,rid)
+        if a and (a.delivered or a.shared):raise HTTPException(409,'Crie uma revisão antes de solicitar desconto em proposta enviada.')
+        if s.get('commercialVersion')!=2 or not s.get('costBreakdown',{}).get('basePrice'):raise HTTPException(409,'Crie uma nova proposta no construtor atual.')
+        # Lock proposal and invalidate any earlier pending request.
+        d.scalar(select(Record).where(Record.id==rid,Record.org_id==u.org_id).with_for_update())
+        for old in d.scalars(select(DiscountRequest).where(DiscountRequest.org_id==u.org_id,DiscountRequest.proposal_id==rid,DiscountRequest.state=='pending')):old.state='superseded'
+        x=DiscountRequest(org_id=u.org_id,proposal_id=rid,seller_id=u.id,supervisor_id=supervisor,body=json.dumps({'percent':b.percent,'reason':b.reason.strip(),'priceBefore':s['price'],'basePrice':s['costBreakdown']['basePrice'],'sellerName':u.name}))
+        d.add(x);d.flush();audit(d,u,u.org_id,'discount.request',{'id':x.id,'proposalId':rid});d.commit();return discount_json(x)
+    @app.get('/api/v17/discount-requests')
+    def discounts(c=Depends(ctx)):
+        d,u,_=c;role(u,{'owner','admin','manager','seller'})
+        stmt=select(DiscountRequest).where(DiscountRequest.org_id==u.org_id)
+        if u.role=='seller':stmt=stmt.where(DiscountRequest.seller_id==u.id)
+        elif u.role=='manager':stmt=stmt.where(DiscountRequest.supervisor_id==u.id,DiscountRequest.seller_id.in_(g['sv351_members'](d,u)))
+        return [discount_json(x) for x in d.scalars(stmt.order_by(DiscountRequest.created.desc()).limit(500))]
+    @app.post('/api/v17/discount-requests/{request_id}/decision')
+    def decide_discount(request_id:str,b:DiscountDecision,c=Depends(ctx)):
+        d,u,_=c;role(u,{'manager'})
+        x=d.scalar(select(DiscountRequest).where(DiscountRequest.id==request_id,DiscountRequest.org_id==u.org_id).with_for_update())
+        if not x or x.supervisor_id!=u.id or g['sv351_supervisor'](d,x.seller_id,u.org_id)!=u.id:raise HTTPException(404,'Solicitação não encontrada.')
+        if x.state!='pending':raise HTTPException(409,'Solicitação já analisada.')
+        p,s=safe_quote(d,u,x.proposal_id);ensure_editable(d,p)
+        d.scalar(select(Record).where(Record.id==p.id,Record.org_id==u.org_id).with_for_update())
+        data=json.loads(x.body);a=d.get(Activity,p.id)
+        if b.approve:
+            if a and (a.shared or a.delivered):raise HTTPException(409,'Proposta já compartilhada. Solicite uma revisão.')
+            rules=g['v236_quote_rules'](d,u.org_id);commission=g['v23_prefs'](d,u.org_id).commissionPct
+            D=lambda v:Decimal(str(v))
+            pct=D(data['percent']);total=D(s['equipmentTotal']);infra=cent(total*D(rules.infraPct)/100);engineering=cent(rules.engineeringCost);direct=total+infra+engineering+cent(rules.labor)
+            tax=D(rules.taxPct)/100;com=D(commission)/100;margin=D(rules.marginPct)/100
+            if tax+com+margin>=1 or pct>D(rules.maxDiscountPct):raise HTTPException(409,'Regras comerciais alteradas. Crie uma nova proposta.')
+            base=cent((direct-(total*tax if rules.taxBase=='service' else 0))/(1-tax-com-margin))
+            if base!=cent(data['basePrice']) or cent(s['price'])!=cent(data['priceBefore']):raise HTTPException(409,'Preço alterado. Solicite novamente.')
+            price=cent(base*(1-pct/100));tax_value=cent(max(Decimal(0),price-total if rules.taxBase=='service' else price)*tax);commission_value=cent(price*com);cost=direct+tax_value+commission_value
+            breakdown={'material':float(total),'infrastructure':float(infra),'engineering':float(engineering),'tax':float(tax_value),'commission':float(commission_value),'basePrice':float(base),'netProfit':float(price-cost),'taxBase':rules.taxBase}
+            mode=s.get('pricingMode')
+            if mode=='cash':terms=f'À vista: R$ {price:.2f} (desconto {pct:g}%).'
+            elif mode=='finance':
+                entry=float(s['entry']);rate=float(s['bankRate'])/100;n=int(s['bankMonths'])
+                if entry>=float(price):raise HTTPException(422,'Entrada maior que o preço com desconto.')
+                principal=float(price)-entry;part=principal/n if not rate else principal*rate/(1-(1+rate)**(-n))
+                terms=f"{s['bank']} • Entrada R$ {entry:.2f} + {n}x de R$ {cent(part):.2f} • taxa {s['bankRate']:g}% a.m. • total R$ {cent(entry+part*n):.2f}. Estimativa Price sem CET, IOF e tarifas, sujeita à aprovação."
+            elif mode=='card':
+                n=int(s['cardMonths']);rate=D(rules.cardRates[s['cardBrand']][n-1])/100;gross=cent(price/(1-rate));fee=cent(gross*rate);net=gross-fee
+                breakdown.update(cardGross=float(gross),cardFee=float(fee),cardNet=float(net),netProfit=float(net-cost))
+                terms=f"{s['cardBrand']} • {n}x • total R$ {gross:.2f} (parcela média R$ {cent(gross/n):.2f})."
+            else:raise HTTPException(409,'Forma de pagamento inválida.')
+            patch={'price':float(price),'cost':float(cost),'paymentTerms':terms}
+            s.update(patch,discountPct=float(pct),discount=float(base-price),labor=rules.labor,expenses=float(infra+engineering+tax_value+commission_value),marginPct=rules.marginPct,costBreakdown=breakdown)
+            record=json.loads(p.body);record.update(patch);p.body=json.dumps(record,ensure_ascii=False);p.updated=utc();d.get(Snapshot,p.id).body=json.dumps(s,ensure_ascii=False)
+            revoke_links(d,u.org_id,p.id)
+            data['priceAfter']=float(price)
+        x.state='approved' if b.approve else 'rejected';data.update(decidedBy=u.id,decidedByName=u.name,decidedAt=utc().isoformat()+'Z',decisionReason=b.reason.strip())
+        x.body=json.dumps(data,ensure_ascii=False);audit(d,u,u.org_id,'discount.decision',{'id':x.id,'status':x.state});d.commit();return discount_json(x)
+    @app.post('/api/v17/price-preview')
+    def price_preview(b:PricePreview,c=Depends(ctx)):
+        d,u,_=c;role(u,{'owner','admin','manager','seller'})
+        if b.discountPct and not g['sv351_can_cost'](u):raise HTTPException(403,'Desconto depende de aprovação.')
+        total=Decimal(0);quantities={}
+        for i in b.items:quantities[i.equipmentId]=quantities.get(i.equipmentId,0)+i.quantity
+        for rid,q in quantities.items():
+            if rid.startswith('ftk-'):item=g['fortlev_quote_item'](d,u.org_id,rid)
+            elif rid.startswith('xls-'):item=g['sv272_excel_item'](d,u.org_id,rid)
+            else:item=serial(get(d,u.org_id,'equipment',rid))
+            if q>10000 or q>float(item.get('stock') or 0) or item.get('price') is None:raise HTTPException(422,'Material ou preço indisponível.')
+            total+=cent(item['price'])*q
+        rules=g['v236_quote_rules'](d,u.org_id);D=lambda v:Decimal(str(v));tax=D(rules.taxPct)/100;com=D(g['v23_prefs'](d,u.org_id).commissionPct)/100;margin=D(rules.marginPct)/100
+        if tax+com+margin>=1:raise HTTPException(422,'Revise as regras comerciais.')
+        direct=total+cent(total*D(rules.infraPct)/100)+cent(rules.engineeringCost)+cent(rules.labor)
+        base=cent((direct-(total*tax if rules.taxBase=='service' else 0))/(1-tax-com-margin))
+        return {'price':float(cent(base*(1-D(b.discountPct)/100)))}
     @app.get('/api/v17/quotes/{rid}')
     def quote(rid:str,c=Depends(ctx)):
-        d,u,_=c;role(u,{'owner','admin','manager','seller'});p,s=safe_quote(d,u,rid);accepted=d.scalar(select(Link).where(Link.org_id==u.org_id,Link.quote_id==rid,Link.used==1).order_by(Link.expires.desc()).limit(1));return {**s,'activity':quote_stats(p,d.get(Activity,p.id),g['v250_proposal_timing'](d,u.org_id),d.get(ValidityWindow,p.id)),'acceptance':json.loads(accepted.accepted) if accepted and accepted.accepted else None,'status':('Vendida' if is_sold(d,p) else json.loads(p.body).get('status')),'locked':locked(d,p),'items':[{k:v for k,v in i.items() if k!='photo'} for i in s['items']]}
+        d,u,_=c;role(u,{'owner','admin','manager','seller'});p,s=safe_quote(d,u,rid);accepted=d.scalar(select(Link).where(Link.org_id==u.org_id,Link.quote_id==rid,Link.used==1).order_by(Link.expires.desc()).limit(1));return g['sv351_public_record']('proposals',{**s,'activity':quote_stats(p,d.get(Activity,p.id),g['v250_proposal_timing'](d,u.org_id),d.get(ValidityWindow,p.id)),'acceptance':json.loads(accepted.accepted) if accepted and accepted.accepted else None,'status':('Vendida' if is_sold(d,p) else json.loads(p.body).get('status')),'locked':locked(d,p),'items':[{k:v for k,v in i.items() if k!='photo'} for i in s['items']]},u)
     @app.post('/api/v17/quotes/{rid}/handoff')
     def handoff(rid:str,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager'});p,s=safe_quote(d,u,rid)
