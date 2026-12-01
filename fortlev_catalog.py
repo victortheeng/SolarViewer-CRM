@@ -247,6 +247,29 @@ def kit_upstream_error(code,reason="unknown"):
     if code==429:return HTTPException(503,"Limite de consultas da Fortlev atingido. Tente novamente mais tarde.")
     return HTTPException(502,f"O gerador de kits da Fortlev respondeu HTTP {code}. Tente novamente; a configuração elétrica foi preservada.")
 
+ROOF_GROUPS={
+    "group:fibro-madeira":("Fibrocimento - madeira","Fibrocimento"),
+    "group:fibro-metal":("Fibrocimento - metal","Fibrocimento"),
+    "group:laje":("Laje","Laje"),
+    "group:solo":("Solo","Solo"),
+    "group:metalico":("Telhado metálico","Metálico"),
+}
+def surface_group(s):
+    n=unicodedata.normalize("NFKD",str(s.get("name") or "").lower()).encode("ascii","ignore").decode()
+    family=str(s.get("family") or "").lower()
+    if "fibrocimento" in n or "amianto" in n:
+        if "madeira" in n:return "group:fibro-madeira"
+        if any(x in n for x in ("metal","aco","ferro")):return "group:fibro-metal"
+        return None
+    if "solo" in n or family=="ground":
+        return "group:solo" if "lastro" in n or family=="lastro" else None
+    if "laje" in n or family in ("slab","slab lastro"):return "group:laje"
+    if any(x in n for x in ("metalico","metalica","trapezoidal","telha metal","telhado metal","zipado")) or family=="zip":return "group:metalico"
+    return None
+
+def group_surfaces(rows,group,center):
+    return sorted((s for s in rows if surface_available(s,center) and surface_group(s)==group),key=lambda s:(0 if "200" in str(s.get("name")) else 1 if "300" in str(s.get("name")) else 2,str(s.get("name")),ident(s)))
+
 def surface_available(surface,center):
     if not isinstance(surface,dict) or not ident(surface) or not surface.get("name") or surface.get("is_active") is False:return False
     centers={ident(x) for x in (surface.get("distribution_centers") or []) if ident(x)}
@@ -446,10 +469,11 @@ def install(app,g):
                         probe_surfaces=remote(lambda:a.pages("/surface/"))
                         center=region_center(a,oid)
                         eligible=[s for s in probe_surfaces if surface_available(s,center)]
+                        logging.getLogger("fortlev").warning("Fortlev roof groups: %s",[(s.get("name"),surface_group(s)) for s in eligible])
                         logging.getLogger("fortlev").warning("Fortlev surface coverage: total=%d eligible=%d center_known=%s",len(probe_surfaces),len(eligible),bool(center))
                         # Representative valid Brazilian service combinations, not an exhaustive power grid.
                         probes=[(4.85,p,v,None) for p,v in ((1,"127"),(1,"220"),(2,"220"),(2,"380"),(3,"220"),(3,"380"))]
-                        probes.extend((1.94,2,"220",ident(s)) for s in eligible[:6])
+                        probes.extend((1.94,2,"220",ident(s)) for group in ROOF_GROUPS for s in group_surfaces(eligible,group,center)[:1])
                         for power,phase,voltage,sid in probes:
                             try:
                                 result=query_kits(a,power,phase,voltage,None,sid)
@@ -517,23 +541,36 @@ def install(app,g):
         if body.system!="On-grid":raise HTTPException(422,"O gerador Fortlev ainda não documenta seleção de híbrido/off-grid. Não será sugerido kit incompatível.")
         city_id,city_center=resolve_city(a,u.org_id,body.city)
         selected_surface=None
+        group=body.surface if body.surface in ROOF_GROUPS else None
+        choices=[None]
         if body.surface:
             rows=cached(u.org_id+":surfaces",lambda:a.pages("/surface/"),3600)
             center=region_center(a,u.org_id,city_id,city_center)
-            selected_surface=next((s for s in rows if ident(s)==body.surface and surface_available(s,center)),None)
-            if not selected_surface:raise HTTPException(422,"Estrutura indisponível no centro de distribuição desta consulta. Verifique as estruturas compatíveis.")
-        orders=query_kits(a,body.power,body.phase,body.voltage,city_id,body.surface or None,body.consume)
-        effective_power=body.power
-        # A confirmed no-match may have a nearby larger array. Keep phase, voltage
-        # and structure unchanged; label the alternative and its requested power.
-        if not orders and body.power is not None:
-            for target in sorted({round(math.ceil(body.power*2)/2,2),round(math.ceil(body.power*1.25*2)/2,2)}):
-                if target<=body.power or target>min(1000,body.power*1.5):continue
-                try:alternatives=query_kits(a,target,body.phase,body.voltage,city_id,body.surface or None,body.consume)
-                except HTTPException:break
-                alternatives=[o for o in alternatives if isinstance(o,dict) and (p:=kit_candidate(o)) and p["power"]>=body.power*1000]
-                if alternatives:
-                    orders=alternatives;effective_power=target;break
+            choices=group_surfaces(rows,group,center) if group else [s for s in rows if ident(s)==body.surface and surface_available(s,center)]
+            if not choices:raise HTTPException(422,"Não há estrutura deste tipo disponível no centro de distribuição da Fortlev.")
+        orders=[];effective_power=body.power;rejected=False
+        targets=[body.power]
+        if body.power is not None:
+            targets.extend(t for t in sorted({round(math.ceil(body.power*2)/2,2),round(math.ceil(body.power*1.25*2)/2,2)}) if body.power<t<=min(1000,body.power*1.5))
+        for target in targets:
+            for s in choices:
+                try:
+                    raw_orders=query_kits(a,target,body.phase,body.voltage,city_id,ident(s) or None,body.consume)
+                except SurfaceRejected:
+                    if not group:raise
+                    rejected=True;continue
+                valid=[]
+                for order in raw_orders:
+                    if not isinstance(order,dict):continue
+                    p=kit_candidate(order)
+                    if p is None or (s and not surface_module_compatible(s,p)):continue
+                    if target!=body.power and p["power"]<body.power*1000:continue
+                    valid.append(order)
+                if valid:
+                    orders=valid;selected_surface=s;effective_power=target;break
+            if orders:break
+        if not orders and rejected and group:
+            logging.getLogger("fortlev").warning("Fortlev grouped roof yielded no compatible kit: group=%s",group)
         if not isinstance(orders,list):raise HTTPException(502,"Resposta de kits inesperada.")
         result=[]
         catalog_images={}
@@ -545,7 +582,7 @@ def install(app,g):
             if not isinstance(order,dict):continue
             p=kit_candidate(order,catalog_images)
             if p is None or (selected_surface and not surface_module_compatible(selected_surface,p)):continue
-            p.update(id="ftk-"+uuid.uuid4().hex,expiresAt=time.time()+900,selection=body.model_dump(),requestedPower=body.power,queryPower=effective_power,alternativePower=effective_power!=body.power,surfaceName=selected_surface["name"] if selected_surface else None)
+            p.update(id="ftk-"+uuid.uuid4().hex,expiresAt=time.time()+900,selection=body.model_dump(),requestedPower=body.power,queryPower=effective_power,alternativePower=effective_power!=body.power,surfaceName=selected_surface["name"] if selected_surface else None,resolvedSurface=ident(selected_surface) or None,roofGroup=group)
             d.add(Candidate(id=p["id"],org_id=u.org_id,body=json.dumps(p,ensure_ascii=False)));result.append(p)
         d.commit();logging.getLogger("fortlev").warning("Fortlev kit generation: returned=%d normalized=%d",len(orders),len(result));return sorted(result,key=lambda x:x["price"])
     @app.post("/api/fortlev/import-catalog")
