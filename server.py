@@ -263,6 +263,7 @@ RESOURCE_CONFIG = {
 NUMERIC_FIELDS={'saleAmount','entry','commissionValue','value','price','amount','kwp','consumption','panels','tariff','hsp','losses','annualAdjustment','cost','discount','stock','power','progress','installments','rate','lastGenerationKwh','targetKwh','monthly','budget','leads','target','achieved'}
 DATE_FIELDS={'receivedOn','releasedOn','settledOn','due','start','end','scheduled','submitted','approved','inspection','meterChange','signedAt','installedAt','maintenanceDue','nextDue','created_at','date','sentAt','next_contact','commissioning','deadline','firstMeeting','lastContactAt','lostAt'}
 SENSITIVE_KINDS={'transactions','commissions','financings','subscriptions','webhooks'}
+SELLER_RESTRICTED_KINDS={'engineering','homologations','purchases','deliveries','installations','workorders','plants','alerts','maintenance','contracts','documents','branches','campaigns','goals','automations','customfields'}
 ROLES={'owner','admin','manager','seller','technician','viewer','administrative'}
 app=FastAPI(title='SolarViewer CRM API',version='1.0.0',docs_url=None if PRODUCTION_MODE else '/api/docs',openapi_url=None if PRODUCTION_MODE else '/api/openapi.json',redoc_url=None if PRODUCTION_MODE else '/redoc')
 
@@ -316,9 +317,13 @@ def context(req:Request,d:Session=Depends(db)):
 def req_role(user:User,allowed:set[str]):
     if user.role not in allowed: raise HTTPException(403,'Permissão insuficiente')
 
+def kind_allowed(kind:str,user:User):
+    if user.role=='seller' and kind in SELLER_RESTRICTED_KINDS:return False
+    return kind not in SENSITIVE_KINDS or user.role in {'owner','admin','manager'}
+
 def read_kind(kind:str, user:User):
     if kind not in RESOURCE_CONFIG: raise HTTPException(404,'Módulo não encontrado')
-    if kind in SENSITIVE_KINDS and user.role not in {'owner','admin','manager'}:
+    if not kind_allowed(kind,user):
         raise HTTPException(403,'Módulo restrito')
 
 def write_kind(kind:str,user:User):
@@ -566,7 +571,7 @@ def patch_org(body:dict[str,str],ctx=Depends(context)):
 @app.get('/api/resources')
 def resources(ctx=Depends(context)):
     d,u,s=ctx
-    return {k:list(v['fields']) for k,v in RESOURCE_CONFIG.items() if not(k in SENSITIVE_KINDS and u.role not in {'owner','admin','manager'})}
+    return {k:list(v['fields']) for k,v in RESOURCE_CONFIG.items() if kind_allowed(k,u)}
 
 @app.get('/api/r/{kind}')
 def list_records(kind:str,q:str='',limit:int=500,offset:int=0,leadFilter:str='',financeFilter:str='',trafficOnly:bool=False,financeStart:date|None=None,financeEnd:date|None=None,ctx=Depends(context)):
@@ -700,6 +705,7 @@ def module_summary(kind:str,ctx=Depends(context)):
     d,u,_=ctx
     today=business_day();oid=u.org_id
     if kind=='team':
+        if u.role=='seller':raise HTTPException(403,'Módulo restrito')
         users=d.scalars(select(User).where(User.org_id==oid)).all()
         active=sum(x.active=='true' for x in users)
         return {'metrics':[card('Colaboradores',len(users)),card('Ativos',active),card('Inativos',len(users)-active),card('Funções distintas',len({x.role for x in users}))]}
@@ -712,10 +718,12 @@ def module_summary(kind:str,ctx=Depends(context)):
         limit=v16_ai_limit(d,oid)
         return {'metrics':[card('Disponibilidade','Configurada' if ai_ready() else 'Pendente','text'),card('Solicitações no mês',used),card('Limite mensal',limit),card('Solicitações restantes',max(0,limit-used))]}
     if kind=='monitoring':
+        read_kind('plants',u)
         rows=d.scalars(select(PlantReading).where(PlantReading.org_id==oid)).all()
         month=[x for x in rows if x.day.startswith(today[:7])]
         return {'metrics':[card('Leituras registradas',len(rows)),card('Usinas com leituras',len({x.plant_id for x in rows})),card('Geração no mês',round(sum(x.generated_kwh for x in month),2),'kwh'),card('Leituras no mês abaixo de 70%',sum(x.generated_kwh<x.expected_kwh*.7 for x in month))]}
     if kind=='settings':
+        if u.role=='seller':raise HTTPException(403,'Módulo restrito')
         states=int_status(ctx)
         bill=d.get(ManualSubscription,oid)
         return {'metrics':[card('Plano',PLAN_NAMES.get(bill.plan,bill.plan) if bill else '—','text'),card('Válido até',date.fromisoformat(bill.valid_until).strftime('%d/%m/%Y') if bill else '—','text'),card('Serviços configurados',sum(bool(states.get(k)) for k in ('whatsapp','email','openai')),'number','WhatsApp, e-mail e IA'),card('Criptografia','Configurada' if states.get('encryptionConfigured') else 'Pendente','text')]}
@@ -730,10 +738,11 @@ def module_summary(kind:str,ctx=Depends(context)):
 @app.get('/api/dashboard')
 def dashboard(ctx=Depends(context)):
     d,u,s=ctx
-    allowed=set(RESOURCE_CONFIG) if u.role in {'owner','admin','manager'} else set(RESOURCE_CONFIG)-SENSITIVE_KINDS
+    allowed={k for k in RESOURCE_CONFIG if kind_allowed(k,u)}
     counts=dict(d.execute(select(Record.kind,func.count(Record.id)).where(Record.org_id==u.org_id,Record.kind.in_(allowed)).group_by(Record.kind)).all())
     by={k:[] for k in RESOURCE_CONFIG}
-    needed={'leads','tasks','installations'}|({'transactions'} if 'transactions' in allowed else set())
+    needed={'leads','tasks','installations'} & allowed
+    if 'transactions' in allowed:needed.add('transactions')
     if u.role=='technician':needed.add('workorders')
     for row in d.scalars(select(Record).where(Record.org_id==u.org_id,Record.kind.in_(needed)).execution_options(yield_per=250)):
         x=serialize(row)
@@ -763,7 +772,7 @@ def global_search(q:str='',limit:int=18,ctx=Depends(context)):
     phrase=q.strip().casefold()[:100]
     if len(phrase)<2:return {'results':[],'query':phrase}
     allowed=['leads','contacts','proposals','installations','tasks','workorders','engineering','homologations','plants','contracts','transactions']
-    allowed=[k for k in allowed if k not in SENSITIVE_KINDS or u.role in {'owner','admin','manager'}]
+    allowed=[k for k in allowed if kind_allowed(k,u)]
     results=[];cap=min(max(1,limit),40)
     stmt=select(Record).where(Record.org_id==u.org_id,Record.kind.in_(allowed)).order_by(Record.updated.desc(),Record.id.desc()).execution_options(yield_per=250)
     for row in d.scalars(stmt):
@@ -1127,7 +1136,7 @@ def save_meter_reading(body:MeterReadingInput,ctx=Depends(context)):
 
 @app.get('/api/monitoring/readings')
 def list_meter_readings(plantId:str,ctx=Depends(context)):
-    d,u,_=ctx;get_record(d,u.org_id,'plants',plantId)
+    d,u,_=ctx;read_kind('plants',u);get_record(d,u.org_id,'plants',plantId)
     rows=d.scalars(select(PlantReading).where(PlantReading.org_id==u.org_id,PlantReading.plant_id==plantId)
                    .order_by(PlantReading.day.desc()).limit(90)).all()
     return [{'day':r.day,'generatedKwh':r.generated_kwh,'expectedKwh':r.expected_kwh,'source':r.source}
