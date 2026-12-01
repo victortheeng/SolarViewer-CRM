@@ -62,3 +62,13 @@ def test_released_project_financial_link_and_documents(monkeypatch):
     assert r.status_code==201,r.text
     url='/api/operations/'+pid+'/documents/'+r.json()['id']
     assert other.get(url).status_code==404 and c.get(url).content==b.getvalue()
+
+def test_field_evidence_and_progress():
+    c,_,_=account()
+    oid=record(c,'workorders',{'name':'OS teste','status':'Pendente'})
+    result=c.post('/api/advanced/field/'+oid,json={'checklist':['Conferência de materiais'],'result':'Conferido','serialNumbers':'INV-123','measurements':'Tensão conferida','extraMaterials':'Conector','incidents':'Sem ocorrências'})
+    assert result.status_code==200,result.text
+    order=c.get('/api/r/workorders/'+oid).json()
+    assert order['status']=='Em execução' and order['serialNumbers']=='INV-123'
+    assert order['measurements']=='Tensão conferida'
+    assert c.post('/api/advanced/field/'+oid,json={'checklist':[],'result':'OK','complete':True}).status_code==422
