@@ -201,4 +201,53 @@ with sync_playwright() as p:
    d.commit()
   page.evaluate("location.hash='/proposals'");page.wait_for_selector('[data-v18=new-quote]');page.locator('[data-v18=new-quote]').click();page.wait_for_selector('#v17-quote');page.locator('#v17-quote [name=quickName]').fill('Cliente comum 001');page.locator('[data-sv-client-id]').first.click();assert page.locator('#v17-quote [name=sellerName]').get_attribute('type')=='hidden';page.locator('#v17-quote details:has([data-sv-area-width]) summary').click();page.locator('[data-sv-area-width]').fill('8');page.locator('[data-sv-area-length]').fill('4');assert '11 placas' in page.locator('[data-sv-area-result]').text_content();assert page.locator('#v17-quote [name=sizingMode]').input_value()=='kwh';page.locator('#v17-quote [name=consumption]').fill('500');assert float(page.locator('#v17-quote [name=kwp]').input_value())>0;page.locator('#v17-quote [name=sizingMode]').select_option('kwp');page.locator('#v17-quote [name=kwp]').fill('4');assert not page.locator('#v17-quote [name=consumption]').is_visible();assert page.locator('#v17-quote [name=sizingMode]').input_value()=='kwp';page.locator('[data-sv-grid-uf]').select_option('PE');page.locator('[data-sv-grid-city]').fill('Recife');page.wait_for_selector('[data-sv-grid-reference]:has-text("Neoenergia Pernambuco")');assert page.locator('#v17-quote [name=phases] option').all_text_contents()==['Selecione','Monofásico 220 V','Trifásico 220/380 V'];page.locator('#v17-quote [name=phases]').select_option('Monofásico 220 V');assert page.locator('#v17-quote [name=fortlevSurface] option').all_text_contents()==['Selecione','Fibrocimento - madeira','Fibrocimento - metal','Laje','Solo','Telhado metálico'];page.locator('#v17-quote [name=fortlevSurface]').select_option('group:fibro-madeira');page.locator('[data-v18=quote-next]').click();page.wait_for_selector('#v17-quote[data-step="1"]');assert page.locator('[data-v237-catalog]').count()==0;page.wait_for_selector('.ft-kit-card');page.locator('[data-v21=apply-kit]').first.click();page.locator('[data-v18=quote-next]').click();page.wait_for_selector('#v17-quote[data-step="2"]');page.locator('#v17-quote [type=submit]').click();page.wait_for_selector('[data-v21=revise]');page.locator('[data-sv299-action=share]').click();page.wait_for_selector('[data-sv299-url]');assert '/proposta#' in page.locator('[data-sv299-url]').input_value();page.screenshot(path=str(root/'test-previews'/'v23_proposals.png'));page.locator('#modal [data-v23=sold]').click();page.wait_for_selector('#modal .overlay',state='detached');page.wait_for_function("document.body.textContent.includes('Vendida') || document.body.textContent.includes('Aprovada')");print('Proposal wizard, link and sale OK',flush=True)
  page.evaluate("location.hash='/operations'");page.wait_for_selector('.ops-card');page.locator('[data-ops=open]:has-text("Abrir obra")').first.click();page.wait_for_selector('.ops-tabs');assert 'aguardando liberação' in page.locator('#modal').text_content();page.locator('.ops-tabs [data-ops=tab][data-kind=purchases]').click();assert 'Materiais da proposta vendida' in page.locator('#modal').text_content();page.locator('#modal [data-act=close]').click();page.evaluate("location.hash='/engineering'");page.wait_for_selector('#ops-results');page.locator('[data-ops-filter=view]').select_option('board');page.wait_for_selector('.ops-kanban');print('Operations workspace and project card OK',flush=True)
+ # Regression: exercise the actual commercial team buttons inside the application scope.
+ with server.SessionLocal() as d:
+  oid=d.query(server.Org).filter_by(slug='v16-browser').one().id
+  seller=server.User(org_id=oid,name='Vendedor browser',email='seller-browser@example.com',password=server.PH.hash('Seller-browser-test-2026!'),role='seller')
+  d.add(seller);d.commit();sid=seller.id
+ page.evaluate("location.hash='/team'");page.wait_for_selector('[data-sv351-assign]')
+ row=page.locator('tr:has-text("Vendedor browser")')
+ row.locator('[data-sv351-assign]').click()
+ page.wait_for_selector('#sv351-assign-form')
+ assert 'Nenhum supervisor ativo' in page.locator('#sv351-assign-form').text_content()
+ page.locator('#sv351-assign-form [data-act=close]').click()
+ page.locator('[data-act=new-user]').click()
+ page.wait_for_selector('#user-form')
+ page.locator('#user-form [name=name]').fill('Supervisor browser')
+ page.locator('#user-form [name=email]').fill('supervisor-browser@example.com')
+ page.locator('#user-form [name=password]').fill('Manager-browser-test-2026!')
+ page.locator('#user-form [name=role]').select_option('manager')
+ page.locator('#user-form [type=submit]').click()
+ page.wait_for_selector('tr:has-text("Supervisor browser")')
+ row.locator('[data-sv351-assign]').click()
+ page.wait_for_selector('#sv351-assign-form')
+ page.locator('#sv351-assign-form [name=supervisorId]').select_option(label='Supervisor browser')
+ mid=page.locator('#sv351-assign-form [name=supervisorId]').input_value()
+ page.locator('#sv351-assign-form [type=submit]').click()
+ page.wait_for_selector('#sv351-assign-form',state='detached')
+ page.wait_for_selector('tr:has-text("Vendedor browser"):has-text("Supervisor browser")')
+ with server.SessionLocal() as d:
+  assert server.sv351_supervisor(d,sid,oid)==mid
+ row.locator('[data-sv351-assign]').click()
+ page.wait_for_selector('#sv351-assign-form')
+ assert page.locator('#sv351-assign-form [name=supervisorId]').input_value()==mid
+ page.locator('#sv351-assign-form [name=supervisorId]').select_option('')
+ page.locator('#sv351-assign-form [type=submit]').click()
+ page.wait_for_selector('tr:has-text("Vendedor browser"):has-text("Sem supervisor")')
+ with server.SessionLocal() as d:
+  assert server.sv351_supervisor(d,sid,oid) is None
+ row.locator('[data-sv351-assign]').click()
+ page.wait_for_selector('#sv351-assign-form')
+ page.locator('#sv351-assign-form [name=supervisorId]').select_option(mid)
+ page.locator('#sv351-assign-form [type=submit]').click()
+ page.wait_for_selector('tr:has-text("Vendedor browser"):has-text("Supervisor browser")')
+ page.evaluate("location.hash='/proposals'")
+ page.wait_for_selector('[data-sv351-requests]')
+ page.locator('[data-sv351-requests]').click()
+ page.wait_for_selector('#modal [role=dialog][aria-label="Solicitações de desconto"]')
+ assert 'Nenhuma solicitação' in page.locator('#modal').text_content()
+ page.locator('#modal [data-act=close]').click()
+ assert not errors,errors
+ print('Commercial team assignment: empty state, create supervisor, save, reload, unlink, relink and discount panel OK',flush=True)
  page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.dashboard-grid');assert not page.locator('.v23-cards').count();assert not errors,errors;print('Dashboard retained; no JS errors',flush=True);browser.close()
