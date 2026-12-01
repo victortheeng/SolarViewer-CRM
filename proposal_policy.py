@@ -6,6 +6,15 @@ from sqlalchemy import Column,String,Text,select
 PHASES=['Monofásico 127 V','Monofásico 220 V','Bifásico 127/220 V','Bifásico 220/380 V','Trifásico 127/220 V','Trifásico 220/380 V']
 def norm(s):
     return ' '.join(re.sub(r'[^a-z0-9]+',' ',''.join(c for c in unicodedata.normalize('NFKD',str(s or '').lower()) if not unicodedata.combining(c))).split())
+def unique_brands(values):
+    result={}
+    for v in values:
+        if not isinstance(v,str):continue
+        v=' '.join(v.split())
+        key=norm(v)
+        if key and len(v)<=100:result.setdefault(key,v)
+    return sorted(result.values(),key=norm)
+
 def estimate_generation(kwp):
     return round(float(kwp or 0)*80/.62,2)
 def estimate_area(panels):
@@ -79,6 +88,14 @@ def install(app,g):
     @app.get('/api/proposal-policy')
     def read(c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager','seller'});return get(d,u.org_id)
+    @app.get('/api/proposal-policy/brands')
+    def brands(c=Depends(ctx)):
+        d,u,_=c;role(u,{'owner','admin','manager'})
+        R=g['Record']
+        values=list(get(d,u.org_id).excludedBrands)
+        for r in d.scalars(select(R).where(R.org_id==u.org_id,R.kind=='equipment')):
+            values.append(json.loads(r.body).get('brand'))
+        return {'brands':unique_brands(values)}
     @app.get('/api/proposal-policy/clients')
     def clients(q:str='',c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager','seller'})
@@ -93,8 +110,8 @@ def install(app,g):
     @app.put('/api/proposal-policy')
     def save(b:Policy,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager'})
-        b.excludedBrands=list(dict.fromkeys(x.strip() for x in b.excludedBrands if x.strip()))
-        if any(len(x)>100 for x in b.excludedBrands):raise HTTPException(422,'Marca muito longa.')
+        if any(len(x.strip())>100 for x in b.excludedBrands):raise HTTPException(422,'Marca muito longa.')
+        b.excludedBrands=unique_brands(b.excludedBrands)
         if any(not norm(k) or len(k)>160 or not v or not set(v)<=set(PHASES) for k,v in b.regionalPhases.items()):raise HTTPException(422,'Confira município/UF e fases selecionadas.')
         if b.templateId and not g['sv_template_is_mapped'](d,u.org_id,b.templateId):raise HTTPException(422,'Modelo próprio não está pronto ou não pertence à empresa.')
         d.merge(CompanyPolicy(id=u.org_id,body=b.model_dump_json()))

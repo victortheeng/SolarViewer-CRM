@@ -404,6 +404,22 @@ def install(app,g):
             for key in list(cache):
                 if key.startswith(u.org_id+":"):cache.pop(key,None)
         return {"configured":False}
+    @app.get("/api/fortlev/brands")
+    def brands(c=Depends(ctx)):
+        from proposal_policy import unique_brands
+        d,u,_=c;g["req_role"](u,{"owner","admin","manager"})
+        if not configured(d,u):return {"brands":[],"status":"not_configured"}
+        a=client(d,u)
+        values=[]
+        for key,entry in list(cache.items()):
+            if key.startswith(u.org_id+":catalog:"):
+                values.extend(p.get("brand") for p in entry[1])
+        try:
+            rows=cached(u.org_id+":manufacturers",lambda:a.pages("/manufacturer/"),3600)
+            values.extend(m.get("name") for m in rows if isinstance(m,dict))
+            return {"brands":unique_brands(values),"status":"ok"}
+        except HTTPException:
+            return {"brands":unique_brands(values),"status":"unavailable"}
     @app.get("/api/fortlev/catalog")
     def catalogue(refresh:bool=False,c=Depends(ctx)):
         d,u,_=c;g["read_kind"]("equipment",u);a=client(d,u)
