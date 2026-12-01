@@ -68,3 +68,20 @@ def test_admin_cannot_promote_or_edit_owner():
     assert r.status_code==403
     root=owner.get('/api/team').json()[0]['id']
     assert c.patch('/api/team/'+root,json={'name':'Alterado'}).status_code==403
+
+def test_field_access_is_assigned_only_and_actions_are_explicit():
+    owner,_,_=account()
+    uid,email=create(owner,'technician')
+    own=record(owner,'workorders',{'name':'OS atribuída','technician':uid})
+    record(owner,'workorders',{'name':'OS de terceiro','technician':'Outro'})
+    c=activate(email)
+    assert [x['id'] for x in c.get('/api/advanced/field').json()['orders']]==[own]
+    assert c.get('/api/r/leads').status_code==403
+    assert c.get('/api/r/transactions').status_code==403
+    assert c.get('/api/r/workorders').status_code==403
+    assert c.post('/api/advanced/field/'+own,json={'checklist':['Conferência de materiais'],'result':'OK'}).status_code==200
+    uid,email=create(owner,'buyer')
+    c=activate(email)
+    r=c.post('/api/r/purchases',json={'data':{'name':'Kit','status':'Solicitado','amount':100}})
+    assert r.status_code==201,r.text
+    assert c.patch('/api/r/purchases/'+r.json()['id'],json={'data':{'status':'Comprado'}}).status_code==403

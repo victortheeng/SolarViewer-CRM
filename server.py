@@ -526,7 +526,7 @@ def team(ctx=Depends(context)):
     rows=[]
     for x in d.scalars(select(User).where(User.org_id==u.org_id).order_by(User.created)):
         a=sv_staff_data(d,x) if full else None
-        rows.append({'id':x.id,'name':x.name,'email':x.email if full else '', 'role':x.role,'active':x.active=='true',**({'profile':a['profile'] if a else 'legacy','permissions':a['permissions'] if a else None,'actions':a['actions'] if a else None,'lastAccess':a['lastAccess'] if a else None,'mustChangePassword':a['mustChangePassword'] if a else False} if full else {})})
+        rows.append({'id':x.id,'name':x.name,'email':x.email if full or not getattr(u,'_sv_staff_access',None) else '', 'role':x.role,'active':x.active=='true',**({'profile':a['profile'] if a else 'legacy','permissions':a['permissions'] if a else None,'actions':a['actions'] if a else None,'lastAccess':a['lastAccess'] if a else None,'mustChangePassword':a['mustChangePassword'] if a else False} if full else {})})
     return rows
 
 @app.post('/api/team',status_code=201)
@@ -535,11 +535,12 @@ def add_team(body:NewUser,ctx=Depends(context)):
     if body.role not in ROLES or body.role=='owner': raise HTTPException(422,'Função inválida')
     profile=body.profile or body.role
     if profile=='admin' and u.role!='owner':raise HTTPException(403,'Somente o proprietário pode criar administradores.')
-    plan=d.get(Org,u.org_id).plan
+    org=d.scalar(select(Org).where(Org.id==u.org_id).with_for_update())
+    plan=org.plan
     seats={'trial':3,'starter':3,'pro':12,'business':60}.get(plan,3)
     if d.scalar(select(func.count()).select_from(User).where(User.org_id==u.org_id,User.active=='true'))>=seats:
         raise HTTPException(403,'Limite de usuários do plano atingido')
-    if not re.fullmatch(r'[^\\s@]+@[^\\s@]+\\.[^\\s@]+',body.email.strip()) or len(body.email.strip())>254: raise HTTPException(422,'E-mail inválido')
+    if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',body.email.strip()) or len(body.email.strip())>254: raise HTTPException(422,'E-mail inválido')
     if len(body.name.strip())<2:raise HTTPException(422,'Nome inválido')
     if d.scalar(select(User).where(User.org_id==u.org_id,User.email==body.email.lower().strip())):
         raise HTTPException(409,'E-mail já cadastrado nesta empresa')
@@ -560,19 +561,21 @@ def patch_team(user_id:str,body:PatchUser,ctx=Depends(context)):
     if body.profile is not None or body.role is not None or body.permissions is not None or body.actions is not None:
         existing=sv_staff_data(d,x)
         profile=body.profile or body.role or (existing['profile'] if existing and existing['profile']!='legacy' else x.role)
-        sv_staff_configure(d,u,x,profile,body.permissions,body.actions)
+        same=existing and existing['profile']==profile
+        sv_staff_configure(d,u,x,profile,body.permissions if body.permissions is not None else existing['permissions'] if same else None,body.actions if body.actions is not None else existing['actions'] if same else None)
     if body.name is not None:
         if len(body.name.strip())<2:raise HTTPException(422,'Nome inválido')
         x.name=trim(body.name,100)
     if body.email is not None:
         email=body.email.strip().lower()
-        if len(email)>254 or not re.fullmatch(r'[^\\s@]+@[^\\s@]+\\.[^\\s@]+',email):raise HTTPException(422,'E-mail inválido')
+        if len(email)>254 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email):raise HTTPException(422,'E-mail inválido')
         if d.scalar(select(User).where(User.org_id==u.org_id,User.email==email,User.id!=x.id)):raise HTTPException(409,'E-mail já cadastrado nesta empresa')
         x.email=email
     if body.active is not None:
         if x.id==u.id and not body.active: raise HTTPException(422,'Não é possível desativar sua própria conta')
         if body.active and x.active!='true':
-            seats={'trial':3,'starter':3,'pro':12,'business':60}.get(d.get(Org,u.org_id).plan,3)
+            org=d.scalar(select(Org).where(Org.id==u.org_id).with_for_update())
+            seats={'trial':3,'starter':3,'pro':12,'business':60}.get(org.plan,3)
             if (d.scalar(select(func.count(User.id)).where(User.org_id==u.org_id,User.active=='true')) or 0)>=seats:raise HTTPException(403,'Limite de usuários do plano atingido')
         x.active='true' if body.active else 'false'
         if not body.active:d.execute(delete(LoginSession).where(LoginSession.user_id==x.id))
