@@ -13,7 +13,7 @@ class FinanceSettlement(BaseModel):
     method:str=Field(default='',max_length=100)
     bankAccount:str=Field(default='',max_length=100)
 class FinanceSplit(BaseModel):
-    count:int=Field(ge=2,le=120)
+    count:int=Field(ge=1,le=120)
     firstDue:date
     entry:float=Field(default=0,ge=0,le=1e9)
     entryDue:date|None=None
@@ -216,7 +216,7 @@ def install(app,g):
         if payment_state(x)!='pending' or x.get('installmentGroup') or x.get('externalId'):raise HTTPException(409,'Somente lançamento em aberto, ainda não parcelado e sem cobrança externa.')
         total=int((Decimal(str(x.get('amount') or 0))*100).quantize(Decimal('1'),rounding=ROUND_HALF_UP))
         entry=int((Decimal(str(b.entry))*100).quantize(Decimal('1'),rounding=ROUND_HALF_UP))
-        if entry>=total or total-entry<b.count:raise HTTPException(422,'Valor insuficiente para as parcelas.')
+        if (b.count==1 and not entry) or entry>=total or total-entry<b.count:raise HTTPException(422,'Valor insuficiente para as parcelas.')
         if entry and not b.entryDue:raise HTTPException(422,'Informe o vencimento da entrada.')
         each,rest=divmod(total-entry,b.count)
         parts=[]
