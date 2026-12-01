@@ -199,7 +199,7 @@ def install(app,g):
         audit(d,u,u.org_id,'monitor.csv',{'plantId':plant.id,'added':added,'source':body.source});d.commit();return {'added':added,'skipped':skipped,'alerts':alerts}
     @app.get('/api/advanced/portal-links')
     def portal_list(ctx=Depends(context)):
-        d,u,_=ctx;role(u,{'owner','admin','manager'});return [{'id':r.id,'leadId':r.lead_id,'expires':r.expires.isoformat()+'Z','active':not r.revoked and r.expires>utc()} for r in d.scalars(select(Portal).where(Portal.org_id==u.org_id)).all()]
+        d,u,_=ctx;role(u,{'owner','admin','manager'});return [{'id':r.id,'leadId':r.lead_id,'expires':r.expires.isoformat()+'Z','active':not r.revoked and r.expires>utc()} for r in d.scalars(select(Portal).where(Portal.org_id==u.org_id,Portal.lead_id.in_(g['sv351_visible_lead_ids'](d,u.org_id)))).all()]
     @app.post('/api/advanced/portal-links',status_code=201)
     def portal_issue(body:PortalIssue,ctx=Depends(context)):
         d,u,_=ctx;role(u,{'owner','admin','manager'});get(d,u.org_id,'leads',body.leadId)
@@ -208,7 +208,7 @@ def install(app,g):
     def portal_revoke(pid:str,ctx=Depends(context)):
         d,u,_=ctx;role(u,{'owner','admin','manager'});p=d.get(Portal,pid)
         if not p or p.org_id!=u.org_id:raise HTTPException(404,'Link não encontrado')
-        p.revoked=1;d.commit();return {'ok':True}
+        get(d,u.org_id,'leads',p.lead_id);p.revoked=1;d.commit();return {'ok':True}
     def portal_access(d,req):
         token=req.headers.get('x-portal-token','')
         if not 32<=len(token)<=100:raise HTTPException(401,'Link inválido')

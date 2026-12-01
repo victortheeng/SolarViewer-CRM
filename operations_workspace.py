@@ -126,7 +126,7 @@ def install(app,g):
     def detail(pid:str,c=Depends(ctx)):
         d,u,_=c;role(u,managers);p=get_project(d,u.org_id,pid)
         p['documents']=[{'id':x.id,'name':x.name,'category':x.category,'created':x.created.isoformat()} for x in d.scalars(select(ProjectFile).where(ProjectFile.org_id==u.org_id,ProjectFile.proposal_id==pid).order_by(ProjectFile.created.desc()))]
-        return p
+        return p if g['sv351_can_cost'](u) else g['sv351_redact'](p)
     @app.post('/api/operations/{pid}/purchase/{rid}/payable')
     def payable(pid:str,rid:str,c=Depends(ctx)):
         d,u,_=c;role(u,managers);p=get_project(d,u.org_id,pid)

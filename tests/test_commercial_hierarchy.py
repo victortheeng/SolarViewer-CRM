@@ -20,7 +20,8 @@ def test_team_isolation_and_costs():
         d.get(server.Org,oid).plan='pro';d.get(server.ManualSubscription,oid).plan='pro';d.commit()
     manager,mid=login(owner,'Supervisor A','manager')
     seller,sid=login(owner,'Vendedor A','seller',mid)
-    other,otherid=login(owner,'Vendedor B','seller')
+    manager2,mid2=login(owner,'Supervisor B','manager')
+    other,otherid=login(owner,'Vendedor B','seller',mid2)
     a=seller.post('/api/r/leads',json={'data':{'name':'Cliente A','owner':'Vendedor B'}})
     b=other.post('/api/r/leads',json={'data':{'name':'Cliente B'}})
     assert a.status_code==b.status_code==201,(a.text,b.text)
@@ -33,6 +34,10 @@ def test_team_isolation_and_costs():
     assert seller.patch('/api/r/leads/'+bid,json={'data':{'name':'Indevido'}}).status_code==404
     assert seller.get('/api/dashboard').json()['leads']==1
     assert manager.get('/api/dashboard').json()['leads']==1
+    assert {x['id'] for x in manager2.get('/api/r/leads').json()}=={bid}
+    assert manager2.get('/api/r/leads/'+aid).status_code==404
+    assert seller.get('/api/v23/pipeline').status_code==200
+    assert manager2.get('/api/v23/pipeline').status_code==200
     assert {x['id'] for x in owner.get('/api/r/leads').json()}=={aid,bid}
     assert 'Cliente B' not in seller.get('/api/exports/leads.csv').text
     assert not seller.get('/api/search',params={'q':'Cliente B'}).json()['results']
@@ -59,9 +64,19 @@ def test_team_isolation_and_costs():
     rid=r.json()['id']
     assert seller.post('/api/v17/quotes/'+qid+'/share',json={}).status_code==409
     assert not other.get('/api/v17/discount-requests').json()
+    assert not manager2.get('/api/v17/discount-requests').json()
+    assert manager2.post('/api/v17/discount-requests/'+rid+'/decision',json={'approve':True}).status_code==404
+    assert owner.post('/api/v17/discount-requests/'+rid+'/decision',json={'approve':True}).status_code==403
     assert other.get('/api/v17/quotes/'+qid).status_code==404
     assert seller.post('/api/v17/discount-requests/'+rid+'/decision',json={'approve':True}).status_code==403
     assert manager.post('/api/v17/discount-requests/'+rid+'/decision',json={'approve':True}).status_code==200
     updated=seller.get('/api/v17/quotes/'+qid).json()
     assert updated['price']<q['price']
     assert manager.post('/api/v17/discount-requests/'+rid+'/decision',json={'approve':True}).status_code==409
+
+    rejected=seller.post('/api/v17/quotes/'+qid+'/discount-request',json={'percent':2,'reason':'Segunda negociação'})
+    assert rejected.status_code==201,rejected.text
+    decision=manager.post('/api/v17/discount-requests/'+rejected.json()['id']+'/decision',json={'approve':False,'reason':'Fora da negociação'})
+    assert decision.status_code==200,decision.text
+    assert decision.json()['status']=='rejected'
+    assert seller.get('/api/v17/quotes/'+qid).json()['price']==updated['price']

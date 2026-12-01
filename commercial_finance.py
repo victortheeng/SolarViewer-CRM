@@ -97,13 +97,16 @@ def install(app,g):
     def list_rules(c=Depends(ctx)):
         d,u,_=c;role(u,managers)
         people=[{'id':x.id,'name':x.name} for x in d.scalars(select(g['User']).where(g['User'].org_id==u.org_id,g['User'].active=='true',g['User'].role.in_(('seller','manager','admin','owner'))))]
-        return {'rules':rules(d,u.org_id),'staff':people,'defaultPct':g['v23_prefs'](d,u.org_id).commissionPct}
+        if u.role=='manager':
+            allowed=g['sv351_members'](d,u);people=[p for p in people if p['id'] in allowed]
+        names={p['name'] for p in people}
+        return {'rules':[r for r in rules(d,u.org_id) if r['sellerId'] in names],'staff':people,'defaultPct':g['v23_prefs'](d,u.org_id).commissionPct}
     @app.put('/api/v23/commercial-finance/rules')
     def save_rule(b:CommissionRule,c=Depends(ctx)):
         d,u,_=c;role(u,managers)
         if b.mode=='percent' and b.value>100:raise HTTPException(422,'Percentual máximo de 100%.')
         staff=d.scalar(select(g['User']).where(g['User'].org_id==u.org_id,g['User'].active=='true',g['User'].name==b.sellerId))
-        if not staff:raise HTTPException(422,'Selecione um vendedor ativo da empresa.')
+        if not staff or (u.role=='manager' and staff.id not in g['sv351_members'](d,u)):raise HTTPException(422,'Selecione um vendedor ativo da sua equipe.')
         import hashlib
         key=hashlib.sha256((u.org_id+'|'+b.sellerId).encode()).hexdigest()
         d.merge(Rule(id=key,org_id=u.org_id,body=b.model_dump_json()))

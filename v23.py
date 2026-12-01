@@ -245,14 +245,14 @@ def install(app,g):
             p=d.scalar(select(R).where(R.org_id==u.org_id,R.kind=='proposals',R.id==rid))
             if not p:continue
             x=serial(p);f=cashflow(rows)
-            cost=x.get('cost')
+            cost=x.get('cost') if g['sv351_can_cost'](u) else None
             projects.append({'id':rid,'name':x.get('name') or next((z.get('name') for z in rows if z.get('name')),'Projeto'),'sale':x.get('price'),'estimatedCost':cost,'received':f['financeIn'],'receivable':f['financePendingIn'],'paid':f['financeOut'],'payable':f['financePendingOut'],'cashResult':round(f['financeIn']-f['financeOut'],2)})
         projects.sort(key=lambda z:-float(z.get('sale') or 0))
         comm=[]
         for r in d.scalars(select(R).where(R.org_id==u.org_id,R.kind=='commissions')):
             x=serial(r);st=g['sv_cf_state'](d,u.org_id,'commissions',x);comm.append({**x,'status':st,'paid':st=='Pago'})
         active=[x for x in comm if norm(x.get('status')) not in ('cancelado','cancelada','estornado','estornada')]
-        return {'projects':projects[:100],'projectCount':len(projects),'commissionPending':round(sum(float(x.get('amount') or 0) for x in active if not x['paid']),2),'commissionPaid':round(sum(float(x.get('amount') or 0) for x in active if x['paid']),2),'commissionCount':len(active),'commissionRate':prefs(d,u.org_id).commissionPct}
+        return {'projects':projects[:100],'projectCount':len(projects),'commissionPending':round(sum(float(x.get('amount') or 0) for x in active if not x['paid']),2),'commissionPaid':round(sum(float(x.get('amount') or 0) for x in active if x['paid']),2),'commissionCount':len(active),'commissionRate':prefs(d,u.org_id).commissionPct if g['sv351_can_cost'](u) else None}
     @app.get('/api/v23/finance')
     def finance(start:date|None=None,end:date|None=None,c=Depends(ctx)):
         d,u,_=c;role(u,managers)

@@ -186,8 +186,8 @@ def install(app,g):
             out.append({'id':x.id,'leadId':lid,'name':body.get('name','Contrato'),'value':body.get('value',0),'signature':x.signature,'released':bool(x.released),'legacyCompleted':bool(x.released and not m.called),'submitted':bool(m.submitted),'intakeMissing':intake,'pending':todo,'step':current_step(d,x,groups),'stepPending':groups,'proposalId':body.get('proposalId','')})
         return out
     def pipeline_flags(d,oid):
-        out={}
-        for x in d.scalars(select(Case).outerjoin(Workflow,Workflow.id==Case.id).where(Case.org_id==oid,Case.released.is_(None),Workflow.submitted.is_(None))):
+        out={};visible=g['sv351_visible_lead_ids'](d,oid)
+        for x in d.scalars(select(Case).outerjoin(Workflow,Workflow.id==Case.id).where(Case.org_id==oid,Case.lead_id.in_(visible),Case.released.is_(None),Workflow.submitted.is_(None))):
             missing,_=pending(d,x);out[x.lead_id]=out.get(x.lead_id,0)+max(1,len(missing))
         return out
     g['sv272_pipeline_flags']=pipeline_flags
