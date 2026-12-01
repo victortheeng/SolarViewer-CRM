@@ -385,3 +385,44 @@ def test_surface_checks_and_complete_proposal_flow(monkeypatch):
     token=share.json()["path"].split("#")[1]
     assert c.get("/api/v17/public/quote",headers={"x-quote-token":token}).status_code==200
     assert c.get("/api/v17/public/quote/pdf",headers={"x-quote-token":token}).content.startswith(b"%PDF")
+
+
+def test_roof_groups_no_cross_material_or_fixed_ground():
+    from fortlev_catalog import surface_group,group_surfaces
+    rows=[{"id":"w3","name":"Fibrocimento Madeira 300 mm"},{"id":"w2","name":"Fibrocimento Madeira 200 mm"},{"id":"m","name":"Fibrocimento Metal 200 mm"},{"id":"l","name":"Laje Lastro"},{"id":"s","name":"Solo Lastro"},{"id":"fixed","name":"Solo Fixo"},{"id":"metal","name":"Telhado Metálico"},{"id":"other","name":"Cerâmico"}]
+    assert [surface_group(s) for s in rows]==["group:fibro-madeira","group:fibro-madeira","group:fibro-metal","group:laje","group:solo",None,"group:metalico",None]
+    assert [s["id"] for s in group_surfaces(rows,"group:fibro-madeira","cd")]==["w2","w3"]
+    assert [s["id"] for s in group_surfaces(rows,"group:solo","cd")]==["s"]
+
+def test_grouped_kit_uses_same_roof_variant_and_persists_actual_surface(monkeypatch):
+    from helpers_v5 import test_account as account
+    from test_v17 import record
+    from fortlev_catalog import PartnerAPI,SurfaceRejected
+    c,oid,_=account()
+    monkeypatch.setenv("FORTLEV_ORG_ID",oid)
+    monkeypatch.setenv("FORTLEV_USERNAME","fake")
+    monkeypatch.setenv("FORTLEV_PASSWORD","fake")
+    def pages(self,path,params=None):
+        return [{"id":"w2","name":"Fibrocimento Madeira 200 mm"},{"id":"w3","name":"Fibrocimento Madeira 300 mm"},{"id":"m","name":"Fibrocimento Metal 200 mm"},{"id":"fixed","name":"Solo Fixo"},{"id":"s","name":"Solo Lastro"}] if path=="/surface/" else []
+    calls=[]
+    def candidates(self,power,phase,voltage,city,surface,**kw):
+        calls.append(surface)
+        if surface=="w2":raise SurfaceRejected(422,"Estrutura incompatível")
+        return [{"final_price":5000,"pv_kits":[{"power":2.17,"pv_kit_components":[{"component":{"id":"mod","name":"Painel","family":"module"},"quantity":4},{"component":{"id":"inv","name":"Inversor","family":"inverter"},"quantity":1}]}]}]
+    monkeypatch.setattr(PartnerAPI,"pages",pages)
+    monkeypatch.setattr(PartnerAPI,"candidates",candidates)
+    body={"power":1.94,"phase":2,"voltage":"220","system":"On-grid","surface":"group:fibro-madeira"}
+    res=c.post("/api/fortlev/kits",json=body)
+    assert res.status_code==200,res.text
+    kit=res.json()[0]
+    assert calls==["w2","w3"] and kit["resolvedSurface"]=="w3" and kit["selection"]["surface"]==body["surface"]
+    calls.clear()
+    assert c.post("/api/fortlev/kits",json={**body,"surface":"group:solo"}).json()[0]["resolvedSurface"]=="s"
+    assert calls==["s"]
+    lead=record(c,"leads",{"name":"Cliente"})
+    q={"leadId":lead,"kwp":1.94,"items":[{"equipmentId":kit["id"],"quantity":1}],"commercialVersion":2,"pricingMode":"cash","systemType":"On-grid","sizingMode":"kwp","phases":"Bifásico 127/220 V","deliveryCity":"","roofType":"Fibrocimento","fortlevSurface":body["surface"]}
+    assert c.post("/api/v17/quotes",json={**q,"fortlevSurface":"group:fibro-metal"}).status_code==422
+    res=c.post("/api/v17/quotes",json=q)
+    assert res.status_code==201,res.text
+    saved=c.get("/api/v17/quotes/"+res.json()["id"]).json()
+    assert saved["items"][0]["fortlevResolvedSurface"]=="w3"
