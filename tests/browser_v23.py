@@ -164,7 +164,7 @@ with sync_playwright() as p:
  assert page.locator('.svp-list-row').count()==10
  page.locator('.svp-list-row').first.click();page.wait_for_selector('.svp-detail-fields:has-text("98551-4873")')
  page.locator('[data-prospect-action=save-result]').click();page.wait_for_selector('#svp-contact-log')
- page.locator('#svp-contact-log [name=outcome]').select_option('Interessado');page.locator('#svp-contact-log [name=note]').fill('Solicitou diagnóstico');page.locator('#svp-contact-log button').click();page.wait_for_selector('.svp-analysis:has-text("Solicitou diagnóstico")')
+ page.locator('#svp-contact-log [name=outcome]').select_option('Interessado');page.locator('#svp-contact-log [name=note]').fill('Solicitou diagnóstico');page.locator('#svp-contact-log button[type=submit]').click();page.wait_for_selector('.svp-analysis:has-text("Solicitou diagnóstico")')
  page.locator('[data-prospect-action=cadence]').click();page.wait_for_selector('.svp-score-line:has-text("Enviar primeira mensagem")')
  page.locator('[data-prospect-action=convert]').click();page.wait_for_function("location.hash==='#/pipeline'");page.wait_for_selector('.deal-card:has-text("Academia teste")')
  print('Prospecting search, external-result save, side details, contact history, cadence and conversion OK',flush=True)
