@@ -296,12 +296,14 @@ def install(app,g):
                 if q!=1 or fortlev_power is not None:raise HTTPException(422,'Selecione apenas um kit Fortlev por proposta.')
                 x=g['fortlev_quote_item'](d,u.org_id,rid)
                 selected=x['selection']
+                groups=__import__('fortlev_catalog').ROOF_GROUPS
+                if selected.get('surface') in groups and body.roofType!=groups[selected['surface']][1]:raise HTTPException(422,'Tipo de telhado alterado. Gere novamente o kit Fortlev.')
                 phase={'Monofásico':1,'Bifásico':2,'Trifásico':3}.get(body.phases.split(' ')[0])
                 voltage=body.phases.split(' ')[-2].split('/')[-1] if ' V' in body.phases else ''
                 if selected['phase']!=phase or selected['voltage']!=voltage or selected['system']!=body.systemType or selected['city']!=body.deliveryCity.strip() or (selected.get('surface') or '')!=(body.fortlevSurface or '') or not __import__('fortlev_catalog').matches_sizing(selected,body.sizingMode,body.kwp,body.consumption):
                     raise HTTPException(422,'Dimensionamento alterado. Gere novamente o kit Fortlev.')
                 fortlev_power=x['power']/1000;total+=cent(x['price']);panels+=x['panels'];models.append(x['module']);inverters.append(x['inverter'])
-                items.append({'equipmentId':rid,'name':x['name']+' • '+x['module']+' • '+x['inverter'],'quantity':1,'unitPrice':x['price'],'supplier':'Fortlev Solar','photo':None,'brand':'','model':'','power':x['power'],'kind':x['kind'],'kitComponents':x['components'],'fortlevSelection':selected})
+                items.append({'equipmentId':rid,'name':x['name']+' • '+x['module']+' • '+x['inverter'],'quantity':1,'unitPrice':x['price'],'supplier':'Fortlev Solar','photo':None,'brand':'','model':'','power':x['power'],'kind':x['kind'],'kitComponents':x['components'],'fortlevSelection':selected,'fortlevResolvedSurface':x.get('resolvedSurface'),'fortlevSurfaceName':x.get('surfaceName'),'fortlevRoofGroup':x.get('roofGroup')})
                 continue
             imported=rid.startswith('xls-')
             x=g['sv272_excel_item'](d,u.org_id,rid) if imported else serial(get(d,u.org_id,'equipment',rid))
