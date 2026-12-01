@@ -120,7 +120,7 @@ def install(app,g):
         if locked(d,p):raise HTTPException(409,'Proposta aprovada ou vendida. Documento bloqueado para alterações.')
     g['v238_locked']=locked
     g['v238_editable']=ensure_editable
-    def pdf_bytes(d,p,freeze=False):
+    def pdf_bytes(d,p,freeze=False,auto_template=True):
         existing=d.get(IssuedPDF,p.id)
         if existing and existing.org_id==p.org_id:return existing.content
         from branded_pdf import proposal_document
@@ -128,7 +128,15 @@ def install(app,g):
         client=json.loads(get(d,p.org_id,'leads',data['leadId']).body)
         org=d.get(g['Org'],p.org_id)
         a=d.get(Activity,p.id);expiry=a.expires if a else p.created+timedelta(days=10)
-        raw=proposal_document(g['v16_brand'](d,p.org_id),org.name,data,client,snap,p.id,p.created.strftime('%d/%m/%Y'),valid_until=expiry.strftime('%d/%m/%Y')).getvalue()
+        template=g['sv_default_template'](d,p.org_id) if auto_template else None
+        raw=None
+        if auto_template and (freeze or locked(d,p)):
+            latest=d.scalar(select(Link).where(Link.org_id==p.org_id,Link.quote_id==p.id,Link.revoked==0).order_by(Link.expires.desc()).limit(1))
+            shared=d.get(SharedPDF,latest.digest) if latest else None
+            if shared:raw=shared.content
+        if raw is None and template:
+            raw=g['sv_render_company_template'](d,template,p,{})
+        if raw is None:raw=proposal_document(g['v16_brand'](d,p.org_id),org.name,data,client,snap,p.id,p.created.strftime('%d/%m/%Y'),valid_until=expiry.strftime('%d/%m/%Y')).getvalue()
         if freeze or locked(d,p):
             d.add(IssuedPDF(id=p.id,org_id=p.org_id,content=raw));d.flush()
         return raw
@@ -261,6 +269,10 @@ def install(app,g):
     @app.post('/api/v17/quotes',status_code=201)
     def create(body:Quote,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager','seller'})
+        from proposal_policy import allowed_brand,validate_phase,estimate_area,estimate_generation,short_equipment
+        policy=g['sv_proposal_policy'](d,u.org_id)
+        body.sellerName=u.name
+        if body.commercialVersion==2:validate_phase(body.deliveryCity,body.phases,policy.regionalPhases)
         if bool(body.leadId)==bool(body.quickClient):raise HTTPException(422,'Selecione um lead existente ou informe nome e telefone do novo cliente.')
         if body.quickClient:
             if body.revisesId:raise HTTPException(422,'Uma revisão deve manter o cliente original.')
@@ -296,6 +308,7 @@ def install(app,g):
             if rid.startswith('ftk-'):
                 if q!=1 or fortlev_power is not None:raise HTTPException(422,'Selecione apenas um kit Fortlev por proposta.')
                 x=g['fortlev_quote_item'](d,u.org_id,rid)
+                if not allowed_brand(x,policy.excludedBrands):raise HTTPException(422,'O kit contém marca não autorizada pela empresa.')
                 selected=x['selection']
                 groups=__import__('fortlev_catalog').ROOF_GROUPS
                 if selected.get('surface') in groups and body.roofType!=groups[selected['surface']][1]:raise HTTPException(422,'Tipo de telhado alterado. Gere novamente o kit Fortlev.')
@@ -303,11 +316,12 @@ def install(app,g):
                 voltage=body.phases.split(' ')[-2].split('/')[-1] if ' V' in body.phases else ''
                 if selected['phase']!=phase or selected['voltage']!=voltage or selected['system']!=body.systemType or selected['city']!=body.deliveryCity.strip() or (selected.get('surface') or '')!=(body.fortlevSurface or '') or not __import__('fortlev_catalog').matches_sizing(selected,body.sizingMode,body.kwp,body.consumption):
                     raise HTTPException(422,'Dimensionamento alterado. Gere novamente o kit Fortlev.')
-                fortlev_power=x['power']/1000;total+=cent(x['price']);panels+=x['panels'];models.append(x['module']);inverters.append(x['inverter'])
-                items.append({'equipmentId':rid,'name':x['name']+' • '+x['module']+' • '+x['inverter'],'quantity':1,'unitPrice':x['price'],'supplier':'Fortlev Solar','photo':None,'brand':'','model':'','power':x['power'],'kind':x['kind'],'kitComponents':x['components'],'fortlevSelection':selected,'fortlevResolvedSurface':x.get('resolvedSurface'),'fortlevSurfaceName':x.get('surfaceName'),'fortlevRoofGroup':x.get('roofGroup')})
+                fortlev_power=x['power']/1000;total+=cent(x['price']);panels+=x['panels'];models.extend(short_equipment(z) for z in x['components'] if z['kind']=='Módulo');inverters.extend(short_equipment(z) for z in x['components'] if z['kind']=='Inversor')
+                items.append({'equipmentId':rid,'name':x['name']+' • '+x['module']+' • '+x['inverter'],'quantity':1,'unitPrice':x['price'],'supplier':'Fortlev Solar','photo':None,'brand':'','model':'','power':x['power'],'kind':x['kind'],'kitComponents':[{**c,'shortName':short_equipment(c)} for c in x['components']],'fortlevSelection':selected,'fortlevResolvedSurface':x.get('resolvedSurface'),'fortlevSurfaceName':x.get('surfaceName'),'fortlevRoofGroup':x.get('roofGroup')})
                 continue
             imported=rid.startswith('xls-')
             x=g['sv272_excel_item'](d,u.org_id,rid) if imported else serial(get(d,u.org_id,'equipment',rid))
+            if not allowed_brand(x,policy.excludedBrands):raise HTTPException(422,'Equipamento de marca não autorizada pela empresa.')
             try:
                 price=cent(x['price']);stock=Decimal(str(x['stock']))
                 if not price.is_finite() or not stock.is_finite() or price<0 or stock<q or q>10000:raise ValueError()
@@ -315,10 +329,10 @@ def install(app,g):
             total+=price*q;p=None if imported else photo(d,u.org_id,rid);supplier='Planilha de fornecedor' if imported else 'Catálogo próprio'
             if x.get('supplierId'):
                 supplier=json.loads(get(d,u.org_id,'suppliers',x['supplierId']).body).get('name',supplier)
-            item={'equipmentId':rid,'name':x.get('name',''),'quantity':q,'unitPrice':float(price),'supplier':supplier,'photo':p.data if p else None,'brand':x.get('brand',''),'model':x.get('model',''),'power':x.get('power'),'kind':x.get('kind','')};items.append(item)
+            item={'equipmentId':rid,'name':x.get('name',''),'shortName':short_equipment(x),'quantity':q,'unitPrice':float(price),'supplier':supplier,'photo':p.data if p else None,'brand':x.get('brand',''),'model':x.get('model',''),'power':x.get('power'),'kind':x.get('kind','')};items.append(item)
             kind=str(x.get('kind','')).lower()
-            if 'módulo' in kind or 'modulo' in kind or 'painel' in kind:panels+=q;models.append(x.get('name',''))
-            if 'inversor' in kind:inverters.append(x.get('name',''))
+            if 'módulo' in kind or 'modulo' in kind or 'painel' in kind:panels+=q;models.append(short_equipment(x))
+            if 'inversor' in kind:inverters.append(short_equipment(x))
         breakdown={}
         if body.commercialVersion==2:
             if not body.phases or not body.roofType or not body.pricingMode:raise HTTPException(422,'Complete dimensionamento e pagamento.')
@@ -338,6 +352,8 @@ def install(app,g):
             watts=sum(D(i.get('power') or 0)*i['quantity'] for i in items if 'modulo' in str(i['kind']).lower() or 'módulo' in str(i['kind']).lower() or 'painel' in str(i['kind']).lower())
             if fortlev_power is not None:body.kwp=fortlev_power+float(watts/1000)
             elif watts>0:body.kwp=float(watts/1000)
+            if panels:body.installationArea=estimate_area(panels)
+            if body.sizingMode=='kwp':body.consumption=estimate_generation(body.kwp)
             breakdown={'material':float(total),'infrastructure':float(infra),'engineering':float(engineering),'tax':float(tax_value),'commission':float(commission_value),'basePrice':float(base),'netProfit':float(price-cost),'taxBase':rules.taxBase}
             if body.pricingMode=='cash':body.paymentTerms=f'À vista: R$ {price:.2f} (desconto {body.discountPct:g}%).'
             elif body.pricingMode=='finance':
@@ -374,7 +390,8 @@ def install(app,g):
             data={'name':name,'phone':phone,'owner':u.name,'stage':'Novo lead','pipelinePhase':'initial'}
             lead=Record(org_id=u.org_id,kind='leads',body=json.dumps(data,ensure_ascii=False));d.add(lead);d.flush();body.leadId=lead.id
             audit(d,u,u.org_id,'leads.create_from_quote',{'id':lead.id})
-        p={'sellerName':body.sellerName.strip(),'moduleWarranty':body.moduleWarranty.strip(),'inverterWarranty':body.inverterWarranty.strip(),'installationArea':body.installationArea,'leadId':body.leadId,'kwp':body.kwp,'consumption':body.consumption,'tariff':body.tariff,'hsp':body.hsp,'losses':body.losses,'price':float(price),'cost':float(cost),'status':'Rascunho','panels':panels,'moduleModel':', '.join(models)[:300],'inverter':', '.join(inverters)[:300],'paymentTerms':body.paymentTerms,'notes':body.notes}
+        p={'sellerName':body.sellerName.strip(),'sellerUserId':u.id,'moduleWarranty':body.moduleWarranty.strip(),'inverterWarranty':body.inverterWarranty.strip(),'installationArea':body.installationArea,'leadId':body.leadId,'kwp':body.kwp,'consumption':body.consumption,'tariff':body.tariff,'hsp':body.hsp,'losses':body.losses,'price':float(price),'cost':float(cost),'status':'Rascunho','panels':panels,'moduleModel':', '.join(models)[:300],'inverter':', '.join(inverters)[:300],'paymentTerms':body.paymentTerms,'notes':body.notes}
+        if body.commercialVersion==2:p['estimatedGeneration']=estimate_generation(body.kwp)
         r=Record(org_id=u.org_id,kind='proposals',body=json.dumps(p,ensure_ascii=False));d.add(r);d.flush();init_validity(d,r)
         s={**p,'id':r.id,'items':items,'equipmentTotal':float(total),'labor':body.labor,'expenses':body.expenses,'marginPct':body.marginPct,'discount':body.discount,'quotedAt':utc().isoformat()+'Z','revisesId':body.revisesId,'costBreakdown':breakdown,**body.model_dump(include={'pricingMode','extraDiscount','systemType','sizingMode','phases','deliveryCity','roofType','commercialVersion','discountPct','bank','entry','bankRate','bankMonths','cardBrand','cardMonths','passCardFee','criticalKwhDay','autonomyDays','batteryDod','batteryEfficiency','fortlevSurface'})}
         d.add(Snapshot(id=r.id,org_id=u.org_id,body=json.dumps(s,ensure_ascii=False)))
@@ -422,7 +439,7 @@ def install(app,g):
                 entry={'name':'Entrada do cliente — '+name,'type':'Entrada','amount':funding['entry'],'status':'Previsto','paid':False,'category':'Venda solar','leadId':lid,'proposalId':rid}
                 er=Record(org_id=u.org_id,kind='transactions',body=json.dumps(entry,ensure_ascii=False));d.add(er);d.flush();result['entryTransaction']=er.id
         pct=g['v23_prefs'](d,u.org_id).commissionPct if 'v23_prefs' in g else 0
-        seller=lead.get('owner','');staff=d.scalar(select(g['User']).where(g['User'].org_id==u.org_id,g['User'].active=='true',g['User'].name==seller).limit(1)) if seller else None
+        seller=lead.get('owner','');staff=d.scalar(select(g['User']).where(g['User'].org_id==u.org_id,g['User'].id==s['sellerUserId'])) if s.get('sellerUserId') else d.scalar(select(g['User']).where(g['User'].org_id==u.org_id,g['User'].active=='true',g['User'].name==seller).limit(1)) if seller else None
         commission_amount=s.get('costBreakdown',{}).get('commission',float(cent(Decimal(str(s['price']))*Decimal(str(pct))/100)))
         if staff:
             rule=g['sv_cf_rule_for'](d,u.org_id,staff.name) or {}
@@ -450,7 +467,8 @@ def install(app,g):
         a=activity(d,p)
         if a.expires<=utc():raise HTTPException(409,'Proposta vencida. Renove antes de compartilhar.')
         # Render before revoking an existing link: a bad mapping must not invalidate it.
-        raw=g['sv299_render_proposal_template'](d,u,body.templateId,rid,body) if body and body.templateId else pdf_bytes(d,p,True)
+        template=g['sv_default_template'](d,u.org_id) if not (body and body.templateId) else None
+        raw=g['sv299_render_proposal_template'](d,u,body.templateId,rid,body) if body and body.templateId else g['sv_render_company_template'](d,template,p,body.custom if body else {}) if template else pdf_bytes(d,p,True,auto_template=False)
         if len(raw)>16*1024*1024:raise HTTPException(422,'PDF gerado acima de 16 MB. Reduza o tamanho do modelo.')
         a.shared=utc();data=json.loads(p.body);data['status']='Enviada';p.body=json.dumps(data,ensure_ascii=False)
         revoke_links(d,u.org_id,rid);token=secrets.token_urlsafe(36);digest=hashlib.sha256(token.encode()).hexdigest()

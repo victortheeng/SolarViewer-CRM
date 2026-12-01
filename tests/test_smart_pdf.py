@@ -169,7 +169,7 @@ def test_placeholder_template_and_seller():
     q=c.post('/api/v17/quotes',json={'leadId':lead,'kwp':3,'sellerName':'Vendedor Escolhido','items':[{'equipmentId':eq,'quantity':2}]})
     assert q.status_code==201,q.text
     pdf=c.post('/api/pdf-templates/'+t['id']+'/proposal/'+q.json()['id'],json={});assert pdf.status_code==200,pdf.text
-    txt=PdfReader(BytesIO(pdf.content)).pages[0].extract_text();assert 'Vendedor Escolhido' in txt and 'Cliente Atual' in txt and '[vendedor]' not in txt
+    txt=PdfReader(BytesIO(pdf.content)).pages[0].extract_text();assert 'Teste proprietário' in txt and 'Vendedor Escolhido' not in txt and 'Cliente Atual' in txt and '[vendedor]' not in txt
 
 
 def test_placeholder_baseline_and_repeated_tokens():

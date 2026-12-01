@@ -1198,6 +1198,8 @@ from prospecting import install as install_prospecting
 install_prospecting(app,globals())
 from fortlev_catalog import install as install_fortlev_catalog
 install_fortlev_catalog(app,globals())
+from proposal_policy import install as install_proposal_policy
+install_proposal_policy(app,globals())
 
 @app.middleware('http')
 async def security_headers(request:Request,call_next):

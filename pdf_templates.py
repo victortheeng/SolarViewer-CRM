@@ -132,15 +132,17 @@ def num(v,d=2):
     except (TypeError,ValueError):return 'Não informado'
 def unit(v,u,d=2):return num(v,d)+' '+u if v is not None and v!='' else 'Não informado'
 def proposal_values(p,client,brand,org,seller,day,snapshot):
-    items=(snapshot or {}).get('items',[])
+    from proposal_policy import equipment_rows,short_equipment
+    items=equipment_rows((snapshot or {}).get('items',[]))
     def equipment(kind,legacy):
         match=[i for i in items if any(k in str(i.get('kind','')).lower() for k in kind)]
-        return '; '.join(f"{i['quantity']} × {i['name']}" for i in match) or p.get(legacy) or 'Não informado'
+        return '; '.join(f"{i['quantity']} × {short_equipment(i)}" for i in match) or p.get(legacy) or 'Não informado'
     gen=None
     try:
         kwp,hsp,loss=float(p['kwp']),float(p['hsp']),float(p['losses'])
         if all(map(math.isfinite,(kwp,hsp,loss))) and kwp>=0 and 0<hsp<=10 and 0<=loss<1:gen=kwp*hsp*30*(1-loss)
     except (KeyError,TypeError,ValueError):pass
+    if p.get('estimatedGeneration') is not None:gen=p['estimatedGeneration']
     values={'client':client.get('name'),'phone':client.get('phone'),'email':client.get('email'),'seller':p.get('sellerName') or seller,'connection':(snapshot or {}).get('phases'),'moduleWarranty':p.get('moduleWarranty'),'inverterWarranty':p.get('inverterWarranty'),'area':unit(p.get('installationArea'),'m²',1),'cpf':client.get('cpf'),'company':brand.get('displayName') or org,'city':' / '.join(filter(None,[client.get('city'),client.get('state')])) or (snapshot or {}).get('deliveryCity'),'address':client.get('address'),'consumption':unit(p.get('consumption') or client.get('consumption'),'kWh/mês',0),'kwp':unit(p.get('kwp'),'kWp',2),'generation':unit(gen,'kWh/mês',0),'panels':num(p.get('panels'),0),'modules':equipment(('módulo','modulo','painel'),'moduleModel'),'inverters':equipment(('inversor',),'inverter'),'roof':(snapshot or {}).get('roofType') or p.get('roof'),'price':'R$ '+num(p.get('price')),'payment':p.get('paymentTerms'),'date':day}
 
     snap=snapshot or {}
@@ -272,6 +274,16 @@ def install(app,g):
         except Exception:raise HTTPException(422,'Mapeamento inválido.') from None
         if len(slots)>100 or any(s.page>count for s in slots):raise HTTPException(422,'Mapeamento fora das páginas disponíveis.')
         return slots
+    def is_mapped(d,oid,tid):
+        t=d.scalar(select(Template).where(Template.org_id==oid,Template.id==tid))
+        return bool(t and json.loads(t.slots) and not review_required(json.loads(t.slots),json.loads(t.pages)))
+    g['sv_template_is_mapped']=is_mapped
+    def default_template(d,oid):
+        policy=g['sv_proposal_policy'](d,oid)
+        rows=d.scalars(select(Template).where(Template.org_id==oid).order_by(Template.name,Template.id)).all()
+        ready=[t for t in rows if json.loads(t.slots) and not review_required(json.loads(t.slots),json.loads(t.pages))]
+        return next((t for t in ready if t.id==policy.templateId),ready[0] if ready else None)
+    g['sv_default_template']=default_template
     @app.get('/api/pdf-templates')
     def listing(c=Depends(ctx)):
         d,u,_=c;role(u,commercial)
@@ -345,13 +357,17 @@ def install(app,g):
         d,u,_=c;role(u,admin);t=find(d,u,tid)
         values={'client':'Cliente de exemplo','phone':'(81) 99999-0000','email':'cliente@exemplo.com','seller':'Vendedor exemplo','connection':'Monofásico','moduleWarranty':'10 anos','inverterWarranty':'10 anos','area':'28 m²','company':'Empresa exemplo','city':'Recife / PE','address':'Rua de exemplo, 100','consumption':'600 kWh/mês','kwp':'5,50 kWp','generation':'594 kWh/mês','panels':'10','modules':'10 × Módulo 550 W','inverters':'1 × Inversor 5 kW','roof':'Cerâmico','price':'R$ 25.000,00','payment':'Condições ilustrativas','date':'01/01/2026'}
         return document(t,values,body,True)
-    def render_proposal(d,u,tid,rid,body):
-        role(u,commercial);t=find(d,u,tid);rec=get(d,u.org_id,'proposals',rid);g['v238_editable'](d,rec);p=json.loads(rec.body);client=json.loads(get(d,u.org_id,'leads',p['leadId']).body);org=d.get(g['Org'],u.org_id)
+    def render_company(d,t,rec,custom):
+        oid=rec.org_id;rid=rec.id;p=json.loads(rec.body);client=json.loads(get(d,oid,'leads',p['leadId']).body);org=d.get(g['Org'],oid)
         owner=client.get('owner');seller=''
         if owner:
-            User=g['User'];match=d.scalar(select(User).where(User.org_id==u.org_id, (User.id==str(owner))|(User.email==str(owner))|(User.name==str(owner))).limit(1));seller=match.name if match else ''
-        values=proposal_values(p,client,g['v16_brand'](d,u.org_id),org.name,seller,rec.created.strftime('%d/%m/%Y'),g['v17_snapshot'](d,u.org_id,rid))
-        return render(json.loads(t.pages),[Slot.model_validate(s) for s in json.loads(t.slots)],values,body.custom)
+            User=g['User'];match=d.scalar(select(User).where(User.org_id==oid, (User.id==str(owner))|(User.email==str(owner))|(User.name==str(owner))).limit(1));seller=match.name if match else ''
+        values=proposal_values(p,client,g['v16_brand'](d,oid),org.name,seller,rec.created.strftime('%d/%m/%Y'),g['v17_snapshot'](d,oid,rid))
+        return render(json.loads(t.pages),[Slot.model_validate(s) for s in json.loads(t.slots)],values,custom)
+    g['sv_render_company_template']=render_company
+    def render_proposal(d,u,tid,rid,body):
+        role(u,commercial);t=find(d,u,tid);rec=get(d,u.org_id,'proposals',rid);g['v238_editable'](d,rec)
+        return render_company(d,t,rec,body.custom)
     g['sv299_render_proposal_template']=render_proposal
     @app.post('/api/pdf-templates/{tid}/proposal/{rid}')
     def generate(tid:str,rid:str,body:Generate,c=Depends(ctx)):

@@ -75,6 +75,7 @@ def proposal_document(brand,company,p,client,snapshot,rid,day,demo=False,valid_u
     gap(10)
     metrics=[card('POTÊNCIA INSTALADA',fmt(p.get('kwp'))+' kWp'),card('CONSUMO MENSAL',fmt(p.get('consumption'),0)+' kWh' if p.get('consumption') is not None else '—')]
     gen=max(0,number(p.get('kwp')))*max(0,min(10,number(p.get('hsp'),4.3)))*30*(1-max(0,min(.8,number(p.get('losses'),.2))))
+    if p.get('estimatedGeneration') is not None:gen=number(p['estimatedGeneration'])
     if brand.get('showGeneration',True):metrics.append(card('Geração mensal estimada',fmt(gen,0)+' kWh'))
     widths=[width/len(metrics)]*len(metrics)
     story.append(table([metrics],widths,[('BACKGROUND',(0,0),(-1,-1),tint),('INNERGRID',(0,0),(-1,-1),2,colors.white),('TOPPADDING',(0,0),(-1,-1),12),('BOTTOMPADDING',(0,0),(-1,-1),12)],[10,10,10,10]))
@@ -86,10 +87,11 @@ def proposal_document(brand,company,p,client,snapshot,rid,day,demo=False,valid_u
         rows=[cells[i:i+2]+([''] if len(cells[i:i+2])==1 else []) for i in range(0,len(cells),2)]
         story.append(table(rows,[width/2]*2,[('LINEBELOW',(0,0),(-1,-1),.5,line)]))
     title('Equipamentos fornecidos')
-    items=snapshot.get('items') or []
+    from proposal_policy import equipment_rows,short_equipment
+    items=equipment_rows(snapshot.get('items') or [])
     if brand.get('showEquipment',True) and items:
         for item in items:
-            content=[para(item.get('name') or 'Equipamento',10,dark,True),para(str(item.get('model') or ''),8,muted)]
+            content=[para(short_equipment(item),10,dark,True)]
             photo=None
             if brand.get('showPhotos',True) and item.get('photo'):
                 try:
