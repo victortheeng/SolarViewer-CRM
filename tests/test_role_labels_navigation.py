@@ -13,9 +13,9 @@ import server
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = (ROOT / 'static/app.js').read_text(encoding='utf-8')
-ROLES = [('seller', 'Vendedor'), ('administrative', 'Administrativo'),
+ROLES = [('seller', 'Vendedor'), ('administrative', 'Assistente de documentação'),
          ('manager', 'Supervisor'), ('technician', 'Técnico'),
-         ('viewer', 'Somente leitura'), ('admin', 'Administrador')]
+         ('viewer', 'Somente leitura'), ('admin', 'Administrador do CRM')]
 PASSWORD = 'Teste-perfil-2026!'
 
 def test_role_labels_keep_existing_permission_keys():
@@ -49,7 +49,7 @@ def test_prospecting_is_last_in_commercial_menu():
     menu = next(line for line in APP.splitlines() if "['COMERCIAL',[" in line)
     ids = re.findall(r"\['([^']+)','[^']+'\]", menu)
     assert ids == ['leads','pipeline','proposals','calendar','solarcalc','marketplace','prospecting']
-    assert "app.js?v=349-seller-access" in (ROOT / 'static/index.html').read_text(encoding='utf-8')
+    assert "app.js?v=350-role-clarity" in (ROOT / 'static/index.html').read_text(encoding='utf-8')
 
 @pytest.mark.parametrize('role,label', ROLES)
 def test_create_login_and_permissions(role,label):
