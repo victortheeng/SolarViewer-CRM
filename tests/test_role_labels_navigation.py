@@ -1,19 +1,77 @@
 from pathlib import Path
+import json
 import re
+import subprocess
+import uuid
+from datetime import date, timedelta
+
+import pytest
+from bs4 import BeautifulSoup
+from fastapi.testclient import TestClient
+from helpers_v5 import test_account as account
+import server
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = (ROOT / 'static/app.js').read_text(encoding='utf-8')
+ROLES = [('seller', 'Vendedor'), ('administrative', 'Administrativo'),
+         ('manager', 'Supervisor'), ('technician', 'Técnico'),
+         ('viewer', 'Somente leitura'), ('admin', 'Administrador')]
+PASSWORD = 'Teste-perfil-2026!'
 
 def test_role_labels_keep_existing_permission_keys():
     assert "manager:'Supervisor'" in APP
     assert "seller:'Vendedor'" in APP
     assert APP.count("esc(svRoleLabel(session.user?.role))") == 2
     assert "badge(svRoleLabel(u.role))" in APP
-    assert "['seller','administrative','manager','technician','viewer','admin'].map(role=>[role,svRoleLabel(role)])" in APP
-    assert "['manager','Gestor']" not in APP
+
+def test_actual_user_modal_options():
+    # Run the actual JavaScript, not merely a search for substrings.
+    source = '\n'.join(line for line in APP.splitlines() if line.startswith(
+        ('const svRoleLabel=', 'const svCreatableRoles=', 'const svCanManageTeam=', 'function newUser()')))
+    js = source + """
+let output=null;
+const session={user:{role:'owner'}};
+const modal=(html)=>{output=html};
+let results={};
+for(const role of ['owner','admin','manager','seller','technician','viewer','administrative']){
+    session.user.role=role;output=null;newUser();results[role]=output;
+}
+console.log(JSON.stringify(results));
+"""
+    results = json.loads(subprocess.check_output(['node', '-e', js], text=True))
+    for role in ('owner','admin'):
+        options = BeautifulSoup(results[role], 'html.parser').select('select[name=role] option')
+        assert [(x['value'], x.get_text()) for x in options] == ROLES
+    for role in ('manager','seller','technician','viewer','administrative'):
+        assert results[role] is None
 
 def test_prospecting_is_last_in_commercial_menu():
     menu = next(line for line in APP.splitlines() if "['COMERCIAL',[" in line)
     ids = re.findall(r"\['([^']+)','[^']+'\]", menu)
     assert ids == ['leads','pipeline','proposals','calendar','solarcalc','marketplace','prospecting']
-    assert "app.js?v=347-role-labels" in (ROOT / 'static/index.html').read_text(encoding='utf-8')
+    assert "app.js?v=348-team-fix" in (ROOT / 'static/index.html').read_text(encoding='utf-8')
+
+@pytest.mark.parametrize('role,label', ROLES)
+def test_create_login_and_permissions(role,label):
+    owner,oid,_ = account()
+    email = uuid.uuid4().hex+'@example.com'
+    payload = {'name':label+' teste','email':email,'password':PASSWORD,'role':role}
+    created = owner.post('/api/team',json=payload)
+    assert created.status_code==201,created.text
+    uid=created.json()['id']
+    assert next(u for u in owner.get('/api/team').json() if u['id']==uid)['role']==role
+    with TestClient(server.app) as client:
+        login=client.post('/api/auth/login',json={'email':email,'password':PASSWORD})
+        assert login.status_code==200,login.text
+        client.headers['x-csrf-token']=login.json()['csrf']
+        me=client.get('/api/auth/me')
+        assert me.status_code==200 and me.json()['user']['role']==role and me.json()['accessGranted']
+        privileged=role in ('manager','admin')
+        assert client.get('/api/r/transactions').status_code==(200 if privileged else 403)
+        assert client.get('/api/operations').status_code==(200 if privileged else 403)
+        assert client.get('/api/sv26/admin').status_code==(200 if role in ('administrative','manager','admin') else 403)
+        assert client.get('/api/advanced/field').status_code==(200 if role in ('technician','manager','admin') else 403)
+        assert client.post('/api/r/leads',json={'data':{'name':'Lead teste'}}).status_code==(201 if role in ('manager','seller','admin') else 403)
+        assert client.post('/api/team',json={**payload,'email':uuid.uuid4().hex+'@example.com','role':'seller'}).status_code==(201 if role=='admin' else 403)
+        assert client.post('/api/auth/logout').status_code==200
+        assert client.get('/api/auth/me').status_code==401
