@@ -98,6 +98,11 @@ def install(app,g):
         if not released(d,u.org_id,h):
             if norm(data.get('status')) not in ('','pendente') or float(data.get('progress') or 0)>0:
                 raise HTTPException(409,'Aguarde a liberação administrativa da obra.')
+        if kind=='installations' and norm(data.get('status')) in ('em execucao','concluida','concluido'):
+            p=get_project(d,u.org_id,pid)
+            if not p['flags']['engineering']:raise HTTPException(409,'A engenharia deve liberar a execução.')
+            if any(active(p['records'][k]) and not p['flags'][k] for k in ('purchases','deliveries')):raise HTTPException(409,'Confira as compras e entregas antes da execução.')
+            if norm(data.get('status')) in ('concluida','concluido'):data['progress']=100
         if kind=='plants' and norm(data.get('status'))=='ativa':
             p=get_project(d,u.org_id,pid)
             if not all(p['flags'][k] for k in ('engineering','homologations','installations')):raise HTTPException(409,'Conclua engenharia, instalação e homologação antes de ativar a usina.')

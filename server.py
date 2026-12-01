@@ -239,7 +239,7 @@ RESOURCE_CONFIG = {
     'suppliers':{'fields':{'name','phone','email','document','city','notes'},'required':{'name'}},
     'purchases':{'fields':{'proposalId','transactionId','name','leadId','supplierId','amount','status','due','description','items','invoiceNumber'},'required':{'name'}},
     'deliveries':{'fields':{'proposalId','name','leadId','purchaseId','status','due','address','carrier','tracking','notes','receivedBy','receivedOn','deliveryIssues'},'required':{'name'}},
-    'workorders':{'fields':{'proposalId','name','leadId','installationId','type','status','technician','scheduled','address','notes','checklist','result'},'required':{'name'}},
+    'workorders':{'fields':{'proposalId','name','leadId','installationId','type','status','technician','scheduled','address','notes','checklist','result','serialNumbers','measurements','extraMaterials','incidents'},'required':{'name'}},
     'engineering':{'fields':{'proposalId','name','leadId','status','utility','protocol','deadline','technicalOwner','art','notes','strings','cables','protections','technicalSurvey','revision'},'required':{'name'}},
     'homologations':{'fields':{'proposalId','name','leadId','utility','protocol','status','submitted','approved','inspection','meterChange','notes'},'required':{'name'}},
     'contracts':{'fields':{'name','leadId','proposalId','value','status','signedAt','terms','number','documentUrl'},'required':{'name'}},

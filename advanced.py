@@ -93,6 +93,10 @@ class WorkUpdate(BaseModel):
     checklist:list[str]=Field(max_length=12)
     result:str=Field(default='',max_length=1500)
     complete:bool=False
+    serialNumbers:str|None=Field(default=None,max_length=2000)
+    measurements:str|None=Field(default=None,max_length=2000)
+    extraMaterials:str|None=Field(default=None,max_length=2000)
+    incidents:str|None=Field(default=None,max_length=2000)
 class ResetRequest(BaseModel):
     email:str=Field(max_length=254)
     company:str=Field(default='',max_length=150)
@@ -156,6 +160,9 @@ def install(app,g):
     def field(ctx=Depends(context)):
         d,u,_=ctx;role(u,{'owner','admin','manager','technician'});lst=rows(d,u,'workorders')
         if u.role=='technician':lst=[r for r in lst if r.get('technician') in (u.id,u.name,u.email)]
+        for r in lst:
+            try:g['sv_ops_field_guard'](d,u,r['id'],r);r['blocked']=False
+            except HTTPException:r['blocked']=True
         return {'orders':lst,'checks':CHECKS}
     @app.post('/api/advanced/field/{rid}')
     def field_update(rid:str,body:WorkUpdate,ctx=Depends(context)):
@@ -165,7 +172,11 @@ def install(app,g):
         if set(body.checklist)-set(CHECKS):raise HTTPException(422,'Checklist inválido')
         if body.complete and (set(body.checklist)!=set(CHECKS) or not body.result.strip()):raise HTTPException(422,'Conclua todos os itens e registre o resultado')
         data.update(checklist=list(dict.fromkeys(body.checklist)),result=body.result)
+        for key in ('serialNumbers','measurements','extraMaterials','incidents'):
+            if getattr(body,key) is not None:data[key]=getattr(body,key)
         if body.complete:data['status']='Concluída'
+        elif data.get('status')=='Concluída':raise HTTPException(409,'OS concluída; solicite reabertura à gestão.')
+        elif body.checklist and data.get('status') not in ('Cancelada','Cancelado'):data['status']='Em execução'
         r.body=json.dumps(data,ensure_ascii=False);r.updated=utc();audit(d,u,u.org_id,'field.update',{'id':rid,'complete':body.complete});d.commit();return {'ok':True}
     @app.post('/api/advanced/readings-import')
     def import_readings(body:ReadingsCSV,ctx=Depends(context)):
