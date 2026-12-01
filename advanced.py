@@ -159,7 +159,7 @@ def install(app,g):
     @app.get('/api/advanced/field')
     def field(ctx=Depends(context)):
         d,u,_=ctx;role(u,{'owner','admin','manager','technician'});lst=rows(d,u,'workorders')
-        if u.role=='technician':lst=[r for r in lst if r.get('technician') in (u.id,u.name,u.email)]
+        if g['sv_staff_assigned'](u):lst=[r for r in lst if r.get('technician') in (u.id,u.name,u.email)]
         for r in lst:
             try:g['sv_ops_field_guard'](d,u,r['id'],r);r['blocked']=False
             except HTTPException:r['blocked']=True
@@ -167,7 +167,7 @@ def install(app,g):
     @app.post('/api/advanced/field/{rid}')
     def field_update(rid:str,body:WorkUpdate,ctx=Depends(context)):
         d,u,_=ctx;role(u,{'owner','admin','manager','technician'});r=get(d,u.org_id,'workorders',rid);data=json.loads(r.body)
-        if u.role=='technician' and data.get('technician') not in (u.id,u.name,u.email):raise HTTPException(403,'OS não atribuída a você')
+        if g['sv_staff_assigned'](u) and data.get('technician') not in (u.id,u.name,u.email):raise HTTPException(403,'OS não atribuída a você')
         g['sv_ops_field_guard'](d,u,rid,data)
         if set(body.checklist)-set(CHECKS):raise HTTPException(422,'Checklist inválido')
         if body.complete and (set(body.checklist)!=set(CHECKS) or not body.result.strip()):raise HTTPException(422,'Conclua todos os itens e registre o resultado')
@@ -255,4 +255,4 @@ def install(app,g):
         user=d.get(User,r.user_id)
         if not user or user.active!='true':raise HTTPException(400,'Link inválido')
         if d.execute(update(Reset).where(Reset.digest==r.digest,Reset.used==0).values(used=1)).rowcount!=1:raise HTTPException(400,'Link já utilizado')
-        user.password=g['PH'].hash(body.password);d.execute(delete(g['LoginSession']).where(g['LoginSession'].user_id==user.id));d.commit();return {'ok':True}
+        user.password=g['PH'].hash(body.password);g['sv_staff_clear'](d,user);d.execute(delete(g['LoginSession']).where(g['LoginSession'].user_id==user.id));d.commit();return {'ok':True}
