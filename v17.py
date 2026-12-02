@@ -281,7 +281,9 @@ def install(app,g):
         p.data=data;audit(d,u,u.org_id,'equipment.photo',{'id':rid});d.commit();return {'ok':True}
     @app.get('/api/v17/catalog/{rid}/photo')
     def download(rid:str,c=Depends(ctx)):
-        d,u,_=c;g['read_kind']('equipment',u);get(d,u.org_id,'equipment',rid);p=photo(d,u.org_id,rid)
+        d,u,_=c;g['read_kind']('equipment',u);item=serial(get(d,u.org_id,'equipment',rid))
+        if not g['sv_catalog_allowed'](d,u.org_id,item):raise HTTPException(404,'Equipamento indisponível.')
+        p=photo(d,u.org_id,rid)
         if not p:raise HTTPException(404,'Sem imagem')
         return Response(base64.b64decode(p.data),media_type='image/jpeg')
     @app.post('/api/v17/quotes',status_code=201)

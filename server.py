@@ -656,6 +656,7 @@ def create_record(kind:str,body:DataBody,ctx=Depends(context)):
 def one_record(kind:str,rid:str,ctx=Depends(context)):
     d,u,s=ctx;read_kind(kind,u)
     result=serialize(get_record(d,u.org_id,kind,rid))
+    if kind=='equipment' and not sv_catalog_allowed(d,u.org_id,result):raise HTTPException(404,'Equipamento não disponível no catálogo comercial.')
     if kind=='workorders' and u.role=='technician' and result.get('technician') not in (u.id,u.email,u.name):raise HTTPException(404,'Registro não encontrado')
     return sv351_public_record(kind,result,u)
 
@@ -883,7 +884,7 @@ def import_leads_csv(body:CSVLeadsPayload,ctx=Depends(context)):
 @app.get('/api/exports/{kind}.csv')
 def export_csv(kind:str,ctx=Depends(context)):
     d,u,s=ctx;read_kind(kind,u)
-    rows=d.scalars(select(Record).where(Record.org_id==u.org_id,Record.kind==kind).order_by(Record.created)).all()
+    rows=d.scalars(select(Record).where(Record.org_id==u.org_id,Record.kind==kind).order_by(Record.created).execution_options(yield_per=250))
     buf=io.StringIO();cols=sorted(RESOURCE_CONFIG[kind]['fields']-({'secret'} if kind=='webhooks' else set()))
     if not sv351_can_cost(u):
         from commercial_access import COST_KEYS
@@ -894,6 +895,7 @@ def export_csv(kind:str,ctx=Depends(context)):
         return "'"+cell if cell.lstrip().startswith(('=','+','-','@')) else cell
     for r in rows:
         data=json.loads(r.body)
+        if kind=='equipment' and not sv_catalog_allowed(d,u.org_id,data):continue
         if kind=='workorders' and u.role=='technician' and data.get('technician') not in (u.id,u.email,u.name):continue
         if kind=='leads' and data.get('stage')=='Perdido':data['stage']='Arquivado'
         data=sv351_public_record(kind,data,u)

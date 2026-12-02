@@ -18,6 +18,8 @@ def test_company_policy_isolated_and_author_automatic():
     good=record(c,'equipment',{'name':'Módulo Outra 620W','kind':'Módulo','brand':'Outra','power':620,'price':500,'stock':20})
     assert {x['id'] for x in c.get('/api/v17/catalog').json()}=={good}
     assert {x['id'] for x in c.get('/api/r/equipment').json()}=={good}
+    assert c.get('/api/r/equipment/'+e).status_code==404
+    assert 'Ronma' not in c.get('/api/exports/equipment.csv').text
     assert c.post('/api/v17/price-preview',json={'items':[{'equipmentId':e,'quantity':1}]}).status_code==422
     assert c.put('/api/proposal-policy',json={'excludedBrands':[]}).status_code==200
     assert {x['id'] for x in c.get('/api/v17/catalog').json()}=={e,good}

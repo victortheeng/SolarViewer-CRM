@@ -154,9 +154,12 @@ def install(app,g):
         commercial(c);d,u,_=c;role(u,{'owner','admin'})
         if body.minRatio>body.maxRatio:raise HTTPException(422,'Faixa CC/CA inválida.')
         g['read_kind']('equipment',u)
+        from proposal_policy import allowed_brand
+        excluded=g['sv_proposal_policy'](d,u.org_id).excludedBrands
         modules=[];inverters=[]
         for rec in d.scalars(select(Record).where(Record.org_id==u.org_id,Record.kind=='equipment').limit(1500)):
             p=serial(rec)
+            if not allowed_brand(p,excluded):continue
             if not body.includeDemo and (str(p.get('sku','')).startswith('SV-DEMO-') or str(p.get('name','')).startswith('[DEMO]')):continue
             try:
                 power=float(p['power']);price=float(p['price']);stock=float(p['stock'])

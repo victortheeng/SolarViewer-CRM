@@ -62,6 +62,8 @@ def test_team_isolation_and_costs():
     r=seller.post('/api/v17/quotes/'+qid+'/discount-request',json={'percent':1,'reason':'Negociação com cliente'})
     assert r.status_code==201,r.text
     rid=r.json()['id']
+    assert any(x['category']=='Descontos' for x in manager.get('/api/notifications').json()['items'])
+    assert not any(x['category']=='Descontos' for x in manager2.get('/api/notifications').json()['items'])
     assert seller.post('/api/v17/quotes/'+qid+'/share',json={}).status_code==409
     assert not other.get('/api/v17/discount-requests').json()
     assert not manager2.get('/api/v17/discount-requests').json()
@@ -70,6 +72,7 @@ def test_team_isolation_and_costs():
     assert other.get('/api/v17/quotes/'+qid).status_code==404
     assert seller.post('/api/v17/discount-requests/'+rid+'/decision',json={'approve':True}).status_code==403
     assert manager.post('/api/v17/discount-requests/'+rid+'/decision',json={'approve':True}).status_code==200
+    assert any('Desconto aprovado' in x['detail'] for x in seller.get('/api/notifications').json()['items'])
     updated=seller.get('/api/v17/quotes/'+qid).json()
     assert updated['price']<q['price']
     assert manager.post('/api/v17/discount-requests/'+rid+'/decision',json={'approve':True}).status_code==409

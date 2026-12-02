@@ -133,6 +133,10 @@ def test_secure_connect_credentials(monkeypatch):
     assert response.json()["configured"]
     assert "mock-password" not in response.text
     assert c.get("/api/fortlev/catalog").json()[0]["price"]==123
+    assert c.put("/api/proposal-policy",json={"excludedBrands":["Painel"]}).status_code==200
+    assert c.get("/api/fortlev/catalog").json()==[]  # existing provider cache must respect new policy
+    assert c.put("/api/proposal-policy",json={"excludedBrands":[]}).status_code==200
+    assert c.get("/api/fortlev/catalog").json()[0]["price"]==123
     assert not other.get("/api/fortlev/status").json()["configured"]
     with server.SessionLocal() as d:
         assert server.read_secret(d,oid,"fortlev_password")=="mock-password"
