@@ -43,6 +43,7 @@ class QuoteRules(BaseModel):
     expenses:float=Field(default=0,ge=0,le=1e8)
     infraPct:float=Field(default=0,ge=0,le=100)
     engineeringCost:float=Field(default=0,ge=0,le=1e8)
+    logisticsCost:float=Field(default=0,ge=0,le=1e8)
     taxPct:float=Field(default=0,ge=0,le=90)
     taxBase:str=Field(default='service',pattern='^(sale|service)$')
     maxDiscountPct:float=Field(default=0,ge=0,le=90)

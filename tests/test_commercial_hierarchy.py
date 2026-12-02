@@ -41,7 +41,7 @@ def test_team_isolation_and_costs():
     assert {x['id'] for x in owner.get('/api/r/leads').json()}=={aid,bid}
     assert 'Cliente B' not in seller.get('/api/exports/leads.csv').text
     assert not seller.get('/api/search',params={'q':'Cliente B'}).json()['results']
-    assert owner.put('/api/v23/quote-rules',json={'maxDiscountPct':10,'marginPct':20}).status_code==200
+    assert owner.put('/api/v23/quote-rules',json={'maxDiscountPct':10,'marginPct':20,'logisticsCost':100}).status_code==200
     item=owner.post('/api/r/equipment',json={'data':{'name':'Módulo','kind':'Módulo','price':500,'cost':300,'stock':10,'power':600}})
     assert item.status_code==201,item.text
     iid=item.json()['id']
@@ -49,6 +49,8 @@ def test_team_isolation_and_costs():
     assert 'price' not in manager.get('/api/v17/catalog').json()[0]
     assert owner.get('/api/v17/catalog').json()[0]['price']==500
     assert 'marginPct' not in seller.get('/api/v23/quote-rules').json()
+    assert 'logisticsCost' not in seller.get('/api/v23/quote-rules').json()
+    assert 'logisticsCost' not in manager.get('/api/v23/quote-rules').json()
     assert 'price' in seller.post('/api/v17/price-preview',json={'items':[{'equipmentId':iid,'quantity':1}]}).json()
     quote={'leadId':aid,'kwp':.6,'items':[{'equipmentId':iid,'quantity':1}],'commercialVersion':2,'pricingMode':'cash','phases':'Monofásico 220 V','roofType':'Laje','discountPct':1}
     assert seller.post('/api/v17/quotes',json=quote).status_code==403
@@ -58,6 +60,9 @@ def test_team_isolation_and_costs():
     qid=created.json()['id']
     q=seller.get('/api/v17/quotes/'+qid).json()
     assert 'cost' not in q and 'unitPrice' not in q['items'][0]
+    assert 'costBreakdown' not in q
+    assert owner.get('/api/v17/quotes/'+qid).json()['costBreakdown']['logistics']==100
+    assert q['price']==750
     assert other.get('/api/v17/quotes/'+qid).status_code==404
     r=seller.post('/api/v17/quotes/'+qid+'/discount-request',json={'percent':1,'reason':'Negociação com cliente'})
     assert r.status_code==201,r.text
@@ -77,6 +82,7 @@ def test_team_isolation_and_costs():
     assert any('Desconto aprovado' in x['detail'] and not x['pending'] for x in owner.get('/api/notifications').json()['items'])
     updated=seller.get('/api/v17/quotes/'+qid).json()
     assert updated['price']<q['price']
+    assert owner.get('/api/v17/quotes/'+qid).json()['costBreakdown']['logistics']==100
     assert manager.post('/api/v17/discount-requests/'+rid+'/decision',json={'approve':True}).status_code==409
 
     rejected=seller.post('/api/v17/quotes/'+qid+'/discount-request',json={'percent':2,'reason':'Segunda negociação'})

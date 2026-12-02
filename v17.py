@@ -359,8 +359,8 @@ def install(app,g):
             rules=g['v236_quote_rules'](d,u.org_id);commission=g['v23_prefs'](d,u.org_id).commissionPct
             if body.discountPct>rules.maxDiscountPct and u.role not in {'owner','admin'}:raise HTTPException(403,'Desconto acima do teto da direção.')
             D=lambda x:Decimal(str(x))
-            infra=cent(total*D(rules.infraPct)/100);engineering=cent(rules.engineeringCost);body.labor=rules.labor
-            direct=total+infra+engineering+cent(body.labor)
+            infra=cent(total*D(rules.infraPct)/100);engineering=cent(rules.engineeringCost);logistics=cent(rules.logisticsCost);body.labor=rules.labor
+            direct=total+infra+engineering+logistics+cent(body.labor)
             tax=D(rules.taxPct)/100;com=D(commission)/100;margin=D(rules.marginPct)/100
             if tax+com+margin>=1:raise HTTPException(422,'Revise os percentuais comerciais.')
             base=cent((direct-(total*tax if rules.taxBase=='service' else 0))/(1-tax-com-margin))
@@ -368,13 +368,13 @@ def install(app,g):
             if price<=0:raise HTTPException(422,'Preço final inválido.')
             tax_value=cent(max(Decimal(0),price-total if rules.taxBase=='service' else price)*tax)
             commission_value=cent(price*com);cost=direct+tax_value+commission_value
-            body.expenses=float(infra+engineering+tax_value+commission_value);body.marginPct=rules.marginPct;body.discount=float(base-price)
+            body.expenses=float(infra+engineering+logistics+tax_value+commission_value);body.marginPct=rules.marginPct;body.discount=float(base-price)
             watts=sum(D(i.get('power') or 0)*i['quantity'] for i in items if 'modulo' in str(i['kind']).lower() or 'módulo' in str(i['kind']).lower() or 'painel' in str(i['kind']).lower())
             if fortlev_power is not None:body.kwp=fortlev_power+float(watts/1000)
             elif watts>0:body.kwp=float(watts/1000)
             if panels:body.installationArea=estimate_area(panels)
             if body.sizingMode=='kwp':body.consumption=estimate_generation(body.kwp)
-            breakdown={'material':float(total),'infrastructure':float(infra),'engineering':float(engineering),'tax':float(tax_value),'commission':float(commission_value),'basePrice':float(base),'netProfit':float(price-cost),'taxBase':rules.taxBase}
+            breakdown={'material':float(total),'infrastructure':float(infra),'engineering':float(engineering),'logistics':float(logistics),'tax':float(tax_value),'commission':float(commission_value),'basePrice':float(base),'netProfit':float(price-cost),'taxBase':rules.taxBase}
             if body.pricingMode=='cash':body.paymentTerms=f'À vista: R$ {price:.2f} (desconto {body.discountPct:g}%).'
             elif body.pricingMode=='finance':
                 if not body.bank.strip() or body.bankMonths not in (12,24,36,48,60,72,84) or body.entry>=float(price):raise HTTPException(422,'Confira banco, entrada e prazo.')
@@ -464,13 +464,13 @@ def install(app,g):
             if a and (a.shared or a.delivered):raise HTTPException(409,'Proposta já compartilhada. Solicite uma revisão.')
             rules=g['v236_quote_rules'](d,u.org_id);commission=g['v23_prefs'](d,u.org_id).commissionPct
             D=lambda v:Decimal(str(v))
-            pct=D(data['percent']);total=D(s['equipmentTotal']);infra=cent(total*D(rules.infraPct)/100);engineering=cent(rules.engineeringCost);direct=total+infra+engineering+cent(rules.labor)
+            pct=D(data['percent']);total=D(s['equipmentTotal']);infra=cent(total*D(rules.infraPct)/100);engineering=cent(rules.engineeringCost);logistics=cent(rules.logisticsCost);direct=total+infra+engineering+logistics+cent(rules.labor)
             tax=D(rules.taxPct)/100;com=D(commission)/100;margin=D(rules.marginPct)/100
             if tax+com+margin>=1 or pct>D(rules.maxDiscountPct):raise HTTPException(409,'Regras comerciais alteradas. Crie uma nova proposta.')
             base=cent((direct-(total*tax if rules.taxBase=='service' else 0))/(1-tax-com-margin))
             if base!=cent(data['basePrice']) or cent(s['price'])!=cent(data['priceBefore']):raise HTTPException(409,'Preço alterado. Solicite novamente.')
             price=cent(base*(1-pct/100));tax_value=cent(max(Decimal(0),price-total if rules.taxBase=='service' else price)*tax);commission_value=cent(price*com);cost=direct+tax_value+commission_value
-            breakdown={'material':float(total),'infrastructure':float(infra),'engineering':float(engineering),'tax':float(tax_value),'commission':float(commission_value),'basePrice':float(base),'netProfit':float(price-cost),'taxBase':rules.taxBase}
+            breakdown={'material':float(total),'infrastructure':float(infra),'engineering':float(engineering),'logistics':float(logistics),'tax':float(tax_value),'commission':float(commission_value),'basePrice':float(base),'netProfit':float(price-cost),'taxBase':rules.taxBase}
             mode=s.get('pricingMode')
             if mode=='cash':terms=f'À vista: R$ {price:.2f} (desconto {pct:g}%).'
             elif mode=='finance':
@@ -484,7 +484,7 @@ def install(app,g):
                 terms=f"{s['cardBrand']} • {n}x • total R$ {gross:.2f} (parcela média R$ {cent(gross/n):.2f})."
             else:raise HTTPException(409,'Forma de pagamento inválida.')
             patch={'price':float(price),'cost':float(cost),'paymentTerms':terms}
-            s.update(patch,discountPct=float(pct),discount=float(base-price),labor=rules.labor,expenses=float(infra+engineering+tax_value+commission_value),marginPct=rules.marginPct,costBreakdown=breakdown)
+            s.update(patch,discountPct=float(pct),discount=float(base-price),labor=rules.labor,expenses=float(infra+engineering+logistics+tax_value+commission_value),marginPct=rules.marginPct,costBreakdown=breakdown)
             record=json.loads(p.body);record.update(patch);p.body=json.dumps(record,ensure_ascii=False);p.updated=utc();d.get(Snapshot,p.id).body=json.dumps(s,ensure_ascii=False)
             revoke_links(d,u.org_id,p.id)
             data['priceAfter']=float(price)
@@ -505,7 +505,7 @@ def install(app,g):
             total+=cent(item['price'])*q
         rules=g['v236_quote_rules'](d,u.org_id);D=lambda v:Decimal(str(v));tax=D(rules.taxPct)/100;com=D(g['v23_prefs'](d,u.org_id).commissionPct)/100;margin=D(rules.marginPct)/100
         if tax+com+margin>=1:raise HTTPException(422,'Revise as regras comerciais.')
-        direct=total+cent(total*D(rules.infraPct)/100)+cent(rules.engineeringCost)+cent(rules.labor)
+        direct=total+cent(total*D(rules.infraPct)/100)+cent(rules.engineeringCost)+cent(rules.logisticsCost)+cent(rules.labor)
         base=cent((direct-(total*tax if rules.taxBase=='service' else 0))/(1-tax-com-margin))
         return {'price':float(cent(base*(1-D(b.discountPct)/100)))}
     @app.get('/api/v17/quotes/{rid}')
