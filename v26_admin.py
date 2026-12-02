@@ -203,11 +203,28 @@ def install(app,g):
     @app.get('/api/sv26/notifications')
     def notifications(c=Depends(ctx)):
         d,u,_=c;role(u,commercial);out=[]
-        for x in summaries(d,u.org_id):
-            if x['released']:continue
-            if not x['submitted']:
-                if u.role!='administrative':out.append({'id':'intake-'+x['id'],'route':'pipeline','name':x['name'],'message':'Enviar documentação da venda'+(': '+', '.join(x['intakeMissing']) if x['intakeMissing'] else '')})
-            elif u.role in managers and x['pending']:out.append({'id':'admin-'+x['id'],'route':'adminops','name':x['name'],'message':'; '.join(x['pending'])})
+        # The administrative queue belongs exclusively to documentation staff.
+        # Before handoff, notify only the customer owner, not every manager.
+        for contract,x,m in d.execute(select(R,Case,Workflow).join(Case,Case.id==R.id).outerjoin(Workflow,Workflow.id==Case.id).where(R.org_id==u.org_id,R.kind=='contracts',Case.org_id==u.org_id,Case.released.is_(None)).order_by(R.updated.desc())):
+            submitted=bool(m and m.submitted)
+            if u.role=='administrative':
+                if not submitted:continue
+            else:
+                if submitted:continue
+                lead=d.scalar(select(R).where(R.org_id==u.org_id,R.kind=='leads',R.id==x.lead_id))
+                if not lead:continue
+                ld=json.loads(lead.body)
+                if ld.get('ownerUserId'):
+                    if ld['ownerUserId']!=u.id:continue
+                else:
+                    if ld.get('owner')!=u.name:continue
+                    if d.scalar(select(g['User'].id).where(g['User'].org_id==u.org_id,g['User'].name==u.name,g['User'].id!=u.id).limit(1)):continue
+            intake,groups=pending_groups(d,x)
+            body=json.loads(contract.body);name=body.get('name','Contrato')
+            if not submitted:out.append({'id':'intake-'+x.id,'route':'pipeline','name':name,'message':'Enviar documentação da venda'+(': '+', '.join(intake) if intake else '')})
+            else:
+                todo=[t for group in groups for t in group]
+                if todo:out.append({'id':'admin-'+x.id,'route':'adminops','name':name,'message':'; '.join(todo)})
         d.commit();return out
     g['sv354_admin_notices']=notifications
     @app.get('/api/sv26/admin/{rid}')

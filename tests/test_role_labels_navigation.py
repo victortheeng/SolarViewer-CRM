@@ -52,7 +52,7 @@ def test_prospecting_in_intelligence_growth_menu():
     growth = next(line for line in APP.splitlines() if "['INTELIGÊNCIA E CRESCIMENTO',[" in line)
     assert re.findall(r"\['([^']+)','[^']+'\]", growth) == ['prospecting','assistant','messages','campaigns']
     assert '<button class="v17-float btn primary"' not in APP
-    assert "app.js?v=355-dashboard-restore" in (ROOT / 'static/index.html').read_text(encoding='utf-8')
+    assert "app.js?v=356-personal-pending" in (ROOT / 'static/index.html').read_text(encoding='utf-8')
 
 @pytest.mark.parametrize('role,label', ROLES)
 def test_create_login_and_permissions(role,label):

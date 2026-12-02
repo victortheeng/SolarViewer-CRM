@@ -9,3 +9,14 @@
 .sv273-notif [data-sv273-notif][hidden]{display:none!important}
 @media(max-width:760px){.sv354-inbox-head{align-items:flex-start;flex-wrap:wrap}.sv354-notice{grid-template-columns:8px minmax(0,1fr)}.sv354-notice-actions{grid-column:2;flex-direction:row;align-items:center;justify-content:flex-start}}
 @media(prefers-reduced-motion:reduce){.sv354-inbox *{animation:none!important;transition:none!important}}
+
+/* Small role-scoped pending indicator, directly under the signed-in user. */
+.topbar .logged.sv356-user{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;min-width:0}
+.sv356-user>b,.sv356-user>small{max-width:155px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sv356-pending{display:inline-flex;align-items:center;gap:5px;border:0;background:none;color:inherit;opacity:.66;padding:1px 0;margin:0;cursor:pointer;font:inherit;font-size:10px;line-height:1.25;text-align:left;white-space:nowrap}
+.sv356-pending:hover,.sv356-pending:focus-visible{opacity:1;text-decoration:underline}
+.sv356-dot{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.5}
+.sv356-pending.has-pending,.sv356-pending.has-unread{opacity:1;font-weight:600}
+.sv356-pending.has-pending .sv356-dot{background:#e5a43c;opacity:1}
+.sv356-pending.has-unread:not(.has-pending) .sv356-dot{background:#8d71d4;opacity:1}
+@media(max-width:650px){.topbar .logged.sv356-user{display:flex!important}.sv356-user>b{max-width:85px;font-size:10px}.sv356-user>small{display:none}.sv356-pending{font-size:9px}.topbar .br-flag{display:none}}
