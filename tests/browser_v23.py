@@ -272,6 +272,7 @@ with sync_playwright() as p:
  assert page.locator('.sv359-mobile-metrics .sv359-kpi').count()==4
  assert page.locator('.sv359-mobile-metrics').is_visible() and page.locator('.sv359-mobile-activities').is_visible()
  assert page.locator('.sv359-mobile-nav').is_visible()
+ assert page.locator('.sv359-mobile-options summary').is_visible()
  page.locator('.sv359-mobile-nav [data-sv359-create]').click();page.wait_for_selector('.sv359-create-list');assert page.locator('.sv359-create-list [data-id=proposals]').is_visible();page.locator('#modal [data-act=close]').click()
  page.locator('.sv359-mobile-nav a:has-text("Vendas")').click();page.wait_for_selector('.sv-stage-switch')
  page.locator('.sv359-mobile-nav a:has-text("Início")').click();page.wait_for_selector('.sv359-mobile-metrics')

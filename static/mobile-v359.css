@@ -65,3 +65,14 @@
  .layout .topbar{padding-inline:8px;column-gap:4px}
  .layout .topbar .logged.sv356-user,.layout .topbar .logged b,.layout .topbar .logged small{max-width:115px}
 }
+
+.sv359-mobile-options{display:none}
+@media(max-width:800px){
+ .layout[data-page=dashboard] .v18-dash-intro{justify-content:space-between;align-items:center;gap:6px;min-height:30px}
+ .layout[data-page=dashboard] .v18-dash-intro label{font-size:10px;order:1}
+ .layout[data-page=dashboard] .v18-dash-intro label select{min-width:0;padding:5px 8px;font-size:12px}
+ .sv359-mobile-options{display:block;position:relative;z-index:8}
+ .sv359-mobile-options summary.btn{min-height:30px;font-size:11px;padding:5px 8px}
+ .layout .sv359-mobile-nav{z-index:45}
+ .layout .sv359-mobile-nav>a:focus-visible,.layout .sv359-mobile-nav>button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:8px}
+}
