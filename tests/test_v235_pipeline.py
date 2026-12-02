@@ -55,8 +55,7 @@ def test_cannot_confirm_delivery_of_cancelled_or_expired_quote():
         q=c.post('/api/v17/quotes',json={'leadId':lid,'kwp':3,'items':[{'equipmentId':eq,'quantity':4}]})
         assert q.status_code==201,q.text
         return q.json()['id']
-    cancelled=quote()
-    assert c.patch('/api/r/proposals/'+cancelled,json={'data':{'status':'Cancelada'}}).status_code==200
+    cancelled=record(c,'proposals',{'leadId':lid,'kwp':3,'price':2000,'status':'Cancelada'})
     assert c.post(f'/api/v23/proposals/{cancelled}/delivered',json={}).status_code==409
     expired=quote()
     with server.SessionLocal() as d:

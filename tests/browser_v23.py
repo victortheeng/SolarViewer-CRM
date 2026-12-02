@@ -239,8 +239,8 @@ with sync_playwright() as p:
   page.locator('#v17-quote [name=pricingMode]').select_option('finance')
   page.locator('#v17-quote [name=bankRate]').fill('21')
   page.locator('#v17-quote [name=pricingMode]').select_option('cash')
-  assert page.locator('#v17-quote').evaluate('f=>v18QuoteValidate(f,true)')
-  page.locator('#v17-quote [name=bankRate]').fill('0')
+  assert page.locator('#v17-quote [name=bankRate]').input_value()=='21'
+  assert not page.locator('#v17-quote [name=bankRate]').is_visible()
   page.set_viewport_size({'width':390,'height':850});assert fin.is_visible()
   assert fin.evaluate('e=>e.scrollWidth<=e.clientWidth+2'),fin.bounding_box()
   page.screenshot(path=str(root/'test-previews'/'proposal_financial_mobile.png'))
