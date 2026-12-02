@@ -249,7 +249,7 @@ with sync_playwright() as p:
  page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.dashboard-grid')
  for width in (320,360,390,412,540,541,650,768,900,1000):
   page.set_viewport_size({'width':width,'height':850})
-  selectors=['.mobile-menu','.top-search','.br-time','.appearance-top','.br-flag','.top-right .avatar','.logged.sv356-user']
+  selectors=['.mobile-menu','.top-search','.br-time','.appearance-top','.logged.sv356-user']+(['.sv359-mobile-brand'] if width<=540 else ['.br-flag','.top-right .avatar'])
   for selector in selectors:
    assert page.locator('.topbar '+selector).is_visible(),(width,selector)
   assert page.locator('.topbar .logged small').is_visible(),width
@@ -269,7 +269,17 @@ with sync_playwright() as p:
  page.locator('.topbar .top-search').click();page.wait_for_selector('#modal [role=dialog]');page.locator('#modal [data-act=close]').click()
  page.locator('.topbar .sv356-pending').click();page.wait_for_selector('.sv354-inbox');page.locator('#modal [data-act=close]').click()
  print('Mobile header actions: menu, appearance, search and notifications OK',flush=True)
+ assert page.locator('.sv359-mobile-metrics .sv359-kpi').count()==4
+ assert page.locator('.sv359-mobile-metrics').is_visible() and page.locator('.sv359-mobile-activities').is_visible()
+ assert page.locator('.sv359-mobile-nav').is_visible()
+ page.locator('.sv359-mobile-nav [data-sv359-create]').click();page.wait_for_selector('.sv359-create-list');assert page.locator('.sv359-create-list [data-id=proposals]').is_visible();page.locator('#modal [data-act=close]').click()
+ page.locator('.sv359-mobile-nav a:has-text("Vendas")').click();page.wait_for_selector('.sv-stage-switch')
+ page.locator('.sv359-mobile-nav a:has-text("Início")').click();page.wait_for_selector('.sv359-mobile-metrics')
+ page.locator('.sv359-mobile-nav [data-act=notif]').click();page.wait_for_selector('.sv354-inbox');page.locator('#modal [data-act=close]').click()
+ page.locator('.sv359-mobile-nav [data-act=menu]').click();assert page.locator('#side').evaluate("e=>e.classList.contains('mobile-open')");page.locator('#side .close-mobile').click()
+ page.screenshot(path=str(root/'test-previews'/'mobile_dashboard_reference.png'))
+ print('Mobile reference dashboard and bottom navigation OK',flush=True)
  page.set_viewport_size({'width':1440,'height':1000})
  page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.dashboard-grid')
- assert page.locator('.sv-nova-hero').is_visible();assert page.locator('#br-clock').is_visible();assert not errors,errors
+ assert page.locator('.sv-nova-hero').is_visible();assert page.locator('#br-clock').is_visible();assert not page.locator('.sv359-mobile-nav').is_visible();assert not errors,errors
  browser.close()
