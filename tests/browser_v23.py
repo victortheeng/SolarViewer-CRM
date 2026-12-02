@@ -245,7 +245,31 @@ with sync_playwright() as p:
   assert page.locator('#modal [data-act=close]').is_visible()
   page.locator('#modal [data-act=close]').click()
   print('Mobile layout checked at '+str(width)+'px',flush=True)
+ # Header-specific regression: all original controls must be visible and disjoint.
+ page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.dashboard-grid')
+ for width in (320,360,390,412,540,541,650,768,900,1000):
+  page.set_viewport_size({'width':width,'height':850})
+  selectors=['.mobile-menu','.top-search','.br-time','.appearance-top','.br-flag','.top-right .avatar','.logged.sv356-user']
+  for selector in selectors:
+   assert page.locator('.topbar '+selector).is_visible(),(width,selector)
+  assert page.locator('.topbar .logged small').is_visible(),width
+  assert page.locator('.topbar .br-time small').text_content()=='Brasília'
+  assert page.locator('#br-clock').text_content()==page.evaluate("new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'}).format(new Date())")
+  rects=[page.locator('.topbar '+s).bounding_box() for s in selectors]
+  for i,r in enumerate(rects):
+   assert r['x']>=-1 and r['x']+r['width']<=width+1,(width,selectors[i],r)
+   for j in range(i):
+    q=rects[j]
+    assert min(r['x']+r['width'],q['x']+q['width'])-max(r['x'],q['x'])<=1 or min(r['y']+r['height'],q['y']+q['height'])-max(r['y'],q['y'])<=1,(width,selectors[i],selectors[j],r,q)
+  if width in (360,390,412,768):page.screenshot(path=str(root/'test-previews'/('mobile_header_'+str(width)+'.png')),clip={'x':0,'y':0,'width':width,'height':160})
+  print('Clock, profile and non-overlapping header controls OK at '+str(width)+'px',flush=True)
+ page.set_viewport_size({'width':390,'height':850})
+ page.locator('.topbar .mobile-menu').click();assert page.locator('#side').evaluate("e=>e.classList.contains('mobile-open')");page.locator('#side .close-mobile').click()
+ page.locator('.topbar .appearance-top').click();page.wait_for_selector('#modal [role=dialog]');page.locator('#modal [data-act=close]').click()
+ page.locator('.topbar .top-search').click();page.wait_for_selector('#modal [role=dialog]');page.locator('#modal [data-act=close]').click()
+ page.locator('.topbar .sv356-pending').click();page.wait_for_selector('.sv354-inbox');page.locator('#modal [data-act=close]').click()
+ print('Mobile header actions: menu, appearance, search and notifications OK',flush=True)
  page.set_viewport_size({'width':1440,'height':1000})
  page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.dashboard-grid')
- assert page.locator('.sv-nova-hero').is_visible();assert not errors,errors
+ assert page.locator('.sv-nova-hero').is_visible();assert page.locator('#br-clock').is_visible();assert not errors,errors
  browser.close()

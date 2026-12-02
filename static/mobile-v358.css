@@ -9,7 +9,6 @@
  .layout .topbar .iconbtn{min-width:40px;min-height:40px}
  .layout .topbar .v17-collapse{display:none!important}
  .layout .topbar .mobile-menu{display:inline-grid!important;place-items:center}
- .layout .topbar .br-time,.layout .topbar .br-flag{display:none!important}
  .layout .topbar .logged.sv356-user{display:flex!important;min-width:0}
  .layout .topbar .logged b{max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  .layout .topbar .logged small{max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -90,4 +89,51 @@
  .layout .content{padding-inline:10px}
  .layout .metric{padding:10px}
  .layout .v17-productgrid{grid-template-columns:minmax(0,1fr)}
+}
+
+/* Compact mobile header: retain all original controls and the Brasilia clock.
+   On phones, two balanced rows avoid hiding the account or shrinking the clock. */
+@media(max-width:1000px){
+ .layout .topbar{height:auto;min-height:64px;padding:8px 12px;gap:8px;align-items:center}
+ .layout .topbar .top-left,.layout .topbar .top-right{min-width:0;gap:8px}
+ .layout .topbar .top-left{flex:1}
+ .layout .topbar .top-right{flex-shrink:0}
+ .layout .topbar .mobile-menu,.layout .topbar .appearance-top{display:inline-grid!important;place-items:center;flex:0 0 40px;min-width:40px;min-height:40px}
+ .layout .topbar .top-search:not([hidden]){display:flex!important;min-width:40px;width:40px;height:40px;min-height:40px;max-width:100%;padding:0;justify-content:center;flex-shrink:0}
+ .layout .topbar .top-search[hidden]{display:none!important}
+ .layout .topbar .top-search span,.layout .topbar .top-search kbd{display:none}
+ .layout .topbar .br-time{display:inline-flex!important;align-items:center;justify-content:center;gap:5px;min-width:0;flex-shrink:0;padding:7px 9px;color:var(--sv-text);font-variant-numeric:tabular-nums}
+ .layout .topbar .br-time b{font-size:13px;line-height:1.2}
+ .layout .topbar .br-time small{display:inline!important;font-size:10px;white-space:nowrap}
+ .layout .topbar .br-flag{display:inline-block!important;font-size:19px;flex-shrink:0}
+ .layout .topbar .top-divider{display:none}
+ .layout .topbar .top-right .avatar{display:grid!important;width:34px;height:34px;min-width:34px;flex-shrink:0}
+ .layout .topbar .logged.sv356-user{display:flex!important;min-width:0;gap:1px}
+ .layout .topbar .logged b,.layout .topbar .logged small{display:block!important;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .layout .topbar .logged b{font-size:12px}
+ .layout .topbar .logged small{font-size:10px}
+ .layout .topbar .sv356-pending{min-height:20px;max-width:100%;font-size:11px;line-height:1.25}
+}
+@media(min-width:720px) and (max-width:1000px){
+ .layout .topbar .top-search:not([hidden]){flex:1;width:auto;justify-content:flex-start;padding:0 10px}
+ .layout .topbar .top-search span{display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+@media(max-width:540px){
+ .layout .topbar{display:grid!important;grid-template-columns:40px minmax(0,1fr) auto 40px;grid-template-rows:auto auto;column-gap:8px;row-gap:6px;padding:8px 10px}
+ .layout .topbar .top-left,.layout .topbar .top-right{display:contents}
+ .layout .topbar .mobile-menu{grid-column:1;grid-row:1;justify-self:center}
+ .layout .topbar .top-search:not([hidden]){grid-column:2;grid-row:1;width:100%;min-width:0;justify-content:flex-start;padding:0 8px;gap:6px}
+ .layout .topbar .top-search span{display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
+ .layout .topbar .br-time{grid-column:3;grid-row:1;gap:3px 5px;padding:5px 8px;min-height:40px}
+ .layout .topbar .br-time small{font-size:9px}
+ .layout .topbar .appearance-top{grid-column:4;grid-row:1;justify-self:center}
+ .layout .topbar .top-right .avatar{grid-column:1;grid-row:2;justify-self:center}
+ .layout .topbar .logged.sv356-user{grid-column:2/4;grid-row:2;align-self:center;overflow:hidden}
+ .layout .topbar .logged b,.layout .topbar .logged small{max-width:100%;width:100%;text-align:left}
+ .layout .topbar .br-flag{grid-column:4;grid-row:2;justify-self:center}
+}
+@media(max-width:360px){
+ .layout .topbar{column-gap:5px;padding-inline:8px}
+ .layout .topbar .br-time{padding-inline:5px;gap:4px}
+ .layout .topbar .br-time small{font-size:9px}
 }
