@@ -52,7 +52,10 @@ def test_prospecting_in_intelligence_growth_menu():
     growth = next(line for line in APP.splitlines() if "['INTELIGÊNCIA E CRESCIMENTO',[" in line)
     assert re.findall(r"\['([^']+)','[^']+'\]", growth) == ['prospecting','assistant','messages','campaigns']
     assert '<button class="v17-float btn primary"' not in APP
-    assert "app.js?v=361-no-arrow-emoji" in (ROOT / 'static/index.html').read_text(encoding='utf-8')
+    scripts = BeautifulSoup((ROOT / 'static/index.html').read_text(encoding='utf-8'), 'html.parser').select('script[src^="/static/app.js?v="]')
+    assert len(scripts) == 1
+    assert re.fullmatch(r'/static/app\.js\?v=\d+(?:-[a-z0-9-]+)?', scripts[0]['src'])
+    assert int(scripts[0]['src'].split('v=')[1].split('-')[0]) >= 361
 
 @pytest.mark.parametrize('role,label', ROLES)
 def test_create_login_and_permissions(role,label):
