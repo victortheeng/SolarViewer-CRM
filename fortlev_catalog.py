@@ -363,6 +363,7 @@ def install(app,g):
         if not r or r.org_id!=oid:raise HTTPException(404,"Kit Fortlev não encontrado.")
         p=json.loads(r.body)
         if p["expiresAt"]<time.time():raise HTTPException(409,"Cotação Fortlev expirada. Gere novamente o kit.")
+        if not g['sv_catalog_allowed'](d,oid,p):raise HTTPException(422,'Kit contém marca não autorizada pela empresa.')
         return p
     g["fortlev_quote_item"]=lookup
     @app.get("/api/fortlev/status")
@@ -462,6 +463,9 @@ def install(app,g):
             return products
         if refresh:cache.pop(key,None)
         products=cached(key,fetch_catalog)
+        from proposal_policy import allowed_brand
+        excluded=g['sv_proposal_policy'](d,u.org_id).excludedBrands
+        products=[p for p in products if allowed_brand(p,excluded)]
         return products if g['sv351_can_cost'](u) else g['sv351_redact'](products,True)
     @app.on_event("startup")
     def warm_connected_catalog():

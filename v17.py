@@ -232,9 +232,14 @@ def install(app,g):
         d,u,_=c;g['read_kind']('equipment',u)
         suppliers={r.id:json.loads(r.body).get('name','') for r in d.scalars(select(Record).where(Record.org_id==u.org_id,Record.kind=='suppliers'))}
         photos=set(d.scalars(select(Photo.id).where(Photo.org_id==u.org_id)))
+        from proposal_policy import allowed_brand
+        excluded=g['sv_proposal_policy'](d,u.org_id).excludedBrands
         out=[]
-        for r in d.scalars(select(Record).where(Record.org_id==u.org_id,Record.kind=='equipment').order_by(Record.updated.desc()).limit(1500)):
-            s=serial(r);out.append({**{k:s.get(k) for k in ('id','name','kind','brand','model','power','price','stock','sku','updated')},'supplier':suppliers.get(s.get('supplierId'),'Catálogo próprio'),'hasPhoto':r.id in photos,'source':'local'})
+        for r in d.scalars(select(Record).where(Record.org_id==u.org_id,Record.kind=='equipment').order_by(Record.updated.desc()).execution_options(yield_per=250)):
+            s=serial(r)
+            if not allowed_brand(s,excluded):continue
+            if len(out)>=1500:break
+            out.append({**{k:s.get(k) for k in ('id','name','kind','brand','model','power','price','stock','sku','updated')},'supplier':suppliers.get(s.get('supplierId'),'Catálogo próprio'),'hasPhoto':r.id in photos,'source':'local'})
         return out if g['sv351_can_cost'](u) else g['sv351_redact'](out,True)
     @app.post('/api/v17/catalog/demo')
     def seed_demo(c=Depends(ctx)):
@@ -440,6 +445,7 @@ def install(app,g):
         if u.role=='seller':stmt=stmt.where(DiscountRequest.seller_id==u.id)
         elif u.role=='manager':stmt=stmt.where(DiscountRequest.supervisor_id==u.id,DiscountRequest.seller_id.in_(g['sv351_members'](d,u)))
         return [discount_json(x) for x in d.scalars(stmt.order_by(DiscountRequest.created.desc()).limit(500))]
+    g['sv354_discount_notices']=discounts
     @app.post('/api/v17/discount-requests/{request_id}/decision')
     def decide_discount(request_id:str,b:DiscountDecision,c=Depends(ctx)):
         d,u,_=c;role(u,{'manager'})
@@ -492,6 +498,7 @@ def install(app,g):
             if rid.startswith('ftk-'):item=g['fortlev_quote_item'](d,u.org_id,rid)
             elif rid.startswith('xls-'):item=g['sv272_excel_item'](d,u.org_id,rid)
             else:item=serial(get(d,u.org_id,'equipment',rid))
+            if not g['sv_catalog_allowed'](d,u.org_id,item):raise HTTPException(422,'Equipamento de marca não autorizada pela empresa.')
             if q>10000 or q>float(item.get('stock') or 0) or item.get('price') is None:raise HTTPException(422,'Material ou preço indisponível.')
             total+=cent(item['price'])*q
         rules=g['v236_quote_rules'](d,u.org_id);D=lambda v:Decimal(str(v));tax=D(rules.taxPct)/100;com=D(g['v23_prefs'](d,u.org_id).commissionPct)/100;margin=D(rules.marginPct)/100

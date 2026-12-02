@@ -209,6 +209,7 @@ def install(app,g):
                 if u.role!='administrative':out.append({'id':'intake-'+x['id'],'route':'pipeline','name':x['name'],'message':'Enviar documentação da venda'+(': '+', '.join(x['intakeMissing']) if x['intakeMissing'] else '')})
             elif u.role in managers and x['pending']:out.append({'id':'admin-'+x['id'],'route':'adminops','name':x['name'],'message':'; '.join(x['pending'])})
         d.commit();return out
+    g['sv354_admin_notices']=notifications
     @app.get('/api/sv26/admin/{rid}')
     def get_case(rid:str,c=Depends(ctx)):
         d,u,_=c;x=staff_case(d,u,rid);result=detail(d,x)

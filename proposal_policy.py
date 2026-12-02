@@ -32,8 +32,8 @@ def validate_phase(city,phase,rules):
     allowed=region_phases(city,rules)
     if allowed!=PHASES and phase not in allowed:raise HTTPException(422,'Fase e tensão não habilitadas para a região configurada pela empresa.')
 def allowed_brand(item,excluded):
-    for x in [item,*item.get('components',[]),*item.get('kitComponents',[])]:
-        name=' '+norm(x.get('name'))+' '
+    for x in [item,*(item.get('components') or []),*(item.get('kitComponents') or [])]:
+        name=' '+norm(' '.join(str(x.get(k) or '') for k in ('name','model','manufacturer','inverter','module')))+' '
         brand=norm(x.get('brand'))
         for b in excluded:
             k=norm(b)
@@ -85,6 +85,8 @@ def install(app,g):
         r=d.get(CompanyPolicy,oid)
         return Policy.model_validate_json(r.body).model_copy(update={'regionalPhases':{}}) if r else Policy()
     g['sv_proposal_policy']=get
+    def catalog_allowed(d,oid,item):return allowed_brand(item,get(d,oid).excludedBrands)
+    g['sv_catalog_allowed']=catalog_allowed
     @app.get('/api/proposal-policy')
     def read(c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager','seller'});return get(d,u.org_id)

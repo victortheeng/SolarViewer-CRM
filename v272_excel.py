@@ -57,7 +57,9 @@ def install(app,g):
     def item(d,oid,rid):
         x=d.get(Imported,rid)
         if not x or x.org_id!=oid:raise HTTPException(404,'Material importado não encontrado.')
-        return json.loads(x.body)
+        data=json.loads(x.body)
+        if not g['sv_catalog_allowed'](d,oid,data):raise HTTPException(422,'Equipamento de marca não autorizada pela empresa.')
+        return data
     g['sv272_excel_item']=item
     @app.get('/api/sv272/excel/template')
     def template(c=Depends(ctx)):
@@ -67,6 +69,7 @@ def install(app,g):
         d,u,_=c;g['req_role'](u,{'owner','admin'});raw=await file.read(2_000_001)
         if len(raw)>2_000_000:raise HTTPException(413,'Planilha até 2 MB.')
         items=parse(raw)
+        if any(not g['sv_catalog_allowed'](d,u.org_id,x) for x in items):raise HTTPException(422,'A planilha contém marca não autorizada pela empresa.')
         for x in items:d.add(Imported(id=x['id'],org_id=u.org_id,body=json.dumps(x,ensure_ascii=False)))
         g['add_audit'](d,u,u.org_id,'quote.excel_import',{'count':len(items)});d.commit();return items
     @app.get('/api/sv272/excel/{rid}')

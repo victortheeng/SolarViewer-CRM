@@ -16,6 +16,12 @@ def test_company_policy_isolated_and_author_automatic():
     lid=record(c,'leads',{'name':'Cliente'})
     e=record(c,'equipment',{'name':'Módulo Ronma 620W','kind':'Módulo','brand':'Ronma','power':620,'price':500,'stock':20})
     good=record(c,'equipment',{'name':'Módulo Outra 620W','kind':'Módulo','brand':'Outra','power':620,'price':500,'stock':20})
+    assert {x['id'] for x in c.get('/api/v17/catalog').json()}=={good}
+    assert {x['id'] for x in c.get('/api/r/equipment').json()}=={good}
+    assert c.post('/api/v17/price-preview',json={'items':[{'equipmentId':e,'quantity':1}]}).status_code==422
+    assert c.put('/api/proposal-policy',json={'excludedBrands':[]}).status_code==200
+    assert {x['id'] for x in c.get('/api/v17/catalog').json()}=={e,good}
+    assert c.put('/api/proposal-policy',json=policy).status_code==200
     p={'leadId':lid,'kwp':6.2,'commercialVersion':2,'pricingMode':'cash','systemType':'On-grid','sizingMode':'kwp','phases':'Monofásico 220 V','deliveryCity':'Recife - PE','roofType':'Metálico','sellerName':'Outro vendedor','items':[{'equipmentId':e,'quantity':10}]}
     assert c.post('/api/v17/quotes',json=p).status_code==422
     p['items']=[{'equipmentId':good,'quantity':10}]

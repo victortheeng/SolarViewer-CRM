@@ -68,6 +68,7 @@ with sync_playwright() as p:
  page.wait_for_selector('tr:has-text("Vendedor navegador"):has-text("Sem supervisor")')
  assert not errors,errors
  print('Supervisor assignment: actual click, save, reopen and unlink OK',flush=True)
+ page.locator('.topbar [data-act=notif]').click();page.wait_for_selector('.sv354-inbox');assert page.locator('.sv354-filters').is_visible();page.locator('#modal [data-act=close]').click()
 
  # Regression: Fortlev handlers must share the CRM application scope.
  from unittest.mock import patch

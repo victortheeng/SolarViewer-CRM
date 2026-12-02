@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, StreamingResponse, JSONResponse
 from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import delete, update, create_engine, Column, String, DateTime, Text, ForeignKey, UniqueConstraint, select, func, and_, Integer, Float
+from sqlalchemy import Index, delete, update, create_engine, Column, String, DateTime, Text, ForeignKey, UniqueConstraint, select, func, and_, Integer, Float
 from sqlalchemy.exc import IntegrityError
 from advanced import ai_ready, ai_provider, ai_limit, groq_response
 from stability_v19 import task_state, cashflow
@@ -79,6 +79,7 @@ class LoginSession(Base):
     expires=Column(DateTime,nullable=False)
 class Record(Base):
     __tablename__='records'
+    __table_args__=(Index('ix_records_org_kind_updated_id','org_id','kind','updated','id'),)
     id=Column(String,primary_key=True,default=ident)
     org_id=Column(String,ForeignKey('orgs.id'),nullable=False,index=True)
     kind=Column(String(50),nullable=False,index=True)
@@ -195,6 +196,7 @@ class PlatformConfig(Base):
 from security_v15 import register
 AdminMFA=register(Base)
 Base.metadata.create_all(engine)
+next(i for i in Record.__table__.indexes if i.name=='ix_records_org_kind_updated_id').create(bind=engine,checkfirst=True)
 
 # Optional one-time first administrator enrollment from trusted server secrets.
 def bootstrap_first_admin():
@@ -308,7 +310,7 @@ def context(req:Request,d:Session=Depends(db)):
     user=d.get(User,session.user_id)
     if not user or user.active!='true': raise HTTPException(401,'Usuário inativo')
     enforce_csrf(req,session)
-    if user.role=='administrative' and req.url.path not in {'/api/auth/me','/api/auth/logout','/api/auth/change-password','/api/billing/plans'} and not req.url.path.startswith('/api/sv26/'):
+    if user.role=='administrative' and req.url.path not in {'/api/auth/me','/api/auth/logout','/api/auth/change-password','/api/billing/plans'} and not req.url.path.startswith('/api/sv26/') and req.url.path not in {'/api/notifications','/api/notifications/read'}:
         raise HTTPException(403,'Perfil administrativo: acesso restrito à documentação e contratos.')
     if req.url.path not in BILLING_ONLY_PATHS and not paid_access(d,user.org_id):
         raise HTTPException(402,'Pagamento necessário. Escolha um plano e aguarde a confirmação para acessar o CRM.')
@@ -594,11 +596,14 @@ def list_records(kind:str,q:str='',limit:int=500,offset:int=0,leadFilter:str='',
         return [sv351_public_record(kind,x,u) for x in rows[offset:offset+limit]]
     if kind=='transactions' and financeStart and financeEnd and financeStart>financeEnd:raise HTTPException(422,'Período inválido.')
     tech=kind=='workorders' and u.role=='technician'
-    if not q and not tech and not (kind=='leads' and (leadFilter or trafficOnly)) and not (kind=='transactions' and (financeFilter or financeStart or financeEnd)):return [sv351_public_record(kind,serialize(x),u) for x in d.scalars(stmt.offset(offset).limit(limit))]
+    if not q and not tech and kind!='equipment' and not (kind=='leads' and (leadFilter or trafficOnly)) and not (kind=='transactions' and (financeFilter or financeStart or financeEnd)):return [sv351_public_record(kind,serialize(x),u) for x in d.scalars(stmt.offset(offset).limit(limit))]
     result=[];skipped=0
+    from proposal_policy import allowed_brand
+    excluded=sv_proposal_policy(d,u.org_id).excludedBrands if kind=='equipment' else []
     # Apply the filters before paging; stream to bound memory and preserve Unicode search.
     for row in d.scalars(stmt.execution_options(yield_per=250)):
         x=serialize(row)
+        if kind=='equipment' and not allowed_brand(x,excluded):continue
         if kind=='leads' and trafficOnly and not sv_traffic(x):continue
         if kind=='leads' and leadFilter:
             state='lost' if x.get('stage')=='Perdido' else 'won' if x.get('stage') in ('Fechado','Ganho','Venda fechada') or x.get('leadBoard')=='converted' else 'scheduled' if x.get('leadBoard')=='scheduled' else 'active'
@@ -765,11 +770,13 @@ def dashboard(ctx=Depends(context)):
     if u.role=='technician':counts['workorders']=len(by['workorders'])
     leads=by['leads'];won=[x for x in leads if x.get('stage') in ('Fechado','Ganho','Venda fechada')]
     val=sum(money(x.get('value')) for x in won)
-    pipeline={stage:len([x for x in leads if x.get('stage')==stage]) for stage in ['Novo lead','Qualificação','Proposta','Negociação','Fechado','Perdido']}
+    from collections import Counter
+    stages=Counter('Fechado' if x.get('stage') in ('Fechado','Ganho','Venda fechada') else x.get('stage') for x in leads)
+    pipeline={stage:stages[stage] for stage in ['Novo lead','Qualificação','Proposta','Negociação','Fechado','Perdido']}
     tasks=by['tasks'];pending=[x for x in tasks if task_state(x)=='pending'];done_count=sum(task_state(x)=='done' for x in tasks);cancelled_count=sum(task_state(x)=='cancelled' for x in tasks)
     if u.role not in {'owner','admin','manager'}:
         by['transactions']=[]
-    return {'leads':len(leads),'proposals':counts.get('proposals',0),'wins':len(won),'revenue':round(val,2) if u.role in {'owner','admin','manager'} else 0,
+    return {'leads':len(leads),'proposals':counts.get('proposals',0),'wins':len(won),'revenue':round(val,2) if u.role in {'owner','admin','manager','seller'} else 0,
         'kwp':round(sum(money(x.get('kwp')) for x in won),2),'conversion':round(len(won)*100/len(leads),1) if leads else 0,
         'pipeline':pipeline,'pendingTasks':len(pending),'installations':len([x for x in by['installations'] if x.get('status')!='Concluído']),
         **cashflow(by['transactions']),
@@ -791,6 +798,7 @@ def global_search(q:str='',limit:int=18,ctx=Depends(context)):
     stmt=select(Record).where(Record.org_id==u.org_id,Record.kind.in_(allowed)).order_by(Record.updated.desc(),Record.id.desc()).execution_options(yield_per=250)
     for row in d.scalars(stmt):
         kind=row.kind;record=json.loads(row.body)
+        if kind=='equipment' and not sv_catalog_allowed(d,u.org_id,record):continue
         if kind=='workorders' and u.role=='technician' and record.get('technician') not in (u.id,u.email,u.name):continue
         searchable=' '.join(str(record.get(k,'')) for k in ('name','title','email','phone','company','city','status','stage','description','notes'))
         if phrase not in searchable.casefold():continue
@@ -1243,6 +1251,10 @@ from commercial_access import install as install_commercial_access
 install_commercial_access(globals())
 from operations_workspace import install as install_operations
 install_operations(app,globals())
+from notifications_v354 import install as install_notifications
+install_notifications(app,globals())
+from starlette.middleware.gzip import GZipMiddleware
+app.add_middleware(GZipMiddleware,minimum_size=1024,compresslevel=4)
 
 @app.middleware('http')
 async def security_headers(request:Request,call_next):
@@ -1253,14 +1265,14 @@ async def security_headers(request:Request,call_next):
     if COOKIE_SECURE:response.headers['Strict-Transport-Security']='max-age=31536000'
     if request.url.path.startswith('/api/') or response.headers.get('content-type','').startswith('text/html'):
         response.headers['Cache-Control']='no-store, max-age=0'
-    elif request.url.path in ('/static/app.js','/static/v23.css','/static/proposal-frame-277.css'):
+    elif request.url.path in ('/static/app.js','/static/v23.css','/static/proposal-frame-277.css','/static/dashboard-v354.css'):
         response.headers['Cache-Control']='no-cache, must-revalidate'
     elif request.url.path.startswith('/static/') and response.status_code in (200, 304):
         response.headers['Cache-Control']='public, max-age=300, must-revalidate'
     return response
 
 @app.get('/api/version')
-def app_version():return {'version':'277-admin-scroll'}
+def app_version():return {'version':'354-dashboard-notifications'}
 
 @app.get('/api/health')
 def health():return {'status':'ok','app':'SolarViewer CRM','at':utc().isoformat()+'Z'}
