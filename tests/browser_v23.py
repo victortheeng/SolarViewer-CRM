@@ -45,6 +45,30 @@ with sync_playwright() as p:
  browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH') or None,headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
  page=mount(browser.new_page(viewport={'width':1440,'height':1000}));page.locator('#auth-form [name=email]').fill('test@example.com');page.locator('#auth-form [name=password]').fill('S3nhasupersegura2026!');page.locator('#auth-form [type=submit]').click();page.wait_for_selector('.layout .content h1')
  page.on('dialog',lambda d:d.accept())
+ # Exercise the actual DOM event and API persistence, not merely the modal markup.
+ with server.SessionLocal() as d:
+  oid=d.query(server.Org).filter_by(slug='v16-browser').one().id
+  supervisor=server.User(org_id=oid,name='Supervisor navegador',email='supervisor-browser@example.com',password=server.PH.hash('S3nhasupersegura2026!'),role='manager')
+  seller=server.User(org_id=oid,name='Vendedor navegador',email='seller-browser@example.com',password=server.PH.hash('S3nhasupersegura2026!'),role='seller')
+  d.add_all([supervisor,seller]);d.commit();mid,sid=supervisor.id,seller.id
+ page.evaluate("location.hash='/team'")
+ row=page.locator('tr:has-text("Vendedor navegador")')
+ row.locator('[data-sv351-assign]').click()
+ page.wait_for_selector('#sv351-assign-form')
+ page.locator('#sv351-assign-form [name=supervisorId]').select_option(mid)
+ page.locator('#sv351-assign-form [type=submit]').click()
+ page.wait_for_selector('#sv351-assign-form',state='detached')
+ page.wait_for_selector('tr:has-text("Vendedor navegador"):has-text("Supervisor navegador")')
+ page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.dashboard-grid')
+ page.evaluate("location.hash='/team'");page.wait_for_selector('tr:has-text("Vendedor navegador"):has-text("Supervisor navegador")')
+ row.locator('[data-sv351-assign]').click();page.wait_for_selector('#sv351-assign-form')
+ assert page.locator('#sv351-assign-form [name=supervisorId]').input_value()==mid
+ page.locator('#sv351-assign-form [name=supervisorId]').select_option('')
+ page.locator('#sv351-assign-form [type=submit]').click();page.wait_for_selector('#sv351-assign-form',state='detached')
+ page.wait_for_selector('tr:has-text("Vendedor navegador"):has-text("Sem supervisor")')
+ assert not errors,errors
+ print('Supervisor assignment: actual click, save, reopen and unlink OK',flush=True)
+
  # Regression: Fortlev handlers must share the CRM application scope.
  from unittest.mock import patch
  from fortlev_catalog import PartnerAPI

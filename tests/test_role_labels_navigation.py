@@ -49,7 +49,7 @@ def test_prospecting_is_last_in_commercial_menu():
     menu = next(line for line in APP.splitlines() if "['COMERCIAL',[" in line)
     ids = re.findall(r"\['([^']+)','[^']+'\]", menu)
     assert ids == ['leads','pipeline','proposals','calendar','solarcalc','marketplace','prospecting']
-    assert "app.js?v=352-commercial-teams" in (ROOT / 'static/index.html').read_text(encoding='utf-8')
+    assert "app.js?v=353-supervisor-fix" in (ROOT / 'static/index.html').read_text(encoding='utf-8')
 
 @pytest.mark.parametrize('role,label', ROLES)
 def test_create_login_and_permissions(role,label):
