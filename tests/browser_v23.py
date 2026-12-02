@@ -279,6 +279,12 @@ with sync_playwright() as p:
  page.locator('.sv359-mobile-nav [data-act=notif]').click();page.wait_for_selector('.sv354-inbox');page.locator('#modal [data-act=close]').click()
  page.locator('.sv359-mobile-nav [data-act=menu]').click();assert page.locator('#side').evaluate("e=>e.classList.contains('mobile-open')");page.locator('#side .close-mobile').click()
  page.screenshot(path=str(root/'test-previews'/'mobile_dashboard_reference.png'))
+ finance=page.locator('.dashboard-grid>.panel').filter(has=page.locator('.finance-snap'))
+ assert finance.locator('h2').first.inner_text().strip()=='Financeiro'
+ assert finance.locator('a[href="#/transactions"]').inner_text().strip()=='Financeiro'
+ assert finance.locator('.v17-panel-controls').count()==0
+ assert finance.locator('.finance-snap strong').count()==3
+ print('Finance dashboard: clean labels, no reorder arrows, values preserved',flush=True)
  print('Mobile reference dashboard and bottom navigation OK',flush=True)
  page.set_viewport_size({'width':1440,'height':1000})
  page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.dashboard-grid')
