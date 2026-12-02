@@ -56,7 +56,10 @@ def test_personal_area_and_contract_handoff():
     assert any(x['title']=='Tarefa avulsa delegada' for x in inbox(seller)['items'])
     assert not any(x['title'] in ('Tarefa do vendedor','Tarefa avulsa delegada') for x in inbox(manager)['items'])
     assert any(x['title']=='Tarefa do técnico' for x in inbox(tech)['items'])
-    assert not any(x['title']=='Tarefa do técnico' for x in inbox(owner)['items'])
+    assert {'Tarefa do técnico','Tarefa do vendedor','Tarefa avulsa delegada'} <= {x['title'] for x in inbox(owner)['items']}
+    assert any(x['category']=='Documentação' for x in inbox(owner)['items'])
+    other,_,_=account()
+    assert not any(x['title'] in ('Tarefa do técnico','Tarefa do vendedor','Tarefa avulsa delegada') for x in inbox(other)['items'])
     assert any(x['category']=='Financeiro' for x in inbox(owner)['items'])
     assert not any(x['category']=='Financeiro' for x in inbox(manager)['items'])
     # Advance the test workflow; no real documents are used.
@@ -69,7 +72,8 @@ def test_personal_area_and_contract_handoff():
     assert 'Contrato' in notice['detail'] and data['pending']>=1
     assert not any(x['category']=='Documentação' for x in inbox(seller)['items'])
     assert not any(x['category']=='Documentação' for x in inbox(manager)['items'])
-    assert not any(x['category']=='Documentação' for x in inbox(owner)['items'])
+    assert any(x['id']==notice['id'] for x in inbox(owner)['items'])
     assert admin.post('/api/notifications/read',json={'ids':[notice['id']]}).status_code==200
     updated=inbox(admin);assert updated['pending']==data['pending']
     assert next(x for x in updated['items'] if x['id']==notice['id'])['read']
+    assert not next(x for x in inbox(owner)['items'] if x['id']==notice['id'])['read']

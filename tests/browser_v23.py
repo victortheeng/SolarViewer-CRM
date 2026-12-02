@@ -69,8 +69,8 @@ with sync_playwright() as p:
  assert not errors,errors
  print('Supervisor assignment: actual click, save, reopen and unlink OK',flush=True)
  with server.SessionLocal() as d:
-  d.add(server.Record(org_id=oid,kind='tasks',body=json.dumps({'title':'Pendência do navegador','due':server.business_day(),'assignedTo':'Cliente teste'})));d.commit()
- page.locator('.topbar .logged [data-act=notif]').click();page.wait_for_selector('.sv354-inbox');assert page.locator('.sv354-filters').is_visible();page.wait_for_selector('.sv354-notice:has-text("Pendência do navegador")');assert '1 pendência' in page.locator('.topbar .logged [data-sv273-notif]').text_content()
+  d.add(server.Record(org_id=oid,kind='tasks',body=json.dumps({'title':'Pendência do navegador','due':server.business_day(),'assignedTo':'Vendedor navegador'})));d.commit()
+ page.locator('.topbar .logged [data-act=notif]').click();page.wait_for_selector('.sv354-inbox');assert page.locator('.sv354-filters').is_visible();assert 'Toda a empresa' in page.locator('.sv354-inbox-head').text_content();page.wait_for_selector('.sv354-notice:has-text("Pendência do navegador")');assert '1 pendência' in page.locator('.topbar .logged [data-sv273-notif]').text_content()
  page.locator('.sv354-notice:has-text("Pendência do navegador") [data-sv354-read]').click();page.wait_for_selector('.sv354-notice:has-text("Pendência do navegador"):has-text("Lida")');assert '1 pendência' in page.locator('.topbar .logged [data-sv273-notif]').text_content();page.locator('#modal [data-act=close]').click()
  page.evaluate("location.hash='/settings'");page.wait_for_selector('.settings-grid');assert not page.get_by_text('Testar e ativar confetes',exact=False).count()
  page.evaluate("location.hash='/proposals'");page.wait_for_selector('.v23-cards');assert not page.locator('[data-sv270-demo]').count()

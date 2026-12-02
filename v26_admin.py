@@ -203,11 +203,13 @@ def install(app,g):
     @app.get('/api/sv26/notifications')
     def notifications(c=Depends(ctx)):
         d,u,_=c;role(u,commercial);out=[]
-        # The administrative queue belongs exclusively to documentation staff.
-        # Before handoff, notify only the customer owner, not every manager.
+        # The company owner oversees both queues. Other users receive only
+        # their own commercial intake or the documentation department queue.
         for contract,x,m in d.execute(select(R,Case,Workflow).join(Case,Case.id==R.id).outerjoin(Workflow,Workflow.id==Case.id).where(R.org_id==u.org_id,R.kind=='contracts',Case.org_id==u.org_id,Case.released.is_(None)).order_by(R.updated.desc())):
             submitted=bool(m and m.submitted)
-            if u.role=='administrative':
+            if u.role=='owner':
+                pass
+            elif u.role=='administrative':
                 if not submitted:continue
             else:
                 if submitted:continue

@@ -63,6 +63,7 @@ def test_team_isolation_and_costs():
     assert r.status_code==201,r.text
     rid=r.json()['id']
     assert any(x['category']=='Descontos' for x in manager.get('/api/notifications').json()['items'])
+    assert any(x['category']=='Descontos' and x['pending'] for x in owner.get('/api/notifications').json()['items'])
     assert not any(x['category']=='Descontos' for x in manager2.get('/api/notifications').json()['items'])
     assert seller.post('/api/v17/quotes/'+qid+'/share',json={}).status_code==409
     assert not other.get('/api/v17/discount-requests').json()
@@ -73,6 +74,7 @@ def test_team_isolation_and_costs():
     assert seller.post('/api/v17/discount-requests/'+rid+'/decision',json={'approve':True}).status_code==403
     assert manager.post('/api/v17/discount-requests/'+rid+'/decision',json={'approve':True}).status_code==200
     assert any('Desconto aprovado' in x['detail'] for x in seller.get('/api/notifications').json()['items'])
+    assert any('Desconto aprovado' in x['detail'] and not x['pending'] for x in owner.get('/api/notifications').json()['items'])
     updated=seller.get('/api/v17/quotes/'+qid).json()
     assert updated['price']<q['price']
     assert manager.post('/api/v17/discount-requests/'+rid+'/decision',json={'approve':True}).status_code==409

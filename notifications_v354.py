@@ -46,7 +46,9 @@ def install(app,g):
                 if not day or day>horizon or not predicate(x):continue
                 if r.kind=='appointments' and day<today:continue
                 assigned=next((x.get(k) for k in ('assignedTo','technician','technicalOwner','owner') if x.get(k)),None)
-                if r.kind=='leads':
+                if u.role=='owner':
+                    pass  # The company owner oversees every responsible user in this tenant.
+                elif r.kind=='leads':
                     # A supervisor sees follow-ups from the team, a seller only their own.
                     if u.role!='manager' and not own(x):continue
                 elif r.kind in ('tasks','appointments'):
@@ -68,8 +70,8 @@ def install(app,g):
             for n in g['sv354_admin_notices'](c):add((n['id'],n['message']),n['route'],'Documentação',n['name'],today,n['message'],'high')
         if u.role in {'owner','admin','manager','seller'}:
             for x in g['sv354_discount_notices'](c):
-                if x['status']=='pending' and u.role=='manager':label='Desconto aguardando sua aprovação'
-                elif x['status'] in ('approved','rejected') and u.role=='seller':label='Desconto aprovado' if x['status']=='approved' else 'Desconto reprovado'
+                if x['status']=='pending' and u.role in ('owner','manager'):label='Desconto aguardando aprovação do supervisor' if u.role=='owner' else 'Desconto aguardando sua aprovação'
+                elif x['status'] in ('approved','rejected') and u.role in ('owner','seller'):label='Desconto aprovado' if x['status']=='approved' else 'Desconto reprovado'
                 else:continue
                 day=(x.get('decidedAt') or x['created'])[:10]
                 if x['status']!='pending' and day<(date.fromisoformat(today)-timedelta(days=30)).isoformat():continue
