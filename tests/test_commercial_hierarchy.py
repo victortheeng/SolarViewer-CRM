@@ -64,6 +64,9 @@ def test_team_isolation_and_costs():
     assert owner.get('/api/v17/quotes/'+qid).json()['costBreakdown']['logistics']==100
     assert q['price']==750
     assert other.get('/api/v17/quotes/'+qid).status_code==404
+    assert [x['id'] for x in seller.get('/api/r/proposals',params={'q':'Cliente A'}).json()]==[qid]
+    assert seller.get('/api/r/proposals',params={'q':'Cliente B'}).json()==[]
+    assert seller.get('/api/r/proposals',params={'q':'cost'}).json()==[]
     r=seller.post('/api/v17/quotes/'+qid+'/discount-request',json={'percent':1,'reason':'Negociação com cliente'})
     assert r.status_code==201,r.text
     rid=r.json()['id']

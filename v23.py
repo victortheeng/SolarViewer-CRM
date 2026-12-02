@@ -129,7 +129,7 @@ def install(app,g):
     @app.post('/api/v23/leads/{rid}/contact')
     def contact(rid:str,b:Contact,c=Depends(ctx)):
         d,u,_=c;role(u,commercial);r=get(d,u.org_id,'leads',rid);old=json.loads(r.body)
-        if old.get('stage') in ('Perdido','Fechado'):raise HTTPException(409,'Reative o lead antes de registrar contato.')
+        if old.get('stage') in ('Perdido','Fechado','Ganho','Venda fechada'):raise HTTPException(409,'Reative o lead antes de registrar contato.')
         if not b.situation.strip():raise HTTPException(422,'Informe a situação atual.')
         timestamp=utc().isoformat()+'Z';data={'lastContactAt':timestamp,'situation':b.situation.strip(),'next_contact':str(b.next_contact) if b.next_contact else ''}
         d.add(R(org_id=u.org_id,kind='notes',body=json.dumps({'leadId':rid,'content':b.channel+' — '+b.situation.strip(),'author':u.name,'date':g['business_day']()},ensure_ascii=False)))
@@ -139,11 +139,13 @@ def install(app,g):
         d,u,_=c
         if not b.reason.strip():raise HTTPException(422,'Informe o motivo do arquivamento.')
         role(u,commercial);r=get(d,u.org_id,'leads',rid)
-        if json.loads(r.body).get('stage')=='Fechado':raise HTTPException(409,'Venda concluída não pode ser arquivada como oportunidade. Preserve o histórico da venda.')
+        if json.loads(r.body).get('stage') in ('Fechado','Ganho','Venda fechada'):raise HTTPException(409,'Venda concluída não pode ser arquivada como oportunidade. Preserve o histórico da venda.')
         return update_lead(d,u,rid,{'stage':'Perdido','lossReason':b.reason.strip(),'lostAt':utc().isoformat()+'Z'},'leads.lost')
     @app.post('/api/v23/leads/{rid}/reactivate')
     def reactivate(rid:str,c=Depends(ctx)):
-        d,u,_=c;return update_lead(d,u,rid,{'stage':'Novo lead','pipelinePhase':'initial','lossReason':'','lostAt':'','leadBoard':'active','situation':'Lead reativado; contato ainda não registrado.'},'leads.reactivate')
+        d,u,_=c;role(u,commercial);r=get(d,u.org_id,'leads',rid)
+        if json.loads(r.body).get('stage')!='Perdido':raise HTTPException(409,'Somente leads arquivados podem ser reativados.')
+        return update_lead(d,u,rid,{'stage':'Novo lead','pipelinePhase':'initial','lossReason':'','lostAt':'','leadBoard':'active','situation':'Lead reativado; contato ainda não registrado.'},'leads.reactivate')
     # Preserve the legacy stage used by the approved dashboard and other modules.
     def phase(x,delivered):
         if x.get('stage') in ('Fechado','Ganho','Venda fechada'):return 'sold'

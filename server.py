@@ -592,8 +592,15 @@ def list_records(kind:str,q:str='',limit:int=500,offset:int=0,leadFilter:str='',
     stmt=select(Record).where(Record.org_id==u.org_id,Record.kind==kind).order_by(Record.updated.desc(),Record.id.desc())
     if kind=='proposals':
         rows=[serialize(r) for r in d.scalars(stmt)];rows.sort(key=lambda x:x.get('status') in ('Aprovada','Vendida','Recusada','Cancelada'))
-        if q:rows=[x for x in rows if q in json.dumps(x,ensure_ascii=False).casefold()]
-        return [sv351_public_record(kind,x,u) for x in rows[offset:offset+limit]]
+        # Resolve linked clients independently of the leads screen's pagination.
+        ids=sorted({x['leadId'] for x in rows if x.get('leadId')})
+        names={}
+        for i in range(0,len(ids),400):
+            names.update((r.id,json.loads(r.body).get('name','')) for r in d.scalars(select(Record).where(Record.org_id==u.org_id,Record.kind=='leads',Record.id.in_(ids[i:i+400]))))
+        visible=[sv351_public_record(kind,{**x,'clientName':names.get(x.get('leadId'),'')},u) for x in rows]
+        # Search only values this user is allowed to see, including the client name.
+        if q:visible=[x for x in visible if q in json.dumps(x,ensure_ascii=False).casefold()]
+        return visible[offset:offset+limit]
     if kind=='transactions' and financeStart and financeEnd and financeStart>financeEnd:raise HTTPException(422,'Período inválido.')
     tech=kind=='workorders' and u.role=='technician'
     if not q and not tech and kind!='equipment' and not (kind=='leads' and (leadFilter or trafficOnly)) and not (kind=='transactions' and (financeFilter or financeStart or financeEnd)):return [sv351_public_record(kind,serialize(x),u) for x in d.scalars(stmt.offset(offset).limit(limit))]
@@ -667,6 +674,7 @@ def edit_record(kind:str,rid:str,body:DataBody,ctx=Depends(context)):
     if kind=='contracts' and sv273_has_case(d,u.org_id,kind,rid):raise HTTPException(409,'Use o processo administrativo para alterar o contrato vinculado.')
     old=json.loads(row.body)
     incoming=clean(kind,body.data,partial=True)
+    if kind=='leads' and old.get('stage') in ('Fechado','Ganho','Venda fechada') and 'stage' in incoming and incoming['stage']!=old['stage']:raise HTTPException(409,'Venda concluída; preserve o histórico financeiro.')
     if kind=='leads' and u.role=='seller' and incoming.get('stage') in ('Fechado','Ganho','Venda fechada') and incoming.get('stage')!=old.get('stage'):raise HTTPException(403,'O supervisor confirma a venda.')
     if kind=='purchases' and 'transactionId' in incoming and incoming['transactionId']!=old.get('transactionId'):raise HTTPException(422,'Vínculo financeiro gerado pelo sistema.')
     if kind=='transactions' and ('purchaseId' in incoming and incoming['purchaseId']!=old.get('purchaseId') or old.get('purchaseId') and any(old.get(k)!=v for k,v in incoming.items() if k not in ('due','method','bankAccount'))):raise HTTPException(409,'Lançamento de compra vinculado; use a baixa financeira.')

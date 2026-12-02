@@ -25,6 +25,10 @@ def test_new_pipeline_lifecycle_and_isolation():
     assert move('sent').status_code==200;assert phase()=='sent'
     assert c.post(f'/api/v23/proposals/{rid}/sold',json={}).status_code==200;assert phase()=='sold'
     assert move('initial').status_code==409
+    assert c.post(f'/api/v23/leads/{lid}/reactivate',json={}).status_code==409
+    assert c.post(f'/api/v23/leads/{lid}/lost',json={'reason':'Teste'}).status_code==409
+    assert c.patch(f'/api/r/leads/{lid}',json={'data':{'stage':'Novo lead'}}).status_code==409
+    assert phase()=='sold'
     assert c.get('/api/v23/finance').json()['receivable']==2000
     assert c.get('/api/dashboard').json()['pipeline']['Fechado']==1
 
@@ -38,3 +42,27 @@ def test_origin_routes_only_door_to_door_directly_to_pipeline():
     assert pipeline[door]=='initial'
     assert set(normal)<=board
     assert not set(normal)&pipeline.keys()
+
+
+def test_cannot_confirm_delivery_of_cancelled_or_expired_quote():
+    from datetime import timedelta
+    from sqlalchemy import text
+    import server
+    c,oid,_=account()
+    lid=record(c,'leads',{'name':'Cliente que não recebeu'})
+    eq=record(c,'equipment',{'name':'Painel','price':500,'stock':10})
+    def quote():
+        q=c.post('/api/v17/quotes',json={'leadId':lid,'kwp':3,'items':[{'equipmentId':eq,'quantity':4}]})
+        assert q.status_code==201,q.text
+        return q.json()['id']
+    cancelled=quote()
+    assert c.patch('/api/r/proposals/'+cancelled,json={'data':{'status':'Cancelada'}}).status_code==200
+    assert c.post(f'/api/v23/proposals/{cancelled}/delivered',json={}).status_code==409
+    expired=quote()
+    with server.SessionLocal() as d:
+        d.execute(text('UPDATE v23_quote_activity SET expires=:expiry WHERE id=:id AND org_id=:org'),{'expiry':server.utc()-timedelta(days=1),'id':expired,'org':oid})
+        d.commit()
+    assert c.post(f'/api/v23/proposals/{expired}/delivered',json={}).status_code==409
+    assert next(x for x in c.get('/api/v23/pipeline').json()['rows'] if x['id']==lid)['pipelineStage']=='initial'
+    assert c.post(f'/api/v23/proposals/{expired}/renew',json={}).status_code==200
+    assert c.post(f'/api/v23/proposals/{expired}/delivered',json={}).status_code==200
