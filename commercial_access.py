@@ -53,6 +53,7 @@ def install(g):
         users=d.scalars(select(U).where(U.org_id==u.org_id)).all()
         counts=Counter(x.name for x in users)
         names={x.name for x in users if x.id in ids and counts[x.name]==1}
+        names.update(x.email for x in users if x.id in ids)
         d.info['sv351_scope']=(u.org_id,tuple(ids),tuple(names))
     @event.listens_for(Session,'do_orm_execute')
     def scoped_queries(state):
@@ -74,7 +75,7 @@ def install(g):
         link=field(table,'leadId');proposal_link=field(table,'proposalId')
         proposals=table.alias('sv351_visible_proposals')
         proposal_ids=select(proposals.c.id).where(proposals.c.org_id==oid,proposals.c.kind=='proposals',field(proposals,'leadId').in_(lead_ids))
-        linked=or_(link.in_(lead_ids),and_(blank(link),proposal_link.in_(proposal_ids)),and_(blank(link),blank(proposal_link),or_(own(table,['owner','assignedTo','author','sellerId']),field(table,'sellerUserId').in_(ids))))
+        linked=or_(link.in_(lead_ids),and_(blank(link),proposal_link.in_(proposal_ids)),and_(blank(link),blank(proposal_link),or_(own(table,['owner','assignedTo','author','sellerId']),field(table,'sellerUserId').in_(ids),and_(table.c.kind.in_(('tasks','appointments')),or_(field(table,'assignedTo').in_(ids),field(table,'assignedTo').in_(names))))))
         visible=or_(not_(table.c.kind.in_(SCOPED)),and_(table.c.kind=='leads',own(table,['owner'])),and_(table.c.kind!='leads',linked))
         # Apply to every ORM Record query, including lists, counts, lookups, exports and joined reports.
         state.statement=state.statement.options(with_loader_criteria(R,visible,include_aliases=True))

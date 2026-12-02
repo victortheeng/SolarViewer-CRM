@@ -43,6 +43,7 @@ def test_personal_area_and_contract_handoff():
     eid=record(owner,'equipment',{'name':'Módulo','price':500,'stock':10})
     _,result=sale(owner,lid,eid)
     record(owner,'tasks',{'title':'Tarefa do vendedor','due':today,'assignedTo':'Vendedor avisos','leadId':lid})
+    record(owner,'tasks',{'title':'Tarefa avulsa delegada','due':today,'assignedTo':'Vendedor avisos'})
     record(owner,'tasks',{'title':'Tarefa do técnico','due':today,'assignedTo':'Técnico avisos'})
     record(owner,'transactions',{'name':'Conta a pagar teste','type':'Saída','amount':100,'due':today})
     def inbox(c):
@@ -52,7 +53,8 @@ def test_personal_area_and_contract_handoff():
     assert not any(x['category']=='Documentação' for x in inbox(manager)['items'])
     assert not any(x['category']=='Documentação' for x in inbox(admin)['items'])
     assert any(x['title']=='Tarefa do vendedor' for x in inbox(seller)['items'])
-    assert not any(x['title']=='Tarefa do vendedor' for x in inbox(manager)['items'])
+    assert any(x['title']=='Tarefa avulsa delegada' for x in inbox(seller)['items'])
+    assert not any(x['title'] in ('Tarefa do vendedor','Tarefa avulsa delegada') for x in inbox(manager)['items'])
     assert any(x['title']=='Tarefa do técnico' for x in inbox(tech)['items'])
     assert not any(x['title']=='Tarefa do técnico' for x in inbox(owner)['items'])
     assert any(x['category']=='Financeiro' for x in inbox(owner)['items'])
