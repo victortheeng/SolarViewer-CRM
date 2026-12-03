@@ -43,6 +43,32 @@ def mount(page,admin=False):
  return page
 with sync_playwright() as p:
  browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH') or None,headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
+ # Public landing: CTA contrast, no predefined plans, legacy links and mobile layout.
+ public=mount(browser.new_page(viewport={'width':1440,'height':1000},reduced_motion='reduce'))
+ public.wait_for_selector('#auth-form')
+ public.evaluate("location.hash='/'")
+ public.wait_for_selector('#inicio')
+ cta=public.locator('#inicio .v8-hero-actions .btn.primary')
+ assert cta.inner_text()=='Falar com a gente'
+ assert cta.evaluate("el=>getComputedStyle(el).color")=='rgb(75, 40, 126)'
+ assert cta.evaluate("el=>getComputedStyle(el).backgroundColor")=='rgb(255, 255, 255)'
+ plans=public.locator('#planos')
+ assert plans.get_by_role('heading',name='Montaremos o plano ideal para você.').count()==1
+ assert plans.get_by_role('link',name='Conversar com a gente').count()==1
+ assert not any(x in plans.inner_text() for x in ('Starter','Business','Até 3 usuários','Até 12 usuários','Até 60 usuários'))
+ assert plans.locator('a[href*="plano="]').count()==0
+ public.set_viewport_size({'width':375,'height':812})
+ assert cta.is_visible()
+ assert cta.evaluate("el=>el.getBoundingClientRect().right<=innerWidth")
+ cta.click()
+ public.wait_for_selector('.checkout-heading h1')
+ assert public.locator('.checkout-heading h1').inner_text()=='Vamos montar o plano ideal para você.'
+ public.evaluate("location.hash='/contratar?plano=starter'")
+ public.wait_for_function("document.querySelector('.checkout-heading h1')?.textContent==='Vamos montar o plano ideal para você.'")
+ assert not public.locator('.checkout-heading').get_by_text('starter',exact=False).count()
+ public.close()
+ assert not errors,errors
+ print('Public landing: CTA contrast, custom plan, contact route and mobile OK',flush=True)
  page=mount(browser.new_page(viewport={'width':1440,'height':1000}));page.locator('#auth-form [name=email]').fill('test@example.com');page.locator('#auth-form [name=password]').fill('S3nhasupersegura2026!');page.locator('#auth-form [type=submit]').click();page.wait_for_selector('.layout .content h1')
  page.on('dialog',lambda d:d.accept())
  # Exercise the actual DOM event and API persistence, not merely the modal markup.
