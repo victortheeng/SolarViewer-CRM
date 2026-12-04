@@ -1,357 +1,44 @@
-import os,sys,tempfile,json,base64
+"""Isolated external release probe; never merge this branch."""
+import hashlib,json,time,urllib.request,urllib.error
 from pathlib import Path
-from datetime import date,timedelta
-from urllib.parse import urlsplit
-from cryptography.fernet import Fernet
 from playwright.sync_api import sync_playwright
-from fastapi.testclient import TestClient
-root=Path(__file__).resolve().parents[1];os.chdir(root);tmp=tempfile.TemporaryDirectory();os.environ['DATABASE_URL']='sqlite:///'+tmp.name+'/test.db';os.environ['COOKIE_SECURE']='false';os.environ['APP_ENCRYPTION_KEY']=Fernet.generate_key().decode();sys.path.insert(0,str(root));import server
-with server.SessionLocal() as d:
- o=server.Org(name='Empresa de teste',slug='v16-browser',plan='starter');d.add(o);d.flush();d.add(server.User(org_id=o.id,name='Cliente teste',email='test@example.com',password=server.PH.hash('S3nhasupersegura2026!'),role='owner'));d.add(server.ManualSubscription(org_id=o.id,plan='starter',status='ACTIVE',valid_until=(date.today()+timedelta(days=90)).isoformat()));d.add(server.PlatformAdmin(email='admin@example.com',password=server.PH.hash('Admin-seguro-teste-2026!')));d.add(server.Record(org_id=o.id,kind='equipment',body=json.dumps({'name':'Módulo teste 550 W','price':500,'stock':20,'kind':'Módulo','power':550})));d.commit()
-(root/"test-previews").mkdir(exist_ok=True)
-import municipios_v21,v21,regional_grid
-regional_grid.distributor_candidates=lambda code:['Neoenergia Pernambuco']
-municipios_v21.ROOT=Path(tmp.name);(Path(tmp.name)/'data').mkdir();(Path(tmp.name)/'data'/'municipios.csv').write_text('codigo_ibge,nome,latitude,longitude,capital,codigo_uf\n2611606,Recife,-8.05,-34.9,1,26\n2609600,Olinda,-8.01,-34.85,0,26\n',encoding='utf-8')
-v21.fetch_power=lambda lat,lon:{'ANN':5.2,**{m:5 for m in v21.MONTHS}}
-with server.SessionLocal() as d:
- oid=d.query(server.Org).filter_by(slug='v16-browser').one().id
- from datetime import timedelta
- d.add(server.Record(org_id=oid,kind='leads',body=json.dumps({'name':'Cliente antigo V22','city':'Recife','state':'PE','consumption':500,'source':'Tráfego pago'}),updated=server.utc()-timedelta(days=10),created=server.utc()-timedelta(days=10)))
- d.add_all([server.Record(org_id=oid,kind='leads',body=json.dumps({'name':f'Cliente comum {i:03d}','source':'Tráfego pago'})) for i in range(120)]);d.commit()
-
-errors=[]
-def mount(page,admin=False):
- client=TestClient(server.app,base_url='http://testserver');page.set_default_timeout(6000);page.on('pageerror',lambda e:errors.append(str(e)))
- def bridge(path,method,headers,body):
-  r=client.request(method,path,headers=headers,content=body);return {'status':r.status_code,'body':r.text,'type':r.headers.get('content-type','application/json')}
- page.expose_function('svTestBridge',bridge)
- page.evaluate("""()=>{const store={};Object.defineProperty(window,'localStorage',{value:{getItem:k=>store[k]??null,setItem:(k,v)=>store[k]=String(v),removeItem:k=>delete store[k]}});window.fetch=async(path,opts={})=>{const r=await window.svTestBridge(String(path),opts.method||'GET',opts.headers||{},opts.body||null);return new Response(r.body,{status:r.status,headers:{'Content-Type':r.type}})}}""")
- if not admin:page.evaluate("location.hash='/entrar'")
- from bs4 import BeautifulSoup
- soup=BeautifulSoup((root/'static'/('admin.html' if admin else 'index.html')).read_text(),'html.parser')
- scripts=[]
- for script in soup.find_all('script'):
-  if script.get('src'):scripts.append((root/script['src'].split('?')[0].lstrip('/')).read_text())
-  else:scripts.append(script.string or '')
-  script.decompose()
- for link in soup.find_all('link'):
-  if link.get('rel')==['stylesheet']:
-   style=soup.new_tag('style');style.string=(root/link['href'].split('?')[0].lstrip('/')).read_text().replace('/static/noise-v18.png','data:image/png;base64,'+base64.b64encode((root/'static/noise-v18.png').read_bytes()).decode());link.replace_with(style)
-  else:link.decompose()
- page.set_content(str(soup),wait_until="domcontentloaded")
- for script in scripts:page.add_script_tag(content=script)
- return page
-with sync_playwright() as p:
- browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH') or None,headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
- # Public landing: CTA contrast, no predefined plans, legacy links and mobile layout.
- public=mount(browser.new_page(viewport={'width':1440,'height':1000},reduced_motion='reduce'))
- public.wait_for_selector('#auth-form')
- assert public.locator('.sv-auth-preview').is_visible()
- assert not public.locator('.auth-art').count()
- pw=public.locator('#auth-form [name=password]')
- pw.fill('example-password')
- toggle=public.locator('[data-act=auth-password-toggle]')
- toggle.click()
- assert pw.get_attribute('type')=='text' and toggle.get_attribute('aria-pressed')=='true'
- toggle.click()
- assert pw.get_attribute('type')=='password' and pw.input_value()=='example-password'
- assert not public.locator('#auth-form [name=company]').is_visible()
- public.locator('.sv-auth-company summary').click()
- assert public.locator('#auth-form [name=company]').is_visible()
- public.locator('.sv-auth-company summary').click()
- public.set_viewport_size({'width':375,'height':812})
- assert public.locator('.sv-auth-mobile-brand').is_visible()
- assert not public.locator('.auth-panel').is_visible()
- assert public.locator('#auth-form [type=submit]').is_visible()
- assert public.evaluate("document.documentElement.scrollWidth<=innerWidth")
- public.set_viewport_size({'width':1440,'height':1000})
- public.evaluate("location.hash='/cadastro?convite=12345678901234567890123456789012'")
- public.wait_for_selector('#auth-form [name=invite]')
- assert public.locator('#auth-form [name=invite]').input_value()=='12345678901234567890123456789012'
- assert public.locator('#auth-form [name=password]').get_attribute('minlength')=='12'
- assert public.locator('#auth-form [name=name]').is_visible()
- public.evaluate("location.hash='/'")
- public.wait_for_selector('#inicio')
- cta=public.locator('#inicio .v8-hero-actions .btn.primary')
- assert cta.inner_text()=='Falar com a gente'
- assert cta.evaluate("el=>getComputedStyle(el).color")=='rgb(75, 40, 126)'
- assert cta.evaluate("el=>getComputedStyle(el).backgroundColor")=='rgb(255, 255, 255)'
- plans=public.locator('#planos')
- assert plans.get_by_role('heading',name='Montaremos o plano ideal para você.').count()==1
- assert plans.get_by_role('link',name='Conversar com a gente').count()==1
- assert not any(x in plans.inner_text() for x in ('Starter','Business','Até 3 usuários','Até 12 usuários','Até 60 usuários'))
- assert plans.locator('a[href*="plano="]').count()==0
- public.set_viewport_size({'width':375,'height':812})
- assert cta.is_visible()
- assert cta.evaluate("el=>el.getBoundingClientRect().right<=innerWidth")
- cta.click()
- public.wait_for_selector('.checkout-heading h1')
- assert public.locator('.checkout-heading h1').inner_text()=='Vamos montar o plano ideal para você.'
- public.evaluate("location.hash='/contratar?plano=starter'")
- public.wait_for_function("document.querySelector('.checkout-heading h1')?.textContent==='Vamos montar o plano ideal para você.'")
- assert not public.locator('.checkout-heading').get_by_text('starter',exact=False).count()
- public.close()
- assert not errors,errors
- print('Public landing: CTA contrast, custom plan, contact route and mobile OK',flush=True)
- page=mount(browser.new_page(viewport={'width':1440,'height':1000}));page.locator('#auth-form [name=email]').fill('test@example.com');page.locator('#auth-form [name=password]').fill('S3nhasupersegura2026!');page.locator('#auth-form [type=submit]').click();page.wait_for_selector('.layout .content h1')
- page.on('dialog',lambda d:d.accept())
- # Exercise the actual DOM event and API persistence, not merely the modal markup.
- with server.SessionLocal() as d:
-  oid=d.query(server.Org).filter_by(slug='v16-browser').one().id
-  supervisor=server.User(org_id=oid,name='Supervisor navegador',email='supervisor-browser@example.com',password=server.PH.hash('S3nhasupersegura2026!'),role='manager')
-  seller=server.User(org_id=oid,name='Vendedor navegador',email='seller-browser@example.com',password=server.PH.hash('S3nhasupersegura2026!'),role='seller')
-  d.add_all([supervisor,seller]);d.commit();mid,sid=supervisor.id,seller.id
- page.evaluate("location.hash='/team'")
- row=page.locator('tr:has-text("Vendedor navegador")')
- row.locator('[data-sv351-assign]').click()
- page.wait_for_selector('#sv351-assign-form')
- page.locator('#sv351-assign-form [name=supervisorId]').select_option(mid)
- page.locator('#sv351-assign-form [type=submit]').click()
- page.wait_for_selector('#sv351-assign-form',state='detached')
- page.wait_for_selector('tr:has-text("Vendedor navegador"):has-text("Supervisor navegador")')
- page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.dashboard-grid')
- page.evaluate("location.hash='/team'");page.wait_for_selector('tr:has-text("Vendedor navegador"):has-text("Supervisor navegador")')
- row.locator('[data-sv351-assign]').click();page.wait_for_selector('#sv351-assign-form')
- assert page.locator('#sv351-assign-form [name=supervisorId]').input_value()==mid
- page.locator('#sv351-assign-form [name=supervisorId]').select_option('')
- page.locator('#sv351-assign-form [type=submit]').click();page.wait_for_selector('#sv351-assign-form',state='detached')
- page.wait_for_selector('tr:has-text("Vendedor navegador"):has-text("Sem supervisor")')
- assert not errors,errors
- print('Supervisor assignment: actual click, save, reopen and unlink OK',flush=True)
- with server.SessionLocal() as d:
-  d.add(server.Record(org_id=oid,kind='tasks',body=json.dumps({'title':'Pendência do navegador','due':server.business_day(),'assignedTo':'Vendedor navegador'})));d.commit()
- page.locator('.topbar .logged [data-act=notif]').click();page.wait_for_selector('.sv354-inbox');assert page.locator('.sv354-filters').is_visible();assert 'Toda a empresa' in page.locator('.sv354-inbox-head').text_content();page.wait_for_selector('.sv354-notice:has-text("Pendência do navegador")');assert '1 pendência' in page.locator('.topbar .logged [data-sv273-notif]').text_content()
- page.locator('.sv354-notice:has-text("Pendência do navegador") [data-sv354-read]').click();page.wait_for_selector('.sv354-notice:has-text("Pendência do navegador"):has-text("Lida")');assert '1 pendência' in page.locator('.topbar .logged [data-sv273-notif]').text_content();page.locator('#modal [data-act=close]').click()
- page.evaluate("location.hash='/settings'");page.wait_for_selector('.settings-grid');assert not page.get_by_text('Testar e ativar confetes',exact=False).count()
- page.evaluate("location.hash='/proposals'");page.wait_for_selector('.v23-cards');assert not page.locator('[data-sv270-demo]').count()
- print('Personal pending indicator under user, read persistence and test controls removed OK',flush=True)
-
- # Regression: Fortlev handlers must share the CRM application scope.
- from unittest.mock import patch
- from fortlev_catalog import PartnerAPI
- def mock_login(self):
-  self.token='browser-mock';self.city={'distribution_center':'cd'}
- def mock_pages(self,path,params=None):
-  if path=='/manufacturer/':return [{'id':'maker-a','name':'Fabricante oficial teste'}]
-  if path=='/component/all':return [{'id':'ft-browser-a','name':'Módulo Fortlev teste','manufacturer':'maker-a','image':{'key':'panel.png','path':'https://cdn.example.com/fortlev-panel.png'},'tech_data':{'stc':{'p_max':620}},'family':'module'}]
-  return [{'id':'ft-browser-a','name':'Módulo Fortlev teste','code':'FT-A','family':'module','erp_infos':{'single_price':300,'available_to_reserve':40}},{'id':'ft-browser-b','name':'Inversor Fortlev teste','code':'FT-B','family':'inverter','erp_infos':[{'distribution_center':'cd','single_price':2500,'available_to_reserve':2,'is_active':True}]},{'id':'ft-browser-c','name':'Bateria Fortlev teste','code':'FT-C','family':'battery','erp_infos':{'single_price':4000,'available_to_reserve':1}},{'id':'ft-browser-d','name':'Parafuso Fortlev teste','code':'FT-D','family':'dependency','erp_infos':{'single_price':1,'available_to_reserve':999}},{'id':'ft-browser-e','name':'Estrutura Fortlev teste','code':'FT-E','family':'structure','erp_infos':{'single_price':50,'available_to_reserve':500}},{'id':'ft-browser-f','name':'BOMBA SOLAR SUBMERSA teste','code':'FT-F','family':'inverter','erp_infos':{'single_price':1000,'available_to_reserve':10}},{'id':'ft-browser-g','name':'BOARD PS2 MAIN BOARD','code':'FT-G','family':'inverter','erp_infos':{'single_price':200,'available_to_reserve':10}},{'id':'ft-browser-h','name':'Inversor sem preço teste','code':'FT-H','family':'inverter'},{'id':'ft-browser-i','name':'Inversor preço sem estoque teste','code':'FT-I','family':'inverter','erp_infos':{'single_price':5000}}]
- page.route('https://cdn.example.com/fortlev-panel.png',lambda r:r.fulfill(status=200,content_type='image/png',body=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jK5sAAAAASUVORK5CYII=')))
- page.evaluate("location.hash='/marketplace'")
- page.wait_for_selector('[data-ft=connect]')
- page.wait_for_selector('.v17-product:has-text("Módulo teste 550 W")')
- page.locator('[data-ft=connect]').click()
- page.wait_for_selector('#ft-connect')
- with patch.object(PartnerAPI,'login',mock_login),patch.object(PartnerAPI,'pages',mock_pages):
-  page.locator('#ft-connect [name=username]').fill('mock@example.com')
-  page.locator('#ft-connect [name=password]').fill('browser-test-not-real')
-  page.locator('#ft-connect [type=submit]').click()
-  page.wait_for_selector('.v17-product:has-text("Módulo Fortlev teste")')
-  product=page.locator('.v17-product:has-text("Módulo Fortlev teste")')
-  assert 'Fabricante oficial teste' in product.text_content()
-  assert '620 W' in product.text_content() and '40 un. disponíveis' in product.text_content()
-  assert '300,00' in product.text_content()
-  assert product.locator('img').get_attribute('src')=='https://cdn.example.com/fortlev-panel.png'
-  assert '4 equipamentos com preço comercial' in page.locator('.ft-catalog-banner').text_content()
-  assert page.locator('#ft-available').is_checked()
-  assert page.locator('.v17-product:has-text("BOMBA SOLAR SUBMERSA teste")').count()==0
-  assert page.locator('.v17-product:has-text("BOARD PS2 MAIN BOARD")').count()==0
-  assert page.locator('.v17-product:has-text("Inversor sem preço teste")').count()==0
-  assert 'Estoque sob consulta' in page.locator('.v17-product:has-text("Inversor preço sem estoque teste")').text_content()
-  page.locator('#ft-available').uncheck()
-  assert page.locator('.v17-product:has-text("Inversor sem preço teste")').count()==1
-  assert page.locator('.v17-product:has-text("BOMBA SOLAR SUBMERSA teste")').count()==0
-  page.locator('#ft-available').check()
-  assert page.locator('.v17-product:has-text("Bateria Fortlev teste")').count()==1
-  assert page.locator('.v17-product:has-text("Parafuso Fortlev teste")').count()==0
-  assert page.locator('.v17-product:has-text("Estrutura Fortlev teste")').count()==0
-  assert page.locator('#ft-category option').all_text_contents()==['Todas','Módulo','Inversor','Bateria']
-  page.locator('#ft-category').select_option(label='Bateria')
-  assert page.locator('.v17-product h3').all_text_contents()==['Bateria Fortlev teste']
-  page.locator('#ft-category').select_option('')
-  page.locator('#ft-category').select_option(label='Módulo')
-  assert page.locator('.v17-product:has-text("Inversor Fortlev teste")').count()==0
-  page.locator('#ft-category').select_option('')
-
-  page.locator('#v17-filter').select_option(label='Fortlev Solar')
-  page.locator('#v17-sort').select_option('price')
-  assert page.locator('.v17-product h3').first.text_content()=='Módulo Fortlev teste'
-  page.locator('#v17-sort').select_option('stock')
-  assert page.locator('.v17-product h3').first.text_content()=='Módulo Fortlev teste'
-  page.locator('[data-ft=refresh]').click()
-  page.wait_for_selector('.v17-product:has-text("Inversor Fortlev teste")')
-  page.evaluate("location.hash='/settings'");page.wait_for_selector('[data-sv-proposal-policy]')
-  page.locator('[data-sv-proposal-policy]').click();page.wait_for_selector('[data-sv-brand-option="fabricante oficial teste"]');assert page.locator('[data-sv-region-add]').count()==0
-  option=page.locator('[data-sv-brand-option="fabricante oficial teste"]')
-  page.locator('[data-sv-brand-search]').fill('não existe')
-  assert page.locator('[data-sv-brand-option]').count()==0
-  page.locator('[data-sv-brand-search]').fill('FABRICANTE')
-  option.click();assert option.get_attribute('aria-pressed')=='true'
-  assert '1 bloqueada' in page.locator('[data-sv-brand-count]').text_content()
-  page.locator('#sv-policy-form [type=submit]').click();page.wait_for_selector('#sv-policy-form',state='detached')
-  page.locator('[data-sv-proposal-policy]').click();page.wait_for_selector('[data-sv-brand-remove="fabricante oficial teste"]')
-  page.locator('[data-sv-brand-remove="fabricante oficial teste"]').click()
-  assert '0 bloqueada' in page.locator('[data-sv-brand-count]').text_content()
-  page.locator('#sv-policy-form [type=submit]').click();page.wait_for_selector('#sv-policy-form',state='detached')
-  page.evaluate("location.hash='/marketplace'");page.wait_for_selector('.v17-product:has-text("Módulo Fortlev teste")')
-  print('Searchable brand picker, selection and persistence OK',flush=True)
-  def mock_candidates(self,*args,**kwargs):
-   return [{"final_price":5000,"freight_value":100,"expiring_date":"2026-12-03","pv_kits":[{"power":5.58,"pv_kit_components":[{"component":{"id":"ft-browser-a","name":"Módulo Fortlev teste","family":"module","image":{"path":"https://cdn.example.com/fortlev-panel.png"}},"quantity":9},{"component":{"id":"ft-browser-b","name":"Inversor Fortlev teste","family":"inverter"},"quantity":1},{"component":{"id":"rail","name":"Trilho teste","family":"structure"},"quantity":2}]}]}]
-  with patch.object(PartnerAPI,'candidates',mock_candidates):
-   page.evaluate("location.hash='/kits'")
-   page.wait_for_selector('#ft-kit-search')
-   page.locator('#ft-kit-search [name=kwp]').fill('5.5')
-   page.locator('#ft-kit-search [type=submit]').click()
-   page.wait_for_selector('.ft-kit-card')
-   assert page.locator('.ft-kit-card').count()==1
-   assert '5.000,00' in page.locator('.ft-kit-card').text_content()
-   assert '9 módulos' in page.locator('.ft-kit-card').text_content()
-   assert 'Melhor preço' in page.locator('.ft-kit-card').text_content()
-   assert page.locator('.ft-kit-card img').get_attribute('src')=='https://cdn.example.com/fortlev-panel.png'
-   page.locator('[data-ft-kit-detail]').click()
-   page.wait_for_selector('.ft-kit-component-list:has-text("Trilho teste")')
-   page.locator('#modal [data-act=close]').click()
-   page.locator('[data-ft-kit-select]').click()
-   page.wait_for_selector('.ft-kit-selected')
-   page.locator('#modal [data-act=close]').click()
-   page.locator('#ft-kit-filter').fill('não existe')
-   assert page.locator('.ft-kit-card').count()==0
-   page.locator('#ft-kit-filter').fill('')
-   assert page.locator('.ft-kit-card').count()==1
-   assert page.locator('#ft-standalone-sort').input_value()=='price'
-   page.locator('#ft-kit-search [name=sizingMode]').select_option('kwh')
-   page.locator('#ft-kit-search [name=consumption]').fill('350')
-   assert page.locator('#ft-kit-search [name=kwp]').is_editable();assert float(page.locator('#ft-kit-search [name=kwp]').input_value())>0
-   page.locator('#ft-kit-search [type=submit]').click()
-   page.wait_for_selector('.ft-kit-card')
-
-  page.evaluate("location.hash='/marketplace'")
-  page.wait_for_selector('[data-ft=connect]')
-
-  page.locator('[data-ft=connect]').click()
-  page.wait_for_selector('[data-ft=disconnect]')
-  page.locator('[data-ft=disconnect]').click()
-  page.wait_for_selector('[data-ft=connect]:has-text("Conectar Fortlev")')
-  page.locator('#v17-filter').select_option('')
-  page.wait_for_selector('.v17-product:has-text("Módulo teste 550 W")')
- assert not any('is not defined' in e for e in errors),errors
- print('Fortlev catalog, connection, filters, refresh and disconnect OK',flush=True)
-
- page.evaluate("location.hash='/prospecting'");page.wait_for_selector('#svp-radar')
- # The bridge intercepts fetch; seed the actual tenant's saved records so no live provider is required.
- with server.SessionLocal() as d:
-  oid=d.query(server.Org).filter_by(slug='v16-browser').one().id
-  for i in range(10):
-   d.add(server.Record(org_id=oid,kind='prospects',body=json.dumps({'name':f'Mercado teste {i+1:02d}','city':'Recife','uf':'PE','segment':'Supermercados','phone':'8133334444','status':'Novo','score':{'total':50}})))
-  d.commit()
- page.locator('#svp-radar [name=segment]').fill('Supermercados');page.locator('#svp-radar [name=city]').fill('Recife');page.locator('#svp-radar [type=submit]').click()
- page.wait_for_selector('.svp-list-row:has-text("Mercado teste")');assert page.locator('.svp-list-row').count()==10
- page.locator('.svp-list-row').first.click();page.wait_for_selector('.svp-detail-fields:has-text("8133334444")')
- page.evaluate("location.hash='/api-center'");page.wait_for_selector('.svp-usage');assert not any('staged is not defined' in e for e in errors)
- # Validate external-search response through the actual API using a bounded mock.
- import httpx
- from unittest.mock import patch
- os.environ['TAVILY_API_KEY']='browser-test-not-real'
- async def fake_provider(self,method,url,**kwargs):
-  assert 'tavily.com' in url,url
-  return httpx.Response(200,request=httpx.Request(method,url),json={'results':[{'title':f'Academia teste {i:02d} – Paulista – Wellhub','url':f'https://example.org/gym{i}','content':'Paulista - PE. Telefone (81) 98551-4873.'} for i in range(10)]})
- page.evaluate("location.hash='/prospecting'");page.wait_for_selector('#svp-radar')
- with patch('httpx.AsyncClient.request',fake_provider):
-  page.locator('#svp-radar [name=segment]').fill('Academias');page.locator('#svp-radar [name=city]').fill('Paulista');page.locator('#svp-radar [type=submit]').click()
-  page.wait_for_selector('.svp-list-row:has-text("Academia teste")')
- assert page.locator('.svp-list-row').count()==10
- page.locator('.svp-list-row').first.click();page.wait_for_selector('.svp-detail-fields:has-text("98551-4873")')
- page.locator('[data-prospect-action=save-result]').click();page.wait_for_selector('#svp-contact-log')
- page.locator('#svp-contact-log [name=outcome]').select_option('Interessado');page.locator('#svp-contact-log [name=note]').fill('Solicitou diagnóstico');page.locator('#svp-contact-log button[type=submit]').click();page.wait_for_selector('.svp-analysis:has-text("Solicitou diagnóstico")')
- page.locator('[data-prospect-action=cadence]').click();page.wait_for_selector('.svp-score-line:has-text("Enviar primeira mensagem")')
- page.locator('[data-prospect-action=convert]').click();page.wait_for_function("location.hash==='#/pipeline'");page.wait_for_selector('.deal-card:has-text("Academia teste")')
- print('Prospecting search, external-result save, side details, contact history, cadence and conversion OK',flush=True)
- page.evaluate("location.hash='/leads'");page.wait_for_selector('[data-v22-page=next]');assert page.locator('.v23-card').count()==100
- page.locator('#table-search').fill('antigo V22');page.wait_for_function("document.querySelector('.v23-card-open')?.textContent.includes('Cliente antigo V22') && document.querySelectorAll('.v23-card').length===1")
- page.locator('[data-v23=profile]').click();page.locator('#modal [data-v23=contact]').click();page.locator('#v23-contact [name=situation]').fill('Cliente pediu retorno');page.locator('#v23-contact button').click();page.wait_for_selector('.v23-card-open:has-text("Cliente pediu retorno")');page.wait_for_selector('#modal .overlay',state='detached');assert page.locator('.v23-ring b').text_content()=='0';page.screenshot(path=str(root/'test-previews'/'v23_leads.png'))
- page.locator('[data-v23=profile]').click();page.locator('#modal [data-v23=lost]').click();page.locator('#v23-lost [name=reason]').select_option('Concorrência');page.locator('#v23-lost button').click();page.wait_for_selector('#modal .overlay',state='detached');page.wait_for_selector('[data-board-drop=lost] .v23-card:has-text("Concorrência")');print('Lead contact and loss OK',flush=True)
- page.evaluate("location.hash='/transactions'");page.wait_for_selector('.v23-finance');page.locator('[data-v23=new-income]').click();page.wait_for_selector('#record-form');page.locator('#record-form [name=name]').fill('Conta de teste');assert page.locator('#record-form [name=amount]').is_visible()
- while not page.locator('#record-form [name=amount]').is_visible():page.locator('[data-v16=wizard-next]').click()
- page.locator('#record-form [name=amount]').fill('1200')
- while page.locator('[data-v16=wizard-next]').is_visible():page.locator('[data-v16=wizard-next]').click()
- page.locator('#record-form [type=submit]').click();page.wait_for_selector('[data-v23=settle]');page.screenshot(path=str(root/'test-previews'/'v23_finance.png'));page.locator('[data-v23=settle]').click();page.wait_for_selector('#fin-settle-form .br-date-text');assert page.locator('#fin-settle-form .br-date-text').get_attribute('placeholder')=='DD/MM/AAAA';page.locator('#fin-settle-form [name=method]').fill('PIX');page.locator('#fin-settle-form [type=submit]').click();page.wait_for_selector('[data-v23=settle]',state='detached');page.wait_for_selector('.fin-table .fin-status:has-text("Recebido")');assert page.locator('.fin-kpi').count()==6;assert page.locator('.fin-alert').count()==4;assert page.locator('#v23-period .br-date-text').count()==2;page.locator('#v23-period .br-date-text').first.fill('31/02/2026');assert page.locator('#v23-period .br-date-text').first.evaluate('(e)=>!e.checkValidity()');page.locator('#v23-period .br-date-text').first.fill('01/11/2026');assert page.locator('#v23-period [name=start]').input_value()=='2026-11-01';page.locator('[data-fin-period=month]').click();page.wait_for_function("document.querySelector('#v23-period [name=start]').value !== ''");page.locator('[data-fin-period=all]').click();page.wait_for_selector('.fin-table .fin-status:has-text("Recebido")');print('Finance new and settle OK',flush=True)
- with patch.object(PartnerAPI,'login',mock_login),patch.object(PartnerAPI,'pages',lambda self,path,params=None:[{"id":"roof","name":"Fibrocimento Madeira 200 mm","is_active":True}] if path=="/surface/" else []),patch.object(PartnerAPI,'candidates',mock_candidates):
-  with server.SessionLocal() as d:
-   u=d.query(server.User).filter_by(email='test@example.com').one()
-   for key,value in [('fortlev_username','mock@example.com'),('fortlev_password','browser-test-not-real')]:
-    d.add(server.SecretSetting(org_id=u.org_id,key=key,encrypted_value=server.FERNET.encrypt(value.encode()).decode()))
-   d.commit()
-  page.evaluate("location.hash='/proposals'");page.wait_for_selector('[data-v18=new-quote]');page.locator('[data-v18=new-quote]').click();page.wait_for_selector('#v17-quote');page.locator('#v17-quote [name=quickName]').fill('Cliente comum 001');page.locator('[data-sv-client-id]').first.click();assert page.locator('#v17-quote [name=sellerName]').get_attribute('type')=='hidden';page.locator('#v17-quote details:has([data-sv-area-width]) summary').click();page.locator('[data-sv-area-width]').fill('8');page.locator('[data-sv-area-length]').fill('4');assert '11 placas' in page.locator('[data-sv-area-result]').text_content();assert page.locator('#v17-quote [name=sizingMode]').input_value()=='kwh';page.locator('#v17-quote [name=consumption]').fill('500');assert float(page.locator('#v17-quote [name=kwp]').input_value())>0;page.locator('#v17-quote [name=sizingMode]').select_option('kwp');page.locator('#v17-quote [name=kwp]').fill('4');assert not page.locator('#v17-quote [name=consumption]').is_visible();assert page.locator('#v17-quote [name=sizingMode]').input_value()=='kwp';page.locator('[data-sv-grid-uf]').select_option('PE');page.locator('[data-sv-grid-city]').fill('Recife');page.wait_for_selector('[data-sv-grid-reference]:has-text("Neoenergia Pernambuco")');assert page.locator('#v17-quote [name=phases] option').all_text_contents()==['Selecione','Monofásico 220 V','Trifásico 220/380 V'];page.locator('#v17-quote [name=phases]').select_option('Monofásico 220 V');assert page.locator('#v17-quote [name=fortlevSurface] option').all_text_contents()==['Selecione','Fibrocimento - madeira','Fibrocimento - metal','Laje','Solo','Telhado metálico'];page.locator('#v17-quote [name=fortlevSurface]').select_option('group:fibro-madeira');page.locator('[data-v18=quote-next]').click();page.wait_for_selector('#v17-quote[data-step="1"]');assert page.locator('[data-v237-catalog]').count()==0;page.wait_for_selector('.ft-kit-card');page.locator('[data-v21=apply-kit]').first.click();page.locator('[data-v18=quote-next]').click();page.wait_for_selector('#v17-quote[data-step="2"]')
-  fin=page.locator('#v17-quote [data-sv-qfin]');assert fin.is_visible();assert fin.locator('.sv-qfin-metric').count()==4
-  assert fin.locator('details').evaluate('e=>e.open');assert 'Logística e deslocamento' in fin.inner_text()
-  original=fin.locator('.sv-qfin-metric b').first.inner_text()
-  page.locator('#v17-quote [name=discountPct]').fill('1');assert fin.locator('.sv-qfin-metric b').first.inner_text()!=original
-  page.locator('#v17-quote [name=discountPct]').fill('0');assert fin.locator('.sv-qfin-metric b').first.inner_text()==original
-  page.locator('#v17-quote [name=pricingMode]').select_option('finance')
-  page.locator('#v17-quote [name=bankRate]').fill('21')
-  page.locator('#v17-quote [name=pricingMode]').select_option('cash')
-  assert page.locator('#v17-quote [name=bankRate]').input_value()=='21'
-  assert not page.locator('#v17-quote [name=bankRate]').is_visible()
-  page.set_viewport_size({'width':390,'height':850});assert fin.is_visible()
-  assert fin.evaluate('e=>e.scrollWidth<=e.clientWidth+2'),fin.bounding_box()
-  page.screenshot(path=str(root/'test-previews'/'proposal_financial_mobile.png'))
-  page.set_viewport_size({'width':1440,'height':1000})
-  page.locator('#v17-quote [type=submit]').click();page.wait_for_selector('[data-v21=revise]');assert page.locator('#modal [data-sv-qfin]').is_visible();assert 'Valores registrados' in page.locator('#modal [data-sv-qfin]').inner_text();page.locator('[data-sv299-action=share]').click();page.wait_for_selector('[data-sv299-url]');assert '/proposta#' in page.locator('[data-sv299-url]').input_value();page.screenshot(path=str(root/'test-previews'/'v23_proposals.png'));page.locator('#modal [data-v23=sold]').click();page.wait_for_selector('#modal .overlay',state='detached');page.wait_for_function("document.body.textContent.includes('Vendida') || document.body.textContent.includes('Aprovada')");print('Proposal wizard, link and sale OK',flush=True)
- page.evaluate("location.hash='/operations'");page.wait_for_selector('.ops-card');page.locator('[data-ops=open]:has-text("Abrir obra")').first.click();page.wait_for_selector('.ops-tabs');assert 'aguardando liberação' in page.locator('#modal').text_content();page.locator('.ops-tabs [data-ops=tab][data-kind=purchases]').click();assert 'Materiais da proposta vendida' in page.locator('#modal').text_content();page.locator('#modal [data-act=close]').click();page.evaluate("location.hash='/engineering'");page.wait_for_selector('#ops-results');page.locator('[data-ops-filter=view]').select_option('board');page.wait_for_selector('.ops-kanban');print('Operations workspace and project card OK',flush=True)
- page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.dashboard-grid');assert not page.locator('.v23-cards').count();assert page.locator('.sv-nova-hero').is_visible();assert not page.locator('.sv354-overview,.v17-float').count();assert page.locator('details:has(> summary:has-text("INTELIGÊNCIA E CRESCIMENTO")) [data-nav=prospecting]').count()==1;assert not page.locator('details:has(> summary:has-text("COMERCIAL")) [data-nav=prospecting]').count();assert page.locator('.topbar [data-act=notif]').is_visible();assert not errors,errors;print('Dashboard restored, navigation and discreet notifications OK',flush=True)
- # Responsive-only regression: existing flows, same navigation and no viewport-wide overflow.
- for width in (360,390,412,768):
-  page.set_viewport_size({'width':width,'height':850})
-  for target,selector in [('dashboard','.dashboard-grid'),('pipeline','.sv-stage-switch'),('proposals','.v23-cards'),('marketplace','.v17-productgrid'),('prospecting','#svp-radar')]:
-   page.evaluate("p=>location.hash='/'+p",target);page.wait_for_selector(selector)
-   assert page.locator('.topbar .sv356-pending').is_visible(),(width,target)
-   assert page.locator('.topbar .mobile-menu').is_visible(),(width,target)
-   assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+2"),(width,target,page.evaluate("document.documentElement.scrollWidth"))
-  page.locator('.topbar [data-act=notif]').click();page.wait_for_selector('.sv354-inbox')
-  assert page.locator('#modal [data-act=close]').is_visible()
-  page.locator('#modal [data-act=close]').click()
-  print('Mobile layout checked at '+str(width)+'px',flush=True)
- # Header-specific regression: all original controls must be visible and disjoint.
- page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.dashboard-grid')
- for width in (320,360,390,412,540,541,650,768,900,1000):
-  page.set_viewport_size({'width':width,'height':850})
-  selectors=['.mobile-menu','.top-search','.br-time','.appearance-top','.logged.sv356-user']+(['.sv359-mobile-brand'] if width<=540 else ['.br-flag','.top-right .avatar'])
-  for selector in selectors:
-   assert page.locator('.topbar '+selector).is_visible(),(width,selector)
-  assert page.locator('.topbar .logged small').is_visible(),width
-  assert page.locator('.topbar .br-time small').text_content()=='Brasília'
-  assert page.locator('#br-clock').text_content()==page.evaluate("new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'}).format(new Date())")
-  rects=[page.locator('.topbar '+s).bounding_box() for s in selectors]
-  for i,r in enumerate(rects):
-   assert r['x']>=-1 and r['x']+r['width']<=width+1,(width,selectors[i],r)
-   for j in range(i):
-    q=rects[j]
-    assert min(r['x']+r['width'],q['x']+q['width'])-max(r['x'],q['x'])<=1 or min(r['y']+r['height'],q['y']+q['height'])-max(r['y'],q['y'])<=1,(width,selectors[i],selectors[j],r,q)
-  if width in (360,390,412,768):page.screenshot(path=str(root/'test-previews'/('mobile_header_'+str(width)+'.png')),clip={'x':0,'y':0,'width':width,'height':160})
-  print('Clock, profile and non-overlapping header controls OK at '+str(width)+'px',flush=True)
- page.set_viewport_size({'width':390,'height':850})
- page.locator('.topbar .mobile-menu').click();assert page.locator('#side').evaluate("e=>e.classList.contains('mobile-open')");page.locator('#side .close-mobile').click()
- page.locator('.topbar .appearance-top').click();page.wait_for_selector('#modal [role=dialog]');page.locator('#modal [data-act=close]').click()
- page.locator('.topbar .top-search').click();page.wait_for_selector('#modal [role=dialog]');page.locator('#modal [data-act=close]').click()
- page.locator('.topbar .sv356-pending').click();page.wait_for_selector('.sv354-inbox');page.locator('#modal [data-act=close]').click()
- print('Mobile header actions: menu, appearance, search and notifications OK',flush=True)
- assert page.locator('.sv359-mobile-metrics .sv359-kpi').count()==4
- assert page.locator('.sv359-mobile-metrics').is_visible() and page.locator('.sv359-mobile-activities').is_visible()
- assert page.locator('.sv359-mobile-nav').is_visible()
- assert page.locator('.sv359-mobile-options summary').is_visible()
- page.locator('.sv359-mobile-nav [data-sv359-create]').click();page.wait_for_selector('.sv359-create-list');assert page.locator('.sv359-create-list [data-id=proposals]').is_visible();page.locator('#modal [data-act=close]').click()
- page.locator('.sv359-mobile-nav a:has-text("Vendas")').click();page.wait_for_selector('.sv-stage-switch')
- page.locator('.sv359-mobile-nav a:has-text("Início")').click();page.wait_for_selector('.sv359-mobile-metrics')
- page.locator('.sv359-mobile-nav [data-act=notif]').click();page.wait_for_selector('.sv354-inbox');page.locator('#modal [data-act=close]').click()
- page.locator('.sv359-mobile-nav [data-act=menu]').click();assert page.locator('#side').evaluate("e=>e.classList.contains('mobile-open')");page.locator('#side .close-mobile').click()
- page.screenshot(path=str(root/'test-previews'/'mobile_dashboard_reference.png'))
- finance=page.locator('.dashboard-grid>.panel').filter(has=page.locator('.finance-snap'))
- assert finance.locator('h2').first.inner_text().strip()=='Financeiro'
- assert finance.locator('a[href="#/transactions"]').inner_text().strip()=='Financeiro'
- assert finance.locator('.v17-panel-controls').count()==0
- assert finance.locator('.finance-snap strong').count()==3
- print('Finance dashboard: clean labels, no reorder arrows, values preserved',flush=True)
- print('Mobile reference dashboard and bottom navigation OK',flush=True)
- page.set_viewport_size({'width':1440,'height':1000})
- page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.dashboard-grid')
- assert page.locator('.sv-nova-hero').is_visible();assert page.locator('#br-clock').is_visible();assert not page.locator('.sv359-mobile-nav').is_visible();assert not errors,errors
- browser.close()
+BASE='https://solarviewer.com.br'
+def get(path):
+    sep='&' if '?' in path else '?'
+    req=urllib.request.Request(BASE+path+sep+'release_probe='+str(time.time_ns()),headers={'Cache-Control':'no-cache','Accept-Encoding':'identity'})
+    with urllib.request.urlopen(req,timeout=20) as r:
+        return r.read()
+def verify():
+    assert json.loads(get('/api/ready')).get('status')=='ok','API not ready'
+    for page,asset in [('/','app.js'),('/administracao','admin.js')]:
+        path='/static/'+asset+'?v=366-modules'
+        assert path.encode() in get(page),'Expected release missing from '+page
+        assert hashlib.sha256(get(path)).digest()==hashlib.sha256(Path('static',asset).read_bytes()).digest(),'Asset differs: '+asset
+    # An unauthenticated, empty request must be rejected before any mutation.
+    req=urllib.request.Request(BASE+'/api/platform/companies/00000000-0000-0000-0000-000000000000/modules',data=b'{}',headers={'Content-Type':'application/json'},method='PUT')
+    try:
+        with urllib.request.urlopen(req,timeout=15) as r:
+            raise AssertionError('Unexpected unauthenticated response: '+str(r.status))
+    except urllib.error.HTTPError as e:
+        assert e.code==401,'New backend route not confirmed: '+str(e.code)
+    with sync_playwright() as p:
+        b=p.chromium.launch(headless=True,args=['--no-sandbox'])
+        for width,height in [(1440,900),(375,812)]:
+            page=b.new_page(viewport={'width':width,'height':height})
+            page.goto(BASE+'/#/entrar',wait_until='domcontentloaded')
+            page.locator('.sv-auth365 #auth-form').wait_for()
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+            page.close()
+        page=b.new_page()
+        page.goto(BASE+'/administracao',wait_until='domcontentloaded')
+        page.locator('#login').wait_for()
+        b.close()
+    print('PRODUCTION_V366_VERIFIED: exact frontend assets, readiness, unauthenticated backend module route, public login and admin login',flush=True)
+for attempt in range(10):
+    try:
+        verify()
+        break
+    except Exception as e:
+        print(f'PRODUCTION_V366_ATTEMPT {attempt+1}: {type(e).__name__}: {e}',flush=True)
+        if attempt==9:raise
+        time.sleep(30)
