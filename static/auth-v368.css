@@ -47,7 +47,7 @@ html .sv-auth368 .auth-card{width:100%;max-width:none;box-sizing:border-box;marg
 .sv-auth368 .auth-card .btn[type=submit] svg{width:clamp(19px,1.8vw,30px);height:clamp(19px,1.8vw,30px)}
 .sv-auth368 .auth-card .auth-foot{margin:3.8vh 0 0;padding-top:2.8vh;font-size:clamp(12px,1.14vw,18px);line-height:1.7;color:#51436c}
 .sv-auth368 .sv-auth-invite{margin-top:.7vh}
-.sv-auth368 .sv-auth367-landscape{width:100%;height:19.5vh;left:0;bottom:0;background:url('/static/auth-landscape-v372.avif') center bottom / cover no-repeat;mask-image:linear-gradient(to bottom,transparent 0%,#000 23%)}
+.sv-auth368 .sv-auth367-landscape{width:100%;height:19.5vh;left:0;bottom:0;background-image:url('/static/auth-landscape-v373.webp'),url('/static/auth-landscape-v372.avif');background-position:center center;background-size:cover;background-repeat:no-repeat;mask-image:linear-gradient(to bottom,transparent 0%,#000 20%);-webkit-mask-image:linear-gradient(to bottom,transparent 0%,#000 20%);image-rendering:auto;filter:none;transform:none}
 .sv-auth368 .sv-auth367-ribbon:before,.sv-auth368 .sv-auth367-ribbon:after{display:none}
 .sv-auth368 .sv-auth367-ribbon{background:url('/static/auth-wave-v368.svg') top right / 100% auto no-repeat;pointer-events:none}
 .sv-auth368.sv-auth367-signup .auth-card{margin-top:1vh}
