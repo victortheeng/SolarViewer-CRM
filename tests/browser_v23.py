@@ -330,7 +330,8 @@ with sync_playwright() as p:
    assert page.locator('.topbar '+selector).is_visible(),(width,selector)
   assert page.locator('.topbar .logged small').is_visible(),width
   assert page.locator('.topbar .br-time small').text_content()=='Brasília'
-  assert page.locator('#br-clock').text_content()==page.evaluate("new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'}).format(new Date())")
+  # At a minute boundary the timer may not have refreshed yet. Require convergence.
+  page.wait_for_function("""()=>document.querySelector('#br-clock')?.textContent===new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'}).format(new Date())""",timeout=65000)
   rects=[page.locator('.topbar '+s).bounding_box() for s in selectors]
   for i,r in enumerate(rects):
    assert r['x']>=-1 and r['x']+r['width']<=width+1,(width,selectors[i],r)
