@@ -36,7 +36,7 @@ def mount(page,admin=False):
   script.decompose()
  for link in soup.find_all('link'):
   if link.get('rel')==['stylesheet']:
-   style=soup.new_tag('style');style.string=(root/link['href'].split('?')[0].lstrip('/')).read_text().replace('/static/noise-v18.png','data:image/png;base64,'+base64.b64encode((root/'static/noise-v18.png').read_bytes()).decode()).replace('/static/auth-landscape-v368.webp','data:image/webp;base64,'+base64.b64encode((root/'static/auth-landscape-v368.webp').read_bytes()).decode());link.replace_with(style)
+   style=soup.new_tag('style');style.string=(root/link['href'].split('?')[0].lstrip('/')).read_text().replace('/static/noise-v18.png','data:image/png;base64,'+base64.b64encode((root/'static/noise-v18.png').read_bytes()).decode()).replace('/static/auth-landscape-v368.webp','data:image/webp;base64,'+base64.b64encode((root/'static/auth-landscape-v368.webp').read_bytes()).decode()).replace('/static/auth-wave-v368.svg','data:image/svg+xml;base64,'+base64.b64encode((root/'static/auth-wave-v368.svg').read_bytes()).decode());link.replace_with(style)
   else:link.decompose()
  page.set_content(str(soup),wait_until="domcontentloaded")
  for script in scripts:page.add_script_tag(content=script)
@@ -63,6 +63,7 @@ with sync_playwright() as p:
  assert public.locator('.sv-auth368-example').count()==2
  assert public.locator('.auth-card').evaluate("el=>el.getBoundingClientRect().width/innerWidth")>0.34
  assert public.locator('.sv-auth-preview').evaluate("el=>el.getBoundingClientRect().width/innerWidth")>0.38
+ assert public.locator('.sv-auth367-ribbon').evaluate("el=>getComputedStyle(el).backgroundImage.includes('data:image/svg+xml')")
  public.screenshot(path=str(root/'test-previews/login-v368-desktop.png'))
  assert public.locator('.sv-auth367-ribbon').count()==1
  assert public.locator('.auth-card').evaluate("el=>getComputedStyle(el).backgroundColor")=='rgb(255, 255, 255)'
