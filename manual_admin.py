@@ -7,13 +7,14 @@ from fastapi import Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select, func, delete
+from account_modules import ModuleSelection, normalize
 
 class AdminLogin(BaseModel):
     email:str=Field(max_length=254)
     password:str=Field(max_length=128)
     otp:str=Field(default='',max_length=6)
 class PaymentInput(BaseModel):
-    plan:str
+    plan:str|None=None  # Compatibility for older clients; not offered by the admin UI.
     validUntil:date
     amount:Decimal=Field(ge=0,le=1000000,decimal_places=2,allow_inf_nan=False)
     paidOn:date
@@ -22,6 +23,8 @@ class PaymentInput(BaseModel):
 class InviteInput(PaymentInput):
     company:str=Field(min_length=2,max_length=150)
     email:str=Field(min_length=5,max_length=254)
+    modules:list[str]|None=Field(default=None,max_length=9)
+    seatLimit:int|None=Field(default=None,ge=1,le=10000)
 class ContactInput(BaseModel):
     whatsapp:str=Field(default='',max_length=30)
     email:str=Field(default='',max_length=254)
@@ -61,7 +64,7 @@ def install_admin_routes(app,g):
         if not org:raise HTTPException(404,'Empresa não encontrada')
         return org
     def validate_payment(body):
-        if body.plan not in names:raise HTTPException(422,'Plano inválido')
+        if body.plan is not None and body.plan not in names:raise HTTPException(422,'Configuração comercial inválida')
         if body.validUntil.isoformat()<today():raise HTTPException(422,'Validade precisa ser hoje ou uma data futura')
         if body.paidOn.isoformat()>today():raise HTTPException(422,'Data de recebimento não pode ser futura')
         if (body.amount==0)!=(body.method=='Cortesia'):raise HTTPException(422,'Use Cortesia somente para valor zero')
@@ -69,10 +72,12 @@ def install_admin_routes(app,g):
         validate_payment(body)
         bill=d.get(ManualSubscription,org.id)
         if bill and bill.valid_until>body.validUntil.isoformat():raise HTTPException(422,'A renovação não pode reduzir a validade existente')
+        chosen='custom' if g['stored_modules'](d,Config,org.id) is not None else (body.plan or (bill.plan if bill else org.plan))
+        if chosen not in names or (chosen=='custom' and g['stored_modules'](d,Config,org.id) is None):raise HTTPException(422,'Defina os módulos da empresa antes de liberar o acesso.')
         if not bill:bill=ManualSubscription(org_id=org.id);d.add(bill)
-        bill.plan=body.plan;bill.status='ACTIVE';bill.valid_until=body.validUntil.isoformat();org.plan=body.plan
-        payment=Payment(org_id=org.id,admin_id=a.id,amount_cents=int(body.amount*100),paid_on=body.paidOn.isoformat(),method=body.method,reference=body.reference.strip(),plan=body.plan,valid_until=bill.valid_until)
-        d.add(payment);d.flush();log(d,a,org.id,'payment.recorded',{'paymentId':payment.id,'amountCents':payment.amount_cents,'validUntil':bill.valid_until,'plan':body.plan})
+        bill.plan=chosen;bill.status='ACTIVE';bill.valid_until=body.validUntil.isoformat();org.plan=chosen
+        payment=Payment(org_id=org.id,admin_id=a.id,amount_cents=int(body.amount*100),paid_on=body.paidOn.isoformat(),method=body.method,reference=body.reference.strip(),plan=chosen,valid_until=bill.valid_until)
+        d.add(payment);d.flush();log(d,a,org.id,'payment.recorded',{'paymentId':payment.id,'amountCents':payment.amount_cents,'validUntil':bill.valid_until,'plan':chosen})
         return payment
     def issue(d,a,org,email):
         if d.scalar(select(User).where(User.org_id==org.id)):raise HTTPException(409,'A empresa já tem conta; o cliente deve usar o login existente.')
@@ -117,10 +122,10 @@ def install_admin_routes(app,g):
         for org in d.scalars(select(Org).order_by(Org.created.desc())).all():
             bill=d.get(ManualSubscription,org.id);inv=d.get(Invite,org.id)
             owner=d.scalar(select(User).where(User.org_id==org.id,User.role=='owner').order_by(User.created))
-            rows.append({'id':org.id,'company':org.name,'email':owner.email if owner else inv.email if inv else '', 'hasAccount':bool(owner),'status':status(bill),'plan':bill.plan if bill else 'pending','validUntil':bill.valid_until if bill else None})
+            rows.append({'id':org.id,'company':org.name,'email':owner.email if owner else inv.email if inv else '', 'hasAccount':bool(owner),'status':status(bill),'plan':bill.plan if bill else 'pending','validUntil':bill.valid_until if bill else None,**g['account_access'](d,org.id)})
         month=today()[:7]
         total=d.scalar(select(func.sum(Payment.amount_cents)).where(Payment.paid_on.like(month+'%'))) or 0
-        return {'companies':rows,'receivedMonthCents':total,'contact':contact(d),'today':today()}
+        return {'companies':rows,'receivedMonthCents':total,'contact':contact(d),'today':today(),'moduleCatalog':g['module_catalog']()}
     @app.post('/api/platform/contact')
     def save_contact(body:ContactInput,ctx=Depends(admin_context)):
         d,a,_=ctx;phone=re.sub(r'\D','',body.whatsapp);email=normalize_email(body.email) if body.email.strip() else ''
@@ -134,8 +139,21 @@ def install_admin_routes(app,g):
         d,a,_=ctx;validate_payment(body);email=normalize_email(body.email)
         if d.scalar(select(User).where(User.email==email)) or d.scalar(select(Invite).where(Invite.email==email)):
             raise HTTPException(409,'E-mail já cadastrado ou convidado. Procure a empresa na administração.')
-        org=Org(name=body.company.strip(),slug='cliente-'+secrets.token_hex(8),plan=body.plan);d.add(org);d.flush()
+        if body.modules is None and body.plan not in ('starter','pro','business'):raise HTTPException(422,'Selecione os módulos da empresa.')
+        chosen='custom' if body.modules is not None else body.plan
+        org=Org(name=body.company.strip(),slug='cliente-'+secrets.token_hex(8),plan=chosen);d.add(org);d.flush()
+        if body.modules is not None:
+            selection=g['save_modules'](d,Config,org.id,ModuleSelection(modules=body.modules,seatLimit=body.seatLimit))
+            log(d,a,org.id,'modules.updated',selection.model_dump())
         apply_payment(d,a,org,body);token=issue(d,a,org,email);d.commit();return {'orgId':org.id,'invite':token,'email':email}
+    @app.put('/api/platform/companies/{oid}/modules')
+    def configure_modules(oid:str,body:ModuleSelection,ctx=Depends(admin_context)):
+        d,a,_=ctx;org=get_org(d,oid)
+        selection=g['save_modules'](d,Config,oid,body)
+        org.plan='custom';bill=d.get(ManualSubscription,oid)
+        if bill:bill.plan='custom'
+        log(d,a,oid,'modules.updated',selection.model_dump());d.commit()
+        return {'ok':True,**g['account_access'](d,oid)}
     @app.post('/api/platform/companies/{oid}/payment')
     def register_payment(oid:str,body:PaymentInput,ctx=Depends(admin_context)):
         d,a,_=ctx;org=get_org(d,oid);payment=apply_payment(d,a,org,body);d.commit();return {'ok':True,'paymentId':payment.id}

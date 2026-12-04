@@ -287,7 +287,24 @@ def enforce_csrf(req:Request,session:LoginSession):
 
 # Rotas disponíveis antes da confirmação do pagamento. TODAS as demais APIs
 # autenticadas são protegidas no servidor, não somente pela interface web.
-PLAN_NAMES={'starter':'Starter','pro':'Pro','business':'Business'}
+from account_modules import (ALL as ALL_MODULES, catalog as module_catalog, stored as stored_modules, save as save_modules, allowed_routes as module_routes, route_allowed as route_module_allowed, require_path as require_module_path)
+# Historical values remain readable for renewals and existing contracts; new accounts are custom.
+PLAN_NAMES={'starter':'Starter','pro':'Pro','business':'Business','custom':'Personalizado'}
+def org_modules(d,oid):
+    value=stored_modules(d,PlatformConfig,oid)
+    if value is not None:return frozenset(value.modules)
+    org=d.get(Org,oid)
+    return frozenset() if org and org.plan=='custom' else None
+def module_enabled(d,oid,route):
+    return route_module_allowed(org_modules(d,oid),route)
+def account_access(d,oid):
+    value=stored_modules(d,PlatformConfig,oid)
+    org=d.get(Org,oid)
+    modules=org_modules(d,oid)
+    seats=value.seatLimit if value is not None else {'trial':3,'starter':3,'pro':12,'business':60}.get(org.plan if org else '',3)
+    selected=ALL_MODULES if modules is None else modules
+    return {'modular':modules is not None,'modules':sorted(selected),'allowedRoutes':module_routes(selected),'seatLimit':seats}
+
 BILLING_ONLY_PATHS = {'/api/auth/me','/api/auth/logout','/api/auth/change-password','/api/billing/plans'}
 
 def business_day():
@@ -300,7 +317,7 @@ def manual_status(bill):
 
 def paid_access(d:Session,org_id:str)->bool:
     org=d.get(Org,org_id);bill=d.get(ManualSubscription,org_id)
-    return bool(org and bill and org.plan==bill.plan and bill.plan in PLAN_NAMES and manual_status(bill)=='ACTIVE')
+    return bool(org and bill and org.plan==bill.plan and bill.plan in PLAN_NAMES and manual_status(bill)=='ACTIVE' and (org.plan!='custom' or stored_modules(d,PlatformConfig,org_id) is not None))
 
 def context(req:Request,d:Session=Depends(db)):
     token=req.cookies.get('sv_session','')
@@ -313,7 +330,9 @@ def context(req:Request,d:Session=Depends(db)):
     if user.role=='administrative' and req.url.path not in {'/api/auth/me','/api/auth/logout','/api/auth/change-password','/api/billing/plans'} and not req.url.path.startswith('/api/sv26/') and req.url.path not in {'/api/notifications','/api/notifications/read'}:
         raise HTTPException(403,'Perfil administrativo: acesso restrito à documentação e contratos.')
     if req.url.path not in BILLING_ONLY_PATHS and not paid_access(d,user.org_id):
-        raise HTTPException(402,'Pagamento necessário. Escolha um plano e aguarde a confirmação para acessar o CRM.')
+        raise HTTPException(402,'Pagamento necessário. Fale com a administração para liberar seu acesso.')
+    user._sv_modules=org_modules(d,user.org_id)
+    require_module_path(user._sv_modules,req.url.path,req.method)
     sv351_scope(d,user)
     return (d,user,session)
 
@@ -321,6 +340,7 @@ def req_role(user:User,allowed:set[str]):
     if user.role not in allowed: raise HTTPException(403,'Permissão insuficiente')
 
 def kind_allowed(kind:str,user:User):
+    if not route_module_allowed(getattr(user,'_sv_modules',None),kind):return False
     if user.role=='seller' and kind in SELLER_RESTRICTED_KINDS:return False
     return kind not in SENSITIVE_KINDS or user.role in {'owner','admin','manager'}
 
@@ -517,7 +537,7 @@ def me(ctx=Depends(context)):
     bill=d.get(ManualSubscription,u.org_id)
     supervisor_id=sv351_supervisor(d,u.id,u.org_id) if u.role=='seller' else None
     supervisor=d.get(User,supervisor_id) if supervisor_id else None
-    return {'csrf':s.csrf,'user':{'id':u.id,'name':u.name,'email':u.email,'role':u.role,'org_id':u.org_id,'supervisorId':supervisor_id,'supervisorName':supervisor.name if supervisor and supervisor.role=='manager' and supervisor.active=='true' else None},'org':{'id':org.id,'name':org.name,'slug':org.slug,'plan':org.plan},'accessGranted':paid_access(d,u.org_id),'billingStatus':manual_status(bill),'brand':v16_brand(d,u.org_id) if paid_access(d,u.org_id) else {}}
+    return {'csrf':s.csrf,'user':{'id':u.id,'name':u.name,'email':u.email,'role':u.role,'org_id':u.org_id,'supervisorId':supervisor_id,'supervisorName':supervisor.name if supervisor and supervisor.role=='manager' and supervisor.active=='true' else None},'org':{'id':org.id,'name':org.name,'slug':org.slug,'plan':org.plan},'accessGranted':paid_access(d,u.org_id),'billingStatus':manual_status(bill),'moduleAccess':account_access(d,u.org_id),'brand':v16_brand(d,u.org_id) if paid_access(d,u.org_id) else {}}
 
 @app.post('/api/auth/logout')
 def logout(response:Response,ctx=Depends(context)):
@@ -533,10 +553,9 @@ def team(ctx=Depends(context)):
 def add_team(body:NewUser,ctx=Depends(context)):
     d,u,s=ctx;req_role(u,{'owner','admin'})
     if body.role not in ROLES or body.role=='owner': raise HTTPException(422,'Função inválida')
-    plan=d.get(Org,u.org_id).plan
-    seats={'trial':3,'starter':3,'pro':12,'business':60}.get(plan,3)
-    if d.scalar(select(func.count()).select_from(User).where(User.org_id==u.org_id,User.active=='true'))>=seats:
-        raise HTTPException(403,'Limite de usuários do plano atingido')
+    seats=account_access(d,u.org_id)['seatLimit']
+    if seats is not None and d.scalar(select(func.count()).select_from(User).where(User.org_id==u.org_id,User.active=='true'))>=seats:
+        raise HTTPException(403,'Limite de usuários da empresa atingido')
     if '@' not in body.email: raise HTTPException(422,'E-mail inválido')
     if d.scalar(select(User).where(User.org_id==u.org_id,User.email==body.email.lower().strip())):
         raise HTTPException(409,'E-mail já cadastrado nesta empresa')
@@ -560,8 +579,8 @@ def patch_team(user_id:str,body:PatchUser,ctx=Depends(context)):
     if body.active is not None:
         if x.id==u.id and not body.active: raise HTTPException(422,'Não é possível desativar sua própria conta')
         if body.active and x.active!='true':
-            seats={'trial':3,'starter':3,'pro':12,'business':60}.get(d.get(Org,u.org_id).plan,3)
-            if (d.scalar(select(func.count(User.id)).where(User.org_id==u.org_id,User.active=='true')) or 0)>=seats:raise HTTPException(403,'Limite de usuários do plano atingido')
+            seats=account_access(d,u.org_id)['seatLimit']
+            if seats is not None and (d.scalar(select(func.count(User.id)).where(User.org_id==u.org_id,User.active=='true')) or 0)>=seats:raise HTTPException(403,'Limite de usuários da empresa atingido')
         x.active='true' if body.active else 'false'
         if not body.active:d.execute(delete(LoginSession).where(LoginSession.user_id==x.id))
     add_audit(d,u,u.org_id,'team.update',{'id':x.id});d.commit();return {'ok':True}
@@ -754,7 +773,7 @@ def module_summary(kind:str,ctx=Depends(context)):
         if u.role=='seller':raise HTTPException(403,'Módulo restrito')
         states=int_status(ctx)
         bill=d.get(ManualSubscription,oid)
-        return {'metrics':[card('Plano',PLAN_NAMES.get(bill.plan,bill.plan) if bill else '—','text'),card('Válido até',date.fromisoformat(bill.valid_until).strftime('%d/%m/%Y') if bill else '—','text'),card('Serviços configurados',sum(bool(states.get(k)) for k in ('whatsapp','email','openai')),'number','WhatsApp, e-mail e IA'),card('Criptografia','Configurada' if states.get('encryptionConfigured') else 'Pendente','text')]}
+        return {'metrics':[card('Módulos habilitados',str(len(account_access(d,oid)['modules'])),'text'),card('Válido até',date.fromisoformat(bill.valid_until).strftime('%d/%m/%Y') if bill else '—','text'),card('Serviços configurados',sum(bool(states.get(k)) for k in ('whatsapp','email','openai')),'number','WhatsApp, e-mail e IA'),card('Criptografia','Configurada' if states.get('encryptionConfigured') else 'Pendente','text')]}
     actual='leads' if kind=='pipeline' else kind
     read_kind(actual,u)
     if kind=='proposals':return {'metrics':v237_proposal_summary(d,oid)}
@@ -771,7 +790,7 @@ def dashboard(ctx=Depends(context)):
     by={k:[] for k in RESOURCE_CONFIG}
     needed={'leads','tasks','installations'} & allowed
     if 'transactions' in allowed:needed.add('transactions')
-    if u.role=='technician':needed.add('workorders')
+    if u.role=='technician' and 'workorders' in allowed:needed.add('workorders')
     for row in d.scalars(select(Record).where(Record.org_id==u.org_id,Record.kind.in_(needed)).execution_options(yield_per=250)):
         x=serialize(row)
         if row.kind=='workorders' and x.get('technician') not in (u.id,u.email,u.name):continue
@@ -1064,7 +1083,8 @@ def change_password(body:ChangePassword,ctx=Depends(context)):
 @app.get('/api/export/my-data.json')
 def export_full(ctx=Depends(context)):
     d,u,s=ctx;req_role(u,{'owner','admin'})
-    rows=d.scalars(select(Record).where(Record.org_id==u.org_id)).all()
+    kinds=[k for k in RESOURCE_CONFIG if kind_allowed(k,u)]
+    rows=d.scalars(select(Record).where(Record.org_id==u.org_id,Record.kind.in_(kinds))).all()
     data={'company':d.get(Org,u.org_id).name,'exportedAt':utc().isoformat()+'Z',
           'records':[{**{k:v for k,v in serialize(r).items() if not (r.kind=='webhooks' and k=='secret')},'kind':r.kind} for r in rows]}
     # Nunca inclui senhas, tokens de sessão ou credenciais de integrações.
@@ -1075,7 +1095,7 @@ def export_full(ctx=Depends(context)):
 def list_saas_plans(ctx=Depends(context)):
     d,u,_=ctx;bill=d.get(ManualSubscription,u.org_id)
     return {'current':bill.plan if bill else 'pending','accessGranted':paid_access(d,u.org_id),
-            'subscription':{'plan':bill.plan,'status':manual_status(bill),'validUntil':bill.valid_until} if bill else None}
+            'subscription':{'plan':bill.plan,'status':manual_status(bill),'validUntil':bill.valid_until} if bill else None,'moduleAccess':account_access(d,u.org_id)}
 
 class AIDraft(BaseModel):
     task:str=Field(pattern='^(followup|proposal|summary|sales|finance|tasks|chat)$')
@@ -1113,7 +1133,9 @@ async def ai_draft(body:AIDraft,ctx=Depends(context)):
     maximum=v16_ai_limit(d,u.org_id)
     daily=max(0,min(1000,int(os.getenv('GROQ_DAILY_REQUEST_LIMIT','60'))))
     tasks={'followup':'Redija acompanhamento comercial para revisão.', 'proposal':'Redija apresentação de proposta sem inventar números.', 'summary':'Resuma o contexto e sugira próximos passos.', 'sales':'Analise indicadores comerciais autorizados.', 'finance':'Analise indicadores financeiros autorizados.', 'tasks':'Sugira prioridades e organização de tarefas.', 'chat':'Responda à pergunta do usuário.'}
-    if body.task=='finance':req_role(u,{'owner','admin','manager'})
+    if body.task=='finance':
+        req_role(u,{'owner','admin','manager'})
+        if not module_enabled(d,u.org_id,'transactions'):raise HTTPException(403,'Módulo Financeiro não habilitado.')
     context_data={}
     if body.leadId:
         record=get_record(d,u.org_id,'leads',body.leadId)
