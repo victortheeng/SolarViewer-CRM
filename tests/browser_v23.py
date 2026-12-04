@@ -407,4 +407,17 @@ with sync_playwright() as p:
  assert page.locator('.side [data-nav=transactions]').count()==1
  assert not errors,errors
  print('Live revocation, empty selection, blocked deep link, mobile and restoration OK',flush=True)
+ # Actual seller navigation: the generalized route guard must reject restricted deep links.
+ seller_page=mount(browser.new_page(viewport={'width':1280,'height':800}))
+ seller_page.locator('#auth-form [name=email]').fill('seller-browser@example.com')
+ seller_page.locator('#auth-form [name=password]').fill('S3nhasupersegura2026!')
+ seller_page.locator('#auth-form [type=submit]').click()
+ seller_page.wait_for_selector('.sv-nova-hero')
+ for blocked in ('operations','transactions','team','settings'):
+  seller_page.evaluate("p=>location.hash='/'+p",blocked)
+  seller_page.wait_for_function("location.hash==='#/dashboard' && !!document.querySelector('.sv-nova-hero')")
+  assert not seller_page.locator('.side [data-nav='+blocked+']').count(),blocked
+ seller_page.close()
+ assert not errors,errors
+ print('Seller restricted routes: actual browser navigation OK',flush=True)
  browser.close()

@@ -20,7 +20,8 @@ def test_seller_navigation_and_direct_route_guard():
     modular_code=source+'\nconst session={user:{role:"seller"},moduleAccess:{modular:true,allowedRoutes:["dashboard","leads","transactions"]}};console.log(JSON.stringify('+json.dumps(ROUTES+COMMERCIAL)+'.map(x=>[x,v19Allowed(x)])));'
     modular=dict(json.loads(subprocess.check_output(['node','-e',modular_code],text=True)))
     assert {x for x,allowed in modular.items() if allowed}=={'dashboard','leads'}
-    assert "session.user.role==='seller'&&!v19Allowed(nextRoute)" in APP
+    # The common route guard now applies role and module restrictions to every profile.
+    assert "nextRoute==='access-unavailable'||!v19Allowed(nextRoute)" in APP
     assert "v19Allowed(k)&&Object.hasOwn(counts,k)" in APP
     assert "sources.filter(([k])=>v19Allowed(k))" in APP
 
