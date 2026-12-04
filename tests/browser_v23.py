@@ -58,12 +58,12 @@ with sync_playwright() as p:
  assert public.locator('#auth-form [name=company]').count()==0
  assert public.locator('.sv-auth-company').count()==0
  assert public.locator('.sv-auth368').count()==1
- assert not public.locator('.sv-auth367-landscape').is_visible()
+ assert public.locator('.sv-auth367-landscape').is_visible()
  assert (root/'static/auth-landscape-v368.webp').read_bytes()[:4]==b'RIFF'
  assert public.locator('.sv-auth368-example').count()==2
- assert public.locator('.auth-card').evaluate("el=>el.getBoundingClientRect().width")<=440
- assert public.locator('.sv-auth-preview').evaluate("el=>el.getBoundingClientRect().width")<=480
- assert not public.locator('.sv-auth367-ribbon').is_visible()
+ assert public.locator('.auth-card').evaluate("el=>el.getBoundingClientRect().width")<=510
+ assert public.locator('.sv-auth-preview').evaluate("el=>el.getBoundingClientRect().width")<=570
+ assert public.locator('.sv-auth367-ribbon').is_visible()
  public.screenshot(path=str(root/'test-previews/login-v368-desktop.png'))
  assert public.locator('.sv-auth367-ribbon').count()==1
  assert public.locator('.auth-card').evaluate("el=>getComputedStyle(el).backgroundColor")=='rgb(255, 255, 255)'
@@ -382,14 +382,25 @@ with sync_playwright() as p:
   keys=without(removed)
   select_modules(keys)
   page.evaluate("window.dispatchEvent(new Event('hashchange'))")
-  page.wait_for_function("keys=>document.querySelector('.sv369-dashboard')?.dataset.sv369Modules===keys",arg=','.join(sorted(keys)))
+  page.wait_for_function("keys=>document.querySelector('.content[data-sv369-modules]')?.dataset.sv369Modules===keys",arg=','.join(sorted(keys)))
   permitted=set(allowed_routes(keys))
-  assert set(page.locator('.sv369-dashboard [data-sv369-widget]').evaluate_all("(els)=>els.map(e=>e.dataset.sv369Widget)"))<=permitted,removed
-  assert set(page.locator('.sv369-dashboard a[href^=\"#/\"]').evaluate_all("(els)=>els.map(e=>e.getAttribute('href').slice(2))"))<=permitted,removed
+  assert set(page.locator('.content[data-sv369-modules] [data-sv369-widget]').evaluate_all("(els)=>els.map(e=>e.dataset.sv369Widget)"))<=permitted,removed
+  assert set(page.locator('.content[data-sv369-modules] a[href^=\"#/\"]').evaluate_all("(els)=>els.map(e=>e.getAttribute('href').slice(2))"))<=permitted,removed
   assert set(page.locator('.side [data-nav]').evaluate_all("(els)=>els.map(e=>e.dataset.nav)"))<=permitted,removed
   assert page.locator('[data-sv369-widget=tasks]').count()>0
   assert not page.locator('.content .notice.error').count(),removed
-  print('Dashboard after removing '+removed+' OK',flush=True)
+  assert page.locator('.sv-nova-hero').is_visible(),removed
+  assert page.locator('.sv-nova-array i').count()==12,removed
+  assert page.locator('.v18-options').is_visible(),removed
+  assert page.locator('.v18-quick').is_visible(),removed
+  assert page.locator('.v18-dashboard').count()==1,removed
+  if removed=='finance':
+   assert page.locator('.finance-snap').count()==0
+   assert page.locator('.metrics .metric').count()==4
+   assert page.locator('.sv-nova-data span').count()==3
+   assert page.locator('.dashboard-grid [data-sv369-widget=pipeline]').is_visible()
+   page.screenshot(path=str(root/'test-previews'/'dashboard-without-finance.png'))
+  print('Original dashboard preserved after removing '+removed+' OK',flush=True)
  select_modules([])
  page.evaluate("window.dispatchEvent(new Event('hashchange'))")
  page.wait_for_selector('.sv369-access-note')
@@ -398,12 +409,13 @@ with sync_playwright() as p:
  page.wait_for_function("location.hash==='#/dashboard' && !!document.querySelector('.sv369-access-note')")
  page.set_viewport_size({'width':375,'height':812})
  assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+2")
- assert page.locator('.sv369-metrics').is_visible()
- assert page.locator('.sv369-dashboard .dashboard-heading').is_visible()
+ assert page.locator('.sv359-mobile-metrics').is_visible()
+ assert page.locator('.sv-nova-hero').is_visible()
  page.screenshot(path=str(root/'test-previews'/'dashboard-no-modules.png'))
  select_modules(all_modules)
  page.evaluate("window.dispatchEvent(new Event('hashchange'))")
- page.wait_for_selector('.sv-nova-hero')
+ page.wait_for_function("keys=>document.querySelector('.content')?.dataset.sv369Modules===keys",arg=','.join(sorted(all_modules)))
+ assert page.locator('.sv-nova-hero').is_visible()
  assert page.locator('.side [data-nav=transactions]').count()==1
  assert not errors,errors
  print('Live revocation, empty selection, blocked deep link, mobile and restoration OK',flush=True)
