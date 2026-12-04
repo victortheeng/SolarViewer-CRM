@@ -36,7 +36,7 @@ def mount(page,admin=False):
   script.decompose()
  for link in soup.find_all('link'):
   if link.get('rel')==['stylesheet']:
-   style=soup.new_tag('style');style.string=(root/link['href'].split('?')[0].lstrip('/')).read_text().replace('/static/noise-v18.png','data:image/png;base64,'+base64.b64encode((root/'static/noise-v18.png').read_bytes()).decode());link.replace_with(style)
+   style=soup.new_tag('style');style.string=(root/link['href'].split('?')[0].lstrip('/')).read_text().replace('/static/noise-v18.png','data:image/png;base64,'+base64.b64encode((root/'static/noise-v18.png').read_bytes()).decode()).replace('/static/auth-landscape-v368.webp','data:image/webp;base64,'+base64.b64encode((root/'static/auth-landscape-v368.webp').read_bytes()).decode());link.replace_with(style)
   else:link.decompose()
  page.set_content(str(soup),wait_until="domcontentloaded")
  for script in scripts:page.add_script_tag(content=script)
@@ -57,7 +57,13 @@ with sync_playwright() as p:
  assert pw.get_attribute('type')=='password' and pw.input_value()=='example-password'
  assert public.locator('#auth-form [name=company]').count()==0
  assert public.locator('.sv-auth-company').count()==0
- assert public.locator('.sv-auth367').count()==1
+ assert public.locator('.sv-auth368').count()==1
+ assert public.locator('.sv-auth367-landscape').evaluate("el=>getComputedStyle(el).backgroundImage.includes('data:image/webp')")
+ assert (root/'static/auth-landscape-v368.webp').read_bytes()[:4]==b'RIFF'
+ assert public.locator('.sv-auth368-example').count()==2
+ assert public.locator('.auth-card').evaluate("el=>el.getBoundingClientRect().width/innerWidth")>0.34
+ assert public.locator('.sv-auth-preview').evaluate("el=>el.getBoundingClientRect().width/innerWidth")>0.38
+ public.screenshot(path=str(root/'test-previews/login-v368-desktop.png'))
  assert public.locator('.sv-auth367-ribbon').count()==1
  assert public.locator('.auth-card').evaluate("el=>getComputedStyle(el).backgroundColor")=='rgb(255, 255, 255)'
  assert public.locator('#auth-form input[name=email]').get_attribute('placeholder')=='voce@email.com'
@@ -67,6 +73,7 @@ with sync_playwright() as p:
  assert not public.locator('.auth-panel').is_visible()
  assert public.locator('#auth-form [type=submit]').is_visible()
  assert public.evaluate("document.documentElement.scrollWidth<=innerWidth")
+ public.screenshot(path=str(root/'test-previews/login-v368-mobile.png'))
  public.set_viewport_size({'width':1440,'height':1000})
  public.evaluate("location.hash='/cadastro?convite=12345678901234567890123456789012'")
  public.wait_for_selector('#auth-form [name=invite]')

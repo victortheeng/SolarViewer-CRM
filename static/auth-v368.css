@@ -1,0 +1,55 @@
+/* Reference-aligned login; keep all CRM settings and public routes independent. */
+.sv-auth368.auth-layout{--accent:#7825d8;--sv-text:#190f34;--sv-muted:#50436c;--sv-subtle:#625078;--sv-border:#dfcef1;display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);column-gap:5vw;box-sizing:border-box;padding:0 5.45vw 0 5.9vw;min-height:100svh;background:radial-gradient(ellipse at 87% 18%,#e3d2fa 0,transparent 52%),linear-gradient(125deg,#f8f5fc 10%,#f3edf9 82%);font-family:inherit}
+.sv-auth368 .auth-panel,.sv-auth368 .auth-form-area{padding:0;min-width:0}
+.sv-auth368 .auth-panel{gap:0;padding-top:3vh;justify-content:flex-start}
+.sv-auth368 .auth-panel .brand{gap:14px}
+.sv-auth368 .brand .sun-icon{width:clamp(42px,4.4vw,72px);height:clamp(42px,4.4vw,72px);border-radius:17px;background:linear-gradient(150deg,#cb8cfa 0%,#8b35e3 47%,#5a13bb 100%);border:2px solid #f2e7ff;box-shadow:0 4px 13px #8a35de44,inset 0 1px 4px #ffffff88;display:grid;place-items:center}
+.sv-auth368 .brand .sun-icon svg{width:60%;height:60%;color:white}
+.sv-auth368 .brand strong{font-size:clamp(19px,2.1vw,35px);letter-spacing:-.04em;line-height:1.06}
+.sv-auth368 .brand small{font-size:clamp(10px,1.15vw,17px);letter-spacing:.24em;font-weight:750;margin-top:3px;color:#7836c2!important}
+.sv-auth368 .sv-auth-story{width:100%;max-width:none;margin:clamp(22px,3.4vh,36px) 0 0}
+.sv-auth368 .sv-auth-kicker{padding:8px 14px;font-size:clamp(10px,1.12vw,17px);font-weight:800;letter-spacing:0;background:#e8dcf6;color:#7423c9;gap:10px}
+.sv-auth368 .sv-auth-kicker i{width:13px;height:13px;background:linear-gradient(135deg,#d7a3ff,#7623cb);box-shadow:0 2px 6px #7d3fc43b}
+.sv-auth368 .auth-panel h1{font-size:clamp(30px,3.68vw,66px);line-height:1.06;letter-spacing:-.05em;max-width:none;margin:2.3vh 0 1.8vh;color:#160c32;font-weight:800}
+.sv-auth368 .auth-panel h1 em{display:block;color:#7825d8;white-space:nowrap}
+.sv-auth368 .auth-panel p{font-size:clamp(14px,1.45vw,24px);line-height:1.4;max-width:98%;color:#50436c;font-weight:550}
+.sv-auth368 .sv-auth-preview{position:relative;margin-top:3.5vh;padding:clamp(12px,1.5vw,25px);border-radius:clamp(18px,2vw,32px);background:linear-gradient(145deg,#fff 5%,#f6f0fc 93%);border:1px solid #d27bfc;box-shadow:0 16px 27px #8b3fcb27,0 0 13px #d9a4ff50,inset 0 0 8px #fff;color:#190f34;transform:perspective(1800px) rotateY(-3deg) rotateZ(-.7deg)}
+.sv-auth368 .sv-auth-preview-top{padding:0 0 1.5vh 0;gap:10px;font-size:clamp(12px,1.24vw,20px);font-weight:800}
+.sv-auth368 .sv-auth-preview-top small{font-size:clamp(9px,.8vw,13px);background:#f6f1fc;color:#55436f;white-space:nowrap;box-shadow:0 3px 9px #6e34a41b}
+.sv-auth368 .sv-auth-preview-body{grid-template-columns:clamp(35px,4.1vw,66px) minmax(0,1fr);gap:clamp(10px,1.2vw,20px)}
+.sv-auth368 .sv-auth-preview-nav{gap:1.25vh;padding-right:clamp(5px,1vw,16px)}
+.sv-auth368 .sv-auth-preview-nav span{height:clamp(27px,4.5vh,47px);border-radius:10px}
+.sv-auth368 .sv-auth-preview-nav span svg{width:clamp(16px,1.5vw,25px);height:clamp(16px,1.5vw,25px)}
+.sv-auth368 .sv-auth-preview-nav span:first-child{background:linear-gradient(150deg,#b26af5,#7c22d6 65%,#5715b6);box-shadow:0 4px 10px #7825d840}
+.sv-auth368 .sv-auth-preview-content,.sv-auth368 .sv-auth-preview-metrics{gap:clamp(8px,1vw,16px)}
+.sv-auth368 .sv-auth-preview-metrics>div,.sv-auth368 .sv-auth-preview-chart{padding:clamp(9px,1.1vw,19px);border-radius:13px;box-shadow:0 3px 8px #6e34a415;background:linear-gradient(135deg,#fdfbff,#f6f0fb);border:1px solid #e5d5f4;gap:5px}
+.sv-auth368 .sv-auth368-metric-top{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:3px}
+.sv-auth368 .sv-auth368-metric-top svg{color:#8929e1}
+.sv-auth368 .sv-auth368-example{color:#238147;font-size:clamp(10px,.94vw,15px);font-weight:750}
+.sv-auth368 .sv-auth-preview b{font-size:clamp(12px,1.18vw,19px);line-height:1.2}
+.sv-auth368 .sv-auth-preview small{font-size:clamp(10px,.92vw,15px);color:#51436c;line-height:1.25}
+.sv-auth368 .sv-auth-bars{height:clamp(38px,8.6vh,90px);gap:clamp(3px,.45vw,8px);border:0}
+.sv-auth368 .sv-auth-bars i{background:linear-gradient(180deg,#d597fd,#8d26e9 75%,#6b12cd);box-shadow:0 2px 5px #7a1fcb24}
+.sv-auth368 .auth-form-area{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;gap:0;padding-top:3vh}
+.sv-auth368 .sv-auth-top{height:4.5vh;flex:none;align-items:flex-start}
+.sv-auth368 .backlink{color:#674798;font-size:12px}
+html .sv-auth368 .auth-card{width:100%;max-width:none;box-sizing:border-box;margin:4.4vh 0 0;padding:clamp(23px,3.25vw,56px);border-radius:clamp(20px,2.5vw,42px);background:#fff!important;border:1px solid #e0c5f9!important;box-shadow:0 15px 34px #7d3eb32d,0 0 18px #dba6ff26!important;min-height:0;display:flex;flex-direction:column}
+.sv-auth368 .auth-card .small-over{color:#7825d8;font-size:clamp(11px,1.13vw,18px);letter-spacing:.01em}
+.sv-auth368 .auth-card h2{font-size:clamp(28px,3.05vw,52px);line-height:1.08;font-weight:800;letter-spacing:-.04em;margin:1.2vh 0 1.15vh;color:#160c32}
+.sv-auth368 .auth-card>p:not(.auth-foot){font-size:clamp(14px,1.35vw,22px);line-height:1.4;margin:0 0 3vh;color:#51436c}
+.sv-auth368 .auth-card label{font-size:clamp(13px,1.18vw,19px);gap:9px;margin-bottom:2.5vh}
+.sv-auth368 .auth-card input{box-sizing:border-box;min-height:clamp(46px,6.3vh,64px);font-size:clamp(14px,1.13vw,19px);border:1px solid #ddcdf0!important;background:#faf7fe!important;border-radius:12px;box-shadow:0 3px 8px #7c3db419}
+.sv-auth368 .sv-auth367-field input{padding-left:clamp(45px,4.4vw,72px)}
+.sv-auth368 .sv-auth367-input-icon{width:clamp(38px,3.7vw,60px);border-radius:11px 0 0 11px;color:#7924d3}
+.sv-auth368 .sv-auth367-input-icon svg{width:clamp(19px,1.65vw,27px);height:clamp(19px,1.65vw,27px)}
+.sv-auth368 .sv-auth-password-label a{font-size:clamp(11px,1vw,16px)}
+.sv-auth368 .auth-card .btn[type=submit]{min-height:clamp(49px,7vh,70px);margin-top:1.4vh;font-size:clamp(15px,1.45vw,24px);border-radius:13px;background:linear-gradient(166deg,#ad32f4 0%,#7c19db 47%,#5d13c0 100%)!important;border:1px solid #8f3ee3!important;box-shadow:0 5px 12px #7c25d53d!important}
+.sv-auth368 .auth-card .btn[type=submit] svg{width:clamp(19px,1.8vw,30px);height:clamp(19px,1.8vw,30px)}
+.sv-auth368 .auth-card .auth-foot{margin:3.8vh 0 0;padding-top:2.8vh;font-size:clamp(12px,1.14vw,18px);line-height:1.7;color:#51436c}
+.sv-auth368 .sv-auth-invite{margin-top:.7vh}
+.sv-auth368 .sv-auth367-landscape{width:100%;height:19.5vh;left:0;bottom:0;background:url('/static/auth-landscape-v368.webp') center bottom / 100% 100% no-repeat;mask-image:linear-gradient(180deg,transparent 0%,#000 23%)}
+.sv-auth368 .sv-auth367-ribbon:before,.sv-auth368 .sv-auth367-ribbon:after{display:none}
+.sv-auth368 .sv-auth367-ribbon{background:url('/static/auth-wave-v368.svg') top right / 100% auto no-repeat;pointer-events:none}
+.sv-auth368-signup .auth-card,.sv-auth368.sv-auth367-signup .auth-card{margin-top:1vh}
+@media(min-width:801px) and (max-height:730px){.sv-auth368 .auth-panel h1{font-size:clamp(29px,3.4vw,54px)}.sv-auth368 .sv-auth-story{margin-top:2.4vh}.sv-auth368 .sv-auth-preview{margin-top:2.4vh}.sv-auth368 .auth-card{padding:clamp(23px,2.8vw,45px)}.sv-auth368 .auth-card label{margin-bottom:2vh}.sv-auth368 .sv-auth-bars{height:50px}}
+@media(max-width:800px){.sv-auth368.auth-layout{padding:0;grid-template-columns:1fr}.sv-auth368 .auth-panel{display:none}.sv-auth368 .auth-form-area{padding:max(20px,env(safe-area-inset-top)) 20px max(24px,env(safe-area-inset-bottom));gap:24px;justify-content:center;align-items:center}.sv-auth368 .sv-auth-top{height:auto;align-items:center;width:min(100%,480px)}.sv-auth368 .brand .sun-icon{width:42px;height:42px;border-radius:12px}.sv-auth368 .brand strong{font-size:19px}.sv-auth368 .brand small{font-size:10px}.sv-auth368 .auth-card{width:min(100%,460px);margin:0;padding:26px 22px;border-radius:22px}.sv-auth368 .auth-card h2{font-size:32px}.sv-auth368 .auth-card label{margin-bottom:18px}.sv-auth368 .auth-card input{font-size:16px}.sv-auth368 .auth-card>p:not(.auth-foot){margin-bottom:24px}.sv-auth368 .auth-card .auth-foot{font-size:13px;margin:24px 0 0;padding-top:20px}.sv-auth368 .sv-auth367-landscape,.sv-auth368 .sv-auth367-ribbon{display:none}}
