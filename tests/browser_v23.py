@@ -36,7 +36,7 @@ def mount(page,admin=False):
   script.decompose()
  for link in soup.find_all('link'):
   if link.get('rel')==['stylesheet']:
-   style=soup.new_tag('style');style.string=(root/link['href'].split('?')[0].lstrip('/')).read_text().replace('/static/noise-v18.png','data:image/png;base64,'+base64.b64encode((root/'static/noise-v18.png').read_bytes()).decode()).replace('/static/auth-landscape-v371.svg','data:image/svg+xml;base64,'+base64.b64encode((root/'static/auth-landscape-v371.svg').read_bytes()).decode()).replace('/static/auth-wave-v368.svg','data:image/svg+xml;base64,'+base64.b64encode((root/'static/auth-wave-v368.svg').read_bytes()).decode());link.replace_with(style)
+   style=soup.new_tag('style');style.string=(root/link['href'].split('?')[0].lstrip('/')).read_text().replace('/static/noise-v18.png','data:image/png;base64,'+base64.b64encode((root/'static/noise-v18.png').read_bytes()).decode()).replace('/static/auth-landscape-v372.avif','data:image/avif;base64,'+base64.b64encode((root/'static/auth-landscape-v372.avif').read_bytes()).decode()).replace('/static/auth-wave-v368.svg','data:image/svg+xml;base64,'+base64.b64encode((root/'static/auth-wave-v368.svg').read_bytes()).decode());link.replace_with(style)
   else:link.decompose()
  page.set_content(str(soup),wait_until="domcontentloaded")
  for script in scripts:page.add_script_tag(content=script)
@@ -59,8 +59,12 @@ with sync_playwright() as p:
  assert public.locator('.sv-auth-company').count()==0
  assert public.locator('.sv-auth368').count()==1
  assert public.locator('.sv-auth367-landscape').is_visible()
- assert public.locator('.sv-auth367-landscape').evaluate("el=>getComputedStyle(el).backgroundImage.includes('data:image/svg+xml')")
- assert (root/'static/auth-landscape-v371.svg').read_bytes().startswith(b'<svg')
+ assert public.locator('.sv-auth367-landscape').evaluate("el=>getComputedStyle(el).backgroundImage.includes('data:image/avif')")
+ assert (root/'static/auth-landscape-v372.avif').read_bytes()[4:12]==b'ftypavif'
+ assert public.locator('.sv-auth367-landscape').evaluate("async el=>{const image=new Image();image.src=getComputedStyle(el).backgroundImage.slice(5,-2);await image.decode();return image.naturalWidth>=1920&&image.naturalHeight>=300}")
+ assert public.locator('.sv-auth-preview').evaluate("el=>getComputedStyle(el).transform")=='none'
+ assert public.locator('.sv-auth-preview').evaluate("el=>getComputedStyle(el).filter")=='none'
+ assert public.locator('.sv-auth-preview-metrics b').first.evaluate("el=>parseFloat(getComputedStyle(el).fontSize)")>=14
  assert public.locator('.sv-auth367-landscape').evaluate("el=>getComputedStyle(el).backgroundSize")=='cover'
  assert public.locator('.sv-auth368-example').count()==2
  assert public.locator('.auth-card').evaluate("el=>el.getBoundingClientRect().width")<=510
