@@ -12,11 +12,14 @@ ROUTES=['operations',*OPS,'field','plants','maintenance','transactions','team','
 COMMERCIAL=['dashboard','insights','leads','pipeline','proposals','calendar','solarcalc','marketplace','prospecting','tasks']
 
 def test_seller_navigation_and_direct_route_guard():
-    source='\n'.join(l for l in APP.splitlines() if l.startswith(('const svSellerRestrictedRoutes=','function v19Allowed(')))
+    source='\n'.join(l for l in APP.splitlines() if l.startswith(('const svSellerRestrictedRoutes=','function svModuleAllowed(','function v19Allowed(')))
     code=source+'\nconst session={user:{role:"seller"}};console.log(JSON.stringify('+json.dumps(ROUTES+COMMERCIAL)+'.map(x=>[x,v19Allowed(x)])));'
     result=dict(json.loads(subprocess.check_output(['node','-e',code],text=True)))
     assert all(not result[x] for x in ROUTES)
     assert all(result[x] for x in COMMERCIAL)
+    modular_code=source+'\nconst session={user:{role:"seller"},moduleAccess:{modular:true,allowedRoutes:["dashboard","leads","transactions"]}};console.log(JSON.stringify('+json.dumps(ROUTES+COMMERCIAL)+'.map(x=>[x,v19Allowed(x)])));'
+    modular=dict(json.loads(subprocess.check_output(['node','-e',modular_code],text=True)))
+    assert {x for x,allowed in modular.items() if allowed}=={'dashboard','leads'}
     assert "session.user.role==='seller'&&!v19Allowed(nextRoute)" in APP
     assert "v19Allowed(k)&&Object.hasOwn(counts,k)" in APP
     assert "sources.filter(([k])=>v19Allowed(k))" in APP
