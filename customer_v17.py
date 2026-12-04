@@ -38,7 +38,7 @@ def install(app,g):
     @app.post('/api/v17/client/enroll')
     def enroll(body:Enrollment,req:Request,d=Depends(db)):
         g['throttle'](req,'client-enroll');r=d.scalar(select(Client).where(Client.invite==digest(body.token)))
-        if not r or r.expires<=utc() or not g['paid_access'](d,r.org_id):raise HTTPException(401,'Convite inválido ou expirado')
+        if not r or r.expires<=utc() or not g['paid_access'](d,r.org_id) or not g['module_enabled'](d,r.org_id,'clientportal'):raise HTTPException(401,'Convite inválido ou expirado')
         if r.used:raise HTTPException(409,'Convite já usado')
         get(d,r.org_id,'leads',r.lead_id)
         hashed=PH.hash(body.password)
@@ -49,12 +49,12 @@ def install(app,g):
         g['throttle'](req,'client-login');r=d.scalar(select(Client).where(Client.code==body.code.strip().lower()));valid=False
         try:valid=PH.verify(r.password if r and r.active and r.password else dummy,body.password)
         except VerificationError:pass
-        if not r or not valid or not r.active or not g['paid_access'](d,r.org_id):raise HTTPException(401,'Código ou senha inválidos')
+        if not r or not valid or not r.active or not g['paid_access'](d,r.org_id) or not g['module_enabled'](d,r.org_id,'clientportal'):raise HTTPException(401,'Código ou senha inválidos')
         get(d,r.org_id,'leads',r.lead_id);token=secrets.token_urlsafe(36);d.execute(delete(Session).where(Session.lead_id==r.lead_id));d.add(Session(digest=digest(token),lead_id=r.lead_id,expires=utc()+timedelta(hours=8)));d.commit();return {'token':token}
     def access(d,req):
         t=req.headers.get('x-client-token','');s=d.get(Session,digest(t)) if 32<=len(t)<=100 else None
         r=d.get(Client,s.lead_id) if s and s.expires>utc() else None
-        if not r or not r.active or not g['paid_access'](d,r.org_id):raise HTTPException(401,'Sessão inválida ou expirada')
+        if not r or not r.active or not g['paid_access'](d,r.org_id) or not g['module_enabled'](d,r.org_id,'clientportal'):raise HTTPException(401,'Sessão inválida ou expirada')
         get(d,r.org_id,'leads',r.lead_id);return r,s
     @app.get('/api/v17/client/view')
     def view(req:Request,d=Depends(db)):

@@ -19,6 +19,7 @@ def install(app,g):
     def events(c):
         d,u,_=c;today=g['business_day']();horizon=(date.fromisoformat(today)+timedelta(days=3)).isoformat();rows=[]
         def add(key,route,category,title,day,detail='',priority='normal',pending=True):
+            if not g['module_enabled'](d,u.org_id,route):return
             token=hashlib.sha256(str(key).encode()).hexdigest()
             rows.append(dict(id=token,route=route,category=category,title=str(title or 'Pendência')[:240],day=str(day or today)[:10],detail=str(detail or '')[:600],priority=priority,pending=pending))
         # Notification audiences are narrower than general read permissions.
@@ -63,13 +64,13 @@ def install(app,g):
                 route={'leads':'pipeline','appointments':'calendar','workorders':'field' if u.role=='technician' else 'workorders'}.get(r.kind,r.kind)
                 add((r.kind,r.id,day),route,cat,x.get('name') or x.get('title'),day,'Atrasado' if day<today else 'Hoje' if day==today else 'Próximos dias','high' if day<today else 'normal')
         if u.role in {'owner','admin'}:
-            dx=g['sv354_deye_state'](d,u)
+            dx=g['sv354_deye_state'](d,u) if g['module_enabled'](d,u.org_id,'deye') else {}
             for x in dx.get('stations',[]):
                 if str(x.get('connectionStatus','')).upper()=='OFFLINE':add(('deye',x.get('id')),'deye','Operações',x.get('name'),today,'Usina offline','high')
         if u.role in {'owner','admin','manager','seller','administrative'}:
-            for n in g['sv354_admin_notices'](c):add((n['id'],n['message']),n['route'],'Documentação',n['name'],today,n['message'],'high')
+            for n in (g['sv354_admin_notices'](c) if g['module_enabled'](d,u.org_id,'adminops') else []):add((n['id'],n['message']),n['route'],'Documentação',n['name'],today,n['message'],'high')
         if u.role in {'owner','admin','manager','seller'}:
-            for x in g['sv354_discount_notices'](c):
+            for x in (g['sv354_discount_notices'](c) if g['module_enabled'](d,u.org_id,'proposals') else []):
                 if x['status']=='pending' and u.role in ('owner','manager'):label='Desconto aguardando aprovação do supervisor' if u.role=='owner' else 'Desconto aguardando sua aprovação'
                 elif x['status'] in ('approved','rejected') and u.role in ('owner','seller'):label='Desconto aprovado' if x['status']=='approved' else 'Desconto reprovado'
                 else:continue

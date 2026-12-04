@@ -40,7 +40,7 @@ def install(app,g):
             for k in KINDS:
                 if h.get(k):byid[(k,h[k])]=pid
         rows={k:[] for k in (*KINDS,'transactions','proposals','leads','contracts')}
-        for r in d.scalars(select(R).where(R.org_id==oid,R.kind.in_(tuple(rows))).order_by(R.created.desc())):
+        for r in d.scalars(select(R).where(R.org_id==oid,R.kind.in_(tuple(k for k in rows if k!='transactions' or g['module_enabled'](d,oid,'transactions')))).order_by(R.created.desc())):
             x=serial(r);x['proposalId']=byid.get((r.kind,r.id),x.get('proposalId')) if r.kind in KINDS else x.get('proposalId')
             rows[r.kind].append(x)
         return maps,rows
@@ -126,6 +126,7 @@ def install(app,g):
     def detail(pid:str,c=Depends(ctx)):
         d,u,_=c;role(u,managers);p=get_project(d,u.org_id,pid)
         p['documents']=[{'id':x.id,'name':x.name,'category':x.category,'created':x.created.isoformat()} for x in d.scalars(select(ProjectFile).where(ProjectFile.org_id==u.org_id,ProjectFile.proposal_id==pid).order_by(ProjectFile.created.desc()))]
+        if not g['module_enabled'](d,u.org_id,'transactions'):p.pop('finance',None)
         return p if g['sv351_can_cost'](u) else g['sv351_redact'](p)
     @app.post('/api/operations/{pid}/purchase/{rid}/payable')
     def payable(pid:str,rid:str,c=Depends(ctx)):

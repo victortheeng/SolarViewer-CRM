@@ -595,7 +595,7 @@ def install(app,g):
         d,u,_=c;role(u,{'owner','admin','manager','seller'});safe_quote(d,u,rid);revoke_links(d,u.org_id,rid);d.commit();return {'ok':True}
     def access(d,req):
         t=req.headers.get('x-quote-token','');l=d.get(Link,hashlib.sha256(t.encode()).hexdigest()) if 32<=len(t)<=100 else None
-        if not l or l.revoked or l.expires<=utc() or not g['paid_access'](d,l.org_id):raise HTTPException(401,'Link inválido ou expirado.')
+        if not l or l.revoked or l.expires<=utc() or not g['paid_access'](d,l.org_id) or not g['module_enabled'](d,l.org_id,'proposals'):raise HTTPException(401,'Link inválido ou expirado.')
         p=get(d,l.org_id,'proposals',l.quote_id);s=snapshot(d,l.org_id,l.quote_id)
         if not s:raise HTTPException(404,'Proposta indisponível.')
         return l,p,s

@@ -136,7 +136,7 @@ def install(app,g):
             owner=str(l.get('owner') or 'Sem responsável');s=sellers.setdefault(owner,{'owner':owner,'leads':0,'won':0,'value':0});s['leads']+=1
             if l.get('stage')=='Fechado':s['won']+=1;s['value']+=g['money'](l.get('value'))
         result={'followups':[{k:l.get(k) for k in ('id','name','next_contact','stage')} for l in follow[:100]],'overdueTasks':[{'id':t['id'],'title':t.get('title'),'due':t.get('due')} for t in pending if t.get('due') and t['due'][:10]<day][:100],'sellers':list(sellers.values()),'counts':{'leads':len(leads),'won':sum(l.get('stage')=='Fechado' for l in leads),'pendingTasks':len(pending),'followups':len(follow)}}
-        if u.role in ('owner','admin','manager'):
+        if u.role in ('owner','admin','manager') and g['module_enabled'](d,u.org_id,'transactions'):
             months={}
             from stability_v19 import payment_state
             for t in rows(d,u,'transactions'):
@@ -213,7 +213,7 @@ def install(app,g):
         token=req.headers.get('x-portal-token','')
         if not 32<=len(token)<=100:raise HTTPException(401,'Link inválido')
         p=d.scalar(select(Portal).where(Portal.digest==digest(token)))
-        if not p or p.revoked or p.expires<=utc() or not paid(d,p.org_id):raise HTTPException(401,'Link expirado, revogado ou indisponível')
+        if not p or p.revoked or p.expires<=utc() or not paid(d,p.org_id) or not g['module_enabled'](d,p.org_id,'clientportal'):raise HTTPException(401,'Link expirado, revogado ou indisponível')
         get(d,p.org_id,'leads',p.lead_id);return p
     @app.get('/portal')
     def portal_page():return FileResponse(g['ROOT']/'static'/'portal.html',headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer'})

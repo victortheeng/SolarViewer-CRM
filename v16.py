@@ -227,7 +227,7 @@ def install(app,g,admin_context):
         reserve(a[0],'deye:admin-test');stations=await fetch_stations(cfg);return {'ok':True,'count':len(stations)}
     def available(d,oid):
         org=d.get(g['Org'],oid)
-        return bool(org and read(d,'deye:enabled',False) and org.plan in read(d,'deye:plans',['starter','pro','business']))
+        return bool(org and read(d,'deye:enabled',False) and (g['module_enabled'](d,oid,'deye') if org.plan=='custom' else org.plan in read(d,'deye:plans',['starter','pro','business'])))
     def station_limit(d,oid):
         org=d.get(g['Org'],oid);return {'starter':10,'pro':100,'business':500}.get(org.plan,0) if org else 0
     def deye_state(d,u):
@@ -239,7 +239,7 @@ def install(app,g,admin_context):
     @app.post('/api/v16/deye/connect')
     async def connect(body:DeyeInput,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin'});k='deye:'+u.org_id
-        if not available(d,u.org_id):raise HTTPException(403,'Deye desativada para seu plano pela administração.')
+        if not available(d,u.org_id):raise HTTPException(403,'Deye desativada para sua empresa pela administração.')
         cfg=body.model_dump();shared=not cfg['appId'] and not cfg['appSecret']
         if shared:
             if not read(d,'deye:shared',False):raise HTTPException(403,'Use a aplicação própria autorizada da integradora.')

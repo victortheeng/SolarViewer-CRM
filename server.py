@@ -1008,7 +1008,7 @@ async def send_wa(body:SendWhatsApp,ctx=Depends(context)):
 
 @app.get('/api/integrations/whatsapp/webhook/{org_id}')
 def wa_verify(org_id:str,req:Request,d:Session=Depends(db)):
-    if not paid_access(d,org_id):raise HTTPException(403,'Assinatura inativa')
+    if not paid_access(d,org_id) or not module_enabled(d,org_id,'messages'):raise HTTPException(403,'Acesso indisponível')
     token=read_secret(d,org_id,'whatsapp_verify_token')
     if not token or not hmac.compare_digest(req.query_params.get('hub.verify_token',''),token):raise HTTPException(403,'Verificação inválida')
     if req.query_params.get('hub.mode')!='subscribe':raise HTTPException(403,'Verificação inválida')
@@ -1016,7 +1016,7 @@ def wa_verify(org_id:str,req:Request,d:Session=Depends(db)):
 
 @app.post('/api/integrations/whatsapp/webhook/{org_id}')
 async def wa_webhook(org_id:str,req:Request,d:Session=Depends(db)):
-    if not paid_access(d,org_id):raise HTTPException(403,'Assinatura inativa')
+    if not paid_access(d,org_id) or not module_enabled(d,org_id,'messages'):raise HTTPException(403,'Acesso indisponível')
     app_secret=read_secret(d,org_id,'whatsapp_app_secret')
     if not app_secret:raise HTTPException(503,'Secret do aplicativo não configurado')
     raw=await req.body()
