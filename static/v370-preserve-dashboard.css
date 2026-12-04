@@ -45,7 +45,7 @@ html .sv-auth368 .auth-card{width:100%;max-width:510px;padding:36px;margin:0;bor
 @media(min-width:801px) and (max-height:730px){.sv-auth368.auth-layout{padding-top:30px;padding-bottom:65px}.sv-auth368 .auth-panel{gap:17px}.sv-auth368 .auth-panel h1{font-size:clamp(28px,3vw,40px)}.sv-auth368 .sv-auth-preview{margin-top:17px}.sv-auth368 .sv-auth-bars{height:42px}html .sv-auth368 .auth-card{padding:25px 30px}}
 @media(max-width:800px){.sv-auth368.auth-layout{padding:20px;grid-template-columns:minmax(0,440px);gap:0;align-content:center}.sv-auth368 .auth-panel{display:none}.sv-auth368 .auth-form-area{gap:22px;align-items:center}.sv-auth368 .sv-auth-top{position:static;width:100%;height:auto}.sv-auth368 .auth-card h2{font-size:29px}.sv-auth368 .auth-card input{font-size:16px}html .sv-auth368 .auth-card,html .sv-auth368.sv-auth367-signup .auth-card{margin:0;padding:26px 22px}.sv-auth368 .sv-auth367-landscape,.sv-auth368 .sv-auth367-ribbon{display:none}}
 /* Preserve original dashboard spacing; only adapt the number of authorized metrics. */
-@media(min-width:801px){.v18-dashboard .metrics[style*="--sv370-metric-count"]{grid-template-columns:repeat(var(--sv370-metric-count),minmax(0,1fr))}}
+@media(min-width:1101px){.v18-dashboard .metrics[style*="--sv370-metric-count"]{grid-template-columns:repeat(var(--sv370-metric-count),minmax(0,1fr))}}
 .v18-dashboard .sv369-access-note{margin:0 0 16px}
 .sv-nova-data:empty{display:none}
 .v18-dashboard .dashboard-grid[hidden],.v18-dashboard .dashboard-modules[hidden],.sv359-mobile-metrics[hidden]{display:none!important}

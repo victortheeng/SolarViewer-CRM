@@ -365,7 +365,7 @@ function sv370FilterDashboard(){
  for(const recent of $$('.v18-recent',content)){if(!v19Allowed('leads'))recent.remove();else recent.dataset.sv369Widget='leads'}
  const metrics=$('.metrics',content);
  if(metrics&&!metrics.children.length)metrics.innerHTML=sv370Metric('tasks','Tarefas pendentes',num(dash?.pendingTasks),'Acompanhamento','◷');
- if(metrics){metrics.style.setProperty('--sv370-metric-count',String(Math.max(1,metrics.children.length)));if(!metrics.children.length)metrics.hidden=true}
+ if(metrics){if(metrics.children.length<4)metrics.style.setProperty('--sv370-metric-count',String(Math.max(1,metrics.children.length)));if(!metrics.children.length)metrics.hidden=true}
  const mobile=$('.sv359-mobile-metrics',content);if(mobile&&!mobile.children.length)mobile.hidden=true;
  const quick=$('.v18-quick',content);if(quick&&!quick.querySelector('[data-v18=quick]'))quick.remove();
  const grid=$('.dashboard-grid',content);if(grid&&!grid.children.length){grid.hidden=true;$('.v18-section-title',content)?.remove()}

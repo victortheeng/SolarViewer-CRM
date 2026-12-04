@@ -59,11 +59,13 @@ with sync_playwright() as p:
  assert public.locator('.sv-auth-company').count()==0
  assert public.locator('.sv-auth368').count()==1
  assert public.locator('.sv-auth367-landscape').is_visible()
+ assert public.locator('.sv-auth367-landscape').evaluate("el=>getComputedStyle(el).backgroundImage.includes('data:image/webp')")
  assert (root/'static/auth-landscape-v368.webp').read_bytes()[:4]==b'RIFF'
  assert public.locator('.sv-auth368-example').count()==2
  assert public.locator('.auth-card').evaluate("el=>el.getBoundingClientRect().width")<=510
  assert public.locator('.sv-auth-preview').evaluate("el=>el.getBoundingClientRect().width")<=570
  assert public.locator('.sv-auth367-ribbon').is_visible()
+ assert public.locator('.sv-auth367-ribbon').evaluate("el=>getComputedStyle(el).backgroundImage.includes('data:image/svg+xml')")
  public.screenshot(path=str(root/'test-previews/login-v368-desktop.png'))
  assert public.locator('.sv-auth367-ribbon').count()==1
  assert public.locator('.auth-card').evaluate("el=>getComputedStyle(el).backgroundColor")=='rgb(255, 255, 255)'
@@ -391,7 +393,7 @@ with sync_playwright() as p:
   assert not page.locator('.content .notice.error').count(),removed
   assert page.locator('.sv-nova-hero').is_visible(),removed
   assert page.locator('.sv-nova-array i').count()==12,removed
-  assert page.locator('.v18-options').is_visible(),removed
+  assert page.locator('.dashboard-heading .v18-options').is_visible(),removed
   assert page.locator('.v18-quick').is_visible(),removed
   assert page.locator('.v18-dashboard').count()==1,removed
   if removed=='finance':

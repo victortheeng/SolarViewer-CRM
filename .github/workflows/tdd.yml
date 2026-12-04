@@ -28,8 +28,11 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: login-v368-previews
-          path: test-previews/login-v368-*.png
+          name: login-and-dashboard-v370-previews
+          path: |
+            test-previews/login-v368-*.png
+            test-previews/dashboard-without-finance.png
+            test-previews/dashboard-no-modules.png
           if-no-files-found: warn
       - run: python -m pytest -q tests/test_prospect_registry.py tests/test_prospect_extract.py tests/test_prospecting_acceptance.py tests/test_integrations_v3.py
         if: always()
