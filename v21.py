@@ -216,7 +216,7 @@ def install(app,g):
         commercial(c);d,u,_=c
         if start>end or (end-start).days>3660:raise HTTPException(422,'Intervalo inválido (máximo 10 anos).')
         leads=[];quotes=[];transactions=[];lead_owners={}
-        rows=d.scalars(select(Record).where(Record.org_id==u.org_id,Record.kind.in_(['leads','proposals','transactions']))).all()
+        rows=d.scalars(select(Record).where(Record.org_id==u.org_id,Record.kind.in_(['leads','proposals']+(['transactions'] if g['module_enabled'](d,u.org_id,'transactions') else [])))).all()
         for r in rows:
             if r.kind=='leads':lead_owners[r.id]=serial(r).get('owner','')
         for r in rows:
@@ -228,7 +228,7 @@ def install(app,g):
             elif r.kind=='proposals':quotes.append(x)
             elif u.role in {'owner','admin','manager'}:transactions.append(x)
         wins=sum(x.get('stage') in ('Fechado','Ganho','Venda fechada') for x in leads)
-        return {'start':str(start),'end':str(end),'seller':seller,'leads':len(leads),'wins':wins,'conversion':round(100*wins/len(leads),1) if leads else 0,'proposals':len(quotes),'approved':sum(x.get('status')=='Aprovada' for x in quotes),'finance':g['cashflow'](transactions) if u.role in {'owner','admin','manager'} else None,'notice':'Coorte pela data de criação UTC, com situação atual dos registros; não representa vendas ou pagamentos ocorridos no período. Filtro vendedor usa responsável atual do lead vinculado.'}
+        return {'start':str(start),'end':str(end),'seller':seller,'leads':len(leads),'wins':wins,'conversion':round(100*wins/len(leads),1) if leads else 0,'proposals':len(quotes),'approved':sum(x.get('status')=='Aprovada' for x in quotes),'finance':g['cashflow'](transactions) if u.role in {'owner','admin','manager'} and g['module_enabled'](d,u.org_id,'transactions') else None,'notice':'Coorte pela data de criação UTC, com situação atual dos registros; não representa vendas ou pagamentos ocorridos no período. Filtro vendedor usa responsável atual do lead vinculado.'}
     @app.get('/api/v21/report')
     def report(start:date,end:date,seller:str='',c=Depends(ctx)):
         return report_data(c,start,end,seller[:100])

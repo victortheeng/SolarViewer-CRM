@@ -65,7 +65,7 @@ def require_path(modules,path,method):
     """Fail closed for unclassified authenticated CRM APIs on configured tenants."""
     if modules is None:return
     parts=path.strip('/').split('/')
-    if path in ('/api/auth/me','/api/auth/logout','/api/auth/change-password','/api/billing/plans','/api/resources','/api/dashboard','/api/search','/api/notifications','/api/notifications/read','/api/export/my-data.json','/api/org','/api/integrations/status','/api/integrations/configure') or path.startswith('/api/team'):
+    if path in ('/api/auth/me','/api/auth/logout','/api/auth/change-password','/api/billing/plans','/api/resources','/api/dashboard','/api/search','/api/notifications','/api/notifications/read','/api/export/my-data.json','/api/org','/api/integrations/status') or path.startswith('/api/team'):
         return
     route=None
     if len(parts)>=3 and parts[1] in ('r','module-summary','exports'):
@@ -76,6 +76,7 @@ def require_path(modules,path,method):
         route='operations'
         if path.endswith('/payable') and 'finance' not in modules:
             raise HTTPException(403,'Módulo Financeiro não contratado.')
+    elif path=='/api/v21/finance/simulate':route='solarcalc'
     elif path.startswith('/api/v23/commercial-finance') or path.startswith('/api/v23/finance') or path.startswith('/api/v21/finance'):
         route='transactions'
     elif path.startswith('/api/prospect'):route='prospecting'
@@ -88,7 +89,7 @@ def require_path(modules,path,method):
     elif path.startswith('/api/v17/') or path.startswith('/api/v23/proposal') or path.startswith('/api/v23/quote') or path.startswith('/api/v23/leads') or path.startswith('/api/v23/pipeline') or path.startswith('/api/v23/lead-map') or path.startswith('/api/v23/preferences') or path.startswith('/api/v23/setup-status') or path.startswith('/api/import/') or path.startswith('/api/v21/bill') or path.startswith('/api/v21/kits') or path.startswith('/api/v21/stock') or path.startswith('/api/v21/municipality') or path.startswith('/api/v21/irradiance') or path.startswith('/api/v22/municipalities') or path.startswith('/api/v22/irradiance') or path.startswith('/api/advanced/solar') or path.startswith('/api/advanced/timeline') or path.startswith('/api/advanced/overview') or path.startswith('/api/v16/lookup') or path.startswith('/api/v16/duplicates'):
         route='leads'
     elif path.startswith('/api/v23/appointments'):route='calendar'
-    elif path.startswith('/api/v21/report'):route='audit'
+    elif path.startswith('/api/v21/report'):route='insights'
     elif path.startswith('/api/v16/deye') or path.startswith('/api/monitoring') or path.startswith('/api/advanced/readings-import'):route='deye'
     elif path.startswith('/api/v16/chats') or path.startswith('/api/ai/'):route='assistant'
     elif path.startswith('/api/v16/files'):route='files'
@@ -96,6 +97,6 @@ def require_path(modules,path,method):
     elif path.startswith('/api/v16/support'):route='support'
     elif path.startswith('/api/v16/trash'):route='trash'
     elif path.startswith('/api/audit'):route='audit'
-    elif path.startswith('/api/integrations/whatsapp/send') or path.startswith('/api/integrations/email/send'):route='messages'
+    elif path=='/api/integrations/configure' or path.startswith('/api/integrations/whatsapp/send') or path.startswith('/api/integrations/email/send'):route='messages'
     if route is None or not route_allowed(modules,route):
         raise HTTPException(403,'Módulo não habilitado para esta empresa.')

@@ -229,7 +229,7 @@ def install(app,g,admin_context):
         org=d.get(g['Org'],oid)
         return bool(org and read(d,'deye:enabled',False) and (g['module_enabled'](d,oid,'deye') if org.plan=='custom' else org.plan in read(d,'deye:plans',['starter','pro','business'])))
     def station_limit(d,oid):
-        org=d.get(g['Org'],oid);return {'starter':10,'pro':100,'business':500}.get(org.plan,0) if org else 0
+        org=d.get(g['Org'],oid);return {'starter':10,'pro':100,'business':500,'custom':500}.get(org.plan,0) if org else 0
     def deye_state(d,u):
         k='deye:'+u.org_id
         return {'enabled':available(d,u.org_id),'stationLimit':station_limit(d,u.org_id),'sharedAllowed':bool(read(d,'deye:shared',False)),'connected':bool(read(d,k+':cred')),'stations':read(d,k+':stations',[])[:station_limit(d,u.org_id)] if available(d,u.org_id) else [],'syncedAt':read(d,k+':at')}

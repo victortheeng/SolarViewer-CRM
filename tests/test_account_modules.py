@@ -56,3 +56,16 @@ def test_dependencies_unknown_modules_legacy_and_billing():
     assert legacy.get('/api/r/leads').status_code==402
     assert a.post('/api/platform/companies/'+oid+'/resume').status_code==200
     assert legacy.get('/api/r/leads').status_code==200
+
+
+def test_commercial_overview_without_finance_and_empty_account():
+    a=admin_account();c,oid=invite(a,['commercial'])
+    assert c.get('/api/advanced/overview').status_code==200
+    report=c.get('/api/v21/report?start=2026-01-01&end=2026-12-31')
+    assert report.status_code==200,report.text
+    assert report.json()['finance'] is None
+    assert c.post('/api/integrations/configure',json={}).status_code==403
+    assert a.put('/api/platform/companies/'+oid+'/modules',json={'modules':[]}).status_code==200
+    assert c.get('/api/r/tasks').status_code==200
+    assert c.get('/api/team').status_code==200
+    assert c.get('/api/r/leads').status_code==403
