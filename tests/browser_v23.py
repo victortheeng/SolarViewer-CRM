@@ -398,6 +398,8 @@ with sync_playwright() as p:
  page.wait_for_function("location.hash==='#/dashboard' && !!document.querySelector('.sv369-access-note')")
  page.set_viewport_size({'width':375,'height':812})
  assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+2")
+ assert page.locator('.sv369-metrics').is_visible()
+ assert page.locator('.sv369-dashboard .dashboard-heading').is_visible()
  page.screenshot(path=str(root/'test-previews'/'dashboard-no-modules.png'))
  select_modules(all_modules)
  page.evaluate("window.dispatchEvent(new Event('hashchange'))")

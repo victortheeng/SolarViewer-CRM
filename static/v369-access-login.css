@@ -61,3 +61,6 @@ html .sv-auth368 .auth-card{width:100%;max-width:440px;padding:32px;margin:0;bor
 .sv369-section-title{font-size:17px;margin:0}
 .sv369-access-note p{margin-top:6px}
 @media(max-width:700px){.sv369-dashboard{gap:12px}.sv369-dashboard .sv369-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.sv369-widgets,.sv369-module-grid{grid-template-columns:1fr}.sv369-dashboard .metric strong{font-size:clamp(17px,5vw,24px)}}
+
+/* Keep permitted KPI cards and heading visible in the modular mobile dashboard. */
+@media(max-width:800px){.layout[data-page=dashboard] .sv369-dashboard .dashboard-heading{display:flex;flex-wrap:wrap}.layout[data-page=dashboard] .sv369-dashboard .sv369-metrics{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
