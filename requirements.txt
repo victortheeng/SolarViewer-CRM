@@ -1,4 +1,6 @@
-fastapi>=0.115,<1
+fastapi==0.165.1
+# Keep the OpenTelemetry logger API compatible with FastAPI 0.165.1.
+opentelemetry-api==1.45.3
 uvicorn[standard]>=0.30,<1
 SQLAlchemy>=2.0,<3
 argon2-cffi>=23.1,<26
