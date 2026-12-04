@@ -36,7 +36,7 @@ def mount(page,admin=False):
   script.decompose()
  for link in soup.find_all('link'):
   if link.get('rel')==['stylesheet']:
-   style=soup.new_tag('style');style.string=(root/link['href'].split('?')[0].lstrip('/')).read_text().replace('/static/noise-v18.png','data:image/png;base64,'+base64.b64encode((root/'static/noise-v18.png').read_bytes()).decode()).replace('/static/auth-landscape-v373.webp','data:image/webp;base64,'+base64.b64encode((root/'static/auth-landscape-v373.webp').read_bytes()).decode() if (root/'static/auth-landscape-v373.webp').exists() else 'data:image/avif;base64,'+base64.b64encode((root/'static/auth-landscape-v372.avif').read_bytes()).decode()).replace('/static/auth-landscape-v372.avif','data:image/avif;base64,'+base64.b64encode((root/'static/auth-landscape-v372.avif').read_bytes()).decode()).replace('/static/auth-wave-v368.svg','data:image/svg+xml;base64,'+base64.b64encode((root/'static/auth-wave-v368.svg').read_bytes()).decode());link.replace_with(style)
+   style=soup.new_tag('style');style.string=(root/link['href'].split('?')[0].lstrip('/')).read_text().replace('/static/noise-v18.png','data:image/png;base64,'+base64.b64encode((root/'static/noise-v18.png').read_bytes()).decode());link.replace_with(style)
   else:link.decompose()
  page.set_content(str(soup),wait_until="domcontentloaded")
  for script in scripts:page.add_script_tag(content=script)
@@ -58,32 +58,22 @@ with sync_playwright() as p:
  assert public.locator('#auth-form [name=company]').count()==0
  assert public.locator('.sv-auth-company').count()==0
  assert public.locator('.sv-auth368').count()==1
- assert public.locator('.sv-auth367-landscape').is_visible()
- assert public.locator('.sv-auth367-landscape').evaluate("el=>getComputedStyle(el).backgroundImage.includes('data:image/avif')")
- assert (root/'static/auth-landscape-v372.avif').read_bytes()[4:12]==b'ftypavif'
- assert public.locator('.sv-auth367-landscape').evaluate("async el=>{const image=new Image();image.src=getComputedStyle(el).backgroundImage.split('url(\"')[1].split('\")')[0];await image.decode();return image.naturalWidth>=1920&&image.naturalHeight>=300}")
- if (root/'static/auth-landscape-v373.webp').exists():
-  from PIL import Image
-  with Image.open(root/'static/auth-landscape-v373.webp') as photo:
-   assert photo.size==(3840,850)
-  assert public.locator('.sv-auth367-landscape').evaluate("el=>getComputedStyle(el).backgroundImage.startsWith('url(\"data:image/webp')")
-  assert (root/'static/auth-landscape-v373.webp').stat().st_size>50000
+ assert public.locator('.sv-auth367-landscape,.sv-auth367-ribbon').count()==0
+ assert public.locator('.sv-auth374-stage').count()==3
+ assert public.locator('.sv-auth374-step-icon svg').count()==3
  assert public.locator('.sv-auth-preview').evaluate("el=>getComputedStyle(el).transform")=='none'
  assert public.locator('.sv-auth-preview').evaluate("el=>getComputedStyle(el).filter")=='none'
- assert public.locator('.sv-auth-preview-metrics b').first.evaluate("el=>parseFloat(getComputedStyle(el).fontSize)")>=14
- assert public.locator('.sv-auth367-landscape').evaluate("el=>getComputedStyle(el).backgroundSize.split(',')[0].trim()")=='cover'
- assert public.locator('.sv-auth368-example').count()==2
- assert public.locator('.auth-card').evaluate("el=>el.getBoundingClientRect().width")<=510
- assert public.locator('.sv-auth-preview').evaluate("el=>el.getBoundingClientRect().width")<=570
- assert public.locator('.sv-auth367-ribbon').is_visible()
- assert public.locator('.sv-auth367-ribbon').evaluate("el=>getComputedStyle(el).backgroundImage.includes('data:image/svg+xml')")
+ assert public.locator('.sv-auth374-stage b').first.evaluate("el=>parseFloat(getComputedStyle(el).fontSize)")>=14
+ assert public.locator('.auth-card').evaluate("el=>el.getBoundingClientRect().width")<=440
+ assert public.locator('.sv-auth-preview').evaluate("el=>el.getBoundingClientRect().width")<=520
+ assert public.evaluate("""()=>[...document.querySelectorAll('.sv-auth368,.sv-auth368 *')].every(el=>!getComputedStyle(el).backgroundImage.includes('url('))""")
  public.screenshot(path=str(root/'test-previews/login-v368-desktop.png'))
- public.set_viewport_size({'width':2560,'height':1440})
- assert public.locator('.sv-auth367-landscape').is_visible()
- assert public.locator('.sv-auth367-landscape').evaluate("el=>getComputedStyle(el).backgroundSize.split(',')[0].trim()")=='cover'
- assert public.evaluate("document.documentElement.scrollWidth<=innerWidth")
+ for width,height in [(1024,768),(1366,768),(1920,1080),(2560,1440)]:
+  public.set_viewport_size({'width':width,'height':height})
+  assert public.locator('.sv-auth374-flow').is_visible()
+  assert public.locator('#auth-form [type=submit]').is_visible()
+  assert public.evaluate("document.documentElement.scrollWidth<=innerWidth")
  public.set_viewport_size({'width':1440,'height':1000})
- assert public.locator('.sv-auth367-ribbon').count()==1
  assert public.locator('.auth-card').evaluate("el=>getComputedStyle(el).backgroundColor")=='rgb(255, 255, 255)'
  assert public.locator('#auth-form input[name=email]').get_attribute('placeholder')=='voce@email.com'
  assert public.evaluate("document.documentElement.scrollWidth<=innerWidth")
