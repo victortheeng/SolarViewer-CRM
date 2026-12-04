@@ -46,6 +46,30 @@ with sync_playwright() as p:
  # Public landing: CTA contrast, no predefined plans, legacy links and mobile layout.
  public=mount(browser.new_page(viewport={'width':1440,'height':1000},reduced_motion='reduce'))
  public.wait_for_selector('#auth-form')
+ assert public.locator('.sv-auth-preview').is_visible()
+ assert not public.locator('.auth-art').count()
+ pw=public.locator('#auth-form [name=password]')
+ pw.fill('example-password')
+ toggle=public.locator('[data-act=auth-password-toggle]')
+ toggle.click()
+ assert pw.get_attribute('type')=='text' and toggle.get_attribute('aria-pressed')=='true'
+ toggle.click()
+ assert pw.get_attribute('type')=='password' and pw.input_value()=='example-password'
+ assert not public.locator('#auth-form [name=company]').is_visible()
+ public.locator('.sv-auth-company summary').click()
+ assert public.locator('#auth-form [name=company]').is_visible()
+ public.locator('.sv-auth-company summary').click()
+ public.set_viewport_size({'width':375,'height':812})
+ assert public.locator('.sv-auth-mobile-brand').is_visible()
+ assert not public.locator('.auth-panel').is_visible()
+ assert public.locator('#auth-form [type=submit]').is_visible()
+ assert public.evaluate("document.documentElement.scrollWidth<=innerWidth")
+ public.set_viewport_size({'width':1440,'height':1000})
+ public.evaluate("location.hash='/cadastro?convite=12345678901234567890123456789012'")
+ public.wait_for_selector('#auth-form [name=invite]')
+ assert public.locator('#auth-form [name=invite]').input_value()=='12345678901234567890123456789012'
+ assert public.locator('#auth-form [name=password]').get_attribute('minlength')=='12'
+ assert public.locator('#auth-form [name=name]').is_visible()
  public.evaluate("location.hash='/'")
  public.wait_for_selector('#inicio')
  cta=public.locator('#inicio .v8-hero-actions .btn.primary')
