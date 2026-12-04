@@ -1,0 +1,66 @@
+name: Production verification
+on:
+  push:
+    branches: [main, qa/production-verification]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: production-verification-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare live assets with the release and check readiness
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, time, urllib.request, urllib.parse
+          from html.parser import HTMLParser
+          BASE = 'https://solarviewer.com.br'
+          ROOT = pathlib.Path('.')
+          class Assets(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.paths = set()
+              def handle_starttag(self, tag, attrs):
+                  a = dict(attrs)
+                  if tag == 'script': path = a.get('src', '')
+                  elif tag == 'link' and a.get('rel') in ('stylesheet', 'manifest', 'icon'): path = a.get('href', '')
+                  else: return
+                  if path.startswith('/static/'):
+                      self.paths.add(path)
+          def get(path):
+              url = BASE + path + ('&' if '?' in path else '?') + 'sv_probe=' + str(time.time_ns())
+              request = urllib.request.Request(url, headers={'Cache-Control': 'no-cache', 'Accept-Encoding': 'identity', 'User-Agent': 'SolarViewer-Production-Verification/1.0'})
+              with urllib.request.urlopen(request, timeout=12) as response:
+                  if urllib.parse.urlsplit(response.geturl()).netloc != urllib.parse.urlsplit(BASE).netloc:
+                      raise ValueError('Unexpected redirect outside CRM')
+                  return response.read()
+          def verify():
+              assert json.loads(get('/api/ready')).get('status') == 'ok', 'API readiness failed'
+              expected = (ROOT/'static/index.html').read_bytes()
+              live = get('/')
+              assert live == expected, 'Public index.html differs from expected release'
+              parser = Assets()
+              parser.feed(expected.decode('utf-8'))
+              assert parser.paths, 'No local assets discovered'
+              for url in sorted(parser.paths):
+                  path = urllib.parse.urlsplit(url).path
+                  expected_bytes = (ROOT/path.lstrip('/')).read_bytes()
+                  assert hashlib.sha256(get(url)).digest() == hashlib.sha256(expected_bytes).digest(), 'Asset differs: '+path
+              print(f"PRODUCTION_ASSETS_VERIFIED: {os.environ['EXPECTED_SHA']} | {len(parser.paths)} assets | readiness OK", flush=True)
+          deadline = time.monotonic()+720
+          while True:
+              try:
+                  verify()
+                  break
+              except Exception as e:
+                  print(f'Not yet verified: {type(e).__name__}: {e}', flush=True)
+                  if time.monotonic() >= deadline: raise
+                  time.sleep(30)
+          PY
