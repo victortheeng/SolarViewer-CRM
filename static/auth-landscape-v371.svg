@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2560 260" preserveAspectRatio="xMidYMax slice">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#f5effa" stop-opacity="0"/><stop offset=".62" stop-color="#f1eafa" stop-opacity=".5"/><stop offset="1" stop-color="#c9bce8"/></linearGradient>
+ <radialGradient id="sun"><stop stop-color="#fffef4"/><stop offset=".12" stop-color="#fff8c7"/><stop offset=".34" stop-color="#ffe5a4" stop-opacity=".8"/><stop offset="1" stop-color="#ffccaa" stop-opacity="0"/></radialGradient>
+ <linearGradient id="far" x2="0" y2="1"><stop stop-color="#a9afd9"/><stop offset="1" stop-color="#d9d2ef"/></linearGradient>
+ <linearGradient id="near" x2="0" y2="1"><stop stop-color="#7e89c7"/><stop offset="1" stop-color="#acb8dd"/></linearGradient>
+ <linearGradient id="green" x2=".2" y2="1"><stop stop-color="#a8ad55"/><stop offset=".35" stop-color="#657c36"/><stop offset="1" stop-color="#223e31"/></linearGradient>
+ <linearGradient id="panel" x2=".9" y2="1"><stop stop-color="#426bc6"/><stop offset=".45" stop-color="#163b91"/><stop offset="1" stop-color="#071c58"/></linearGradient>
+ <linearGradient id="reflect" x2="1" y2=".4"><stop stop-color="#d6e8ff" stop-opacity=".25"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset=".75" stop-color="#ffd6bd" stop-opacity=".16"/><stop offset="1" stop-color="#c1d6ff" stop-opacity="0"/></linearGradient>
+ <linearGradient id="wave" x2=".22" y2="1"><stop stop-color="#b446fa"/><stop offset=".35" stop-color="#8b20e1"/><stop offset=".74" stop-color="#5510ac"/><stop offset="1" stop-color="#2e0968"/></linearGradient>
+ <linearGradient id="waveTop" x2="1" y2="0"><stop stop-color="#5825b2"/><stop offset=".45" stop-color="#8925df"/><stop offset=".85" stop-color="#c76aff"/><stop offset="1" stop-color="#9b39eb"/></linearGradient>
+ <linearGradient id="line"><stop stop-color="#f8c8ff" stop-opacity="0"/><stop offset=".52" stop-color="#e98dff" stop-opacity=".65"/><stop offset=".86" stop-color="#fff2ff"/><stop offset="1" stop-color="#dd8eff" stop-opacity=".15"/></linearGradient>
+ <pattern id="cells" width="92" height="45" patternUnits="userSpaceOnUse"><rect x="1" y="1" width="90" height="43" rx="2" fill="url(#panel)" stroke="#9cbbed" stroke-width="1.1"/><path d="M31 2V43M61 2V43M2 15H90M2 30H90" stroke="#a0bce9" stroke-opacity=".32" stroke-width=".6"/><path d="M3 4H88" stroke="#dceaff" stroke-opacity=".55" stroke-width=".8"/></pattern>
+ <pattern id="modules" width="276" height="135" patternUnits="userSpaceOnUse"><rect width="276" height="135" fill="url(#cells)"/><rect x="1.2" y="1.2" width="273.6" height="132.6" fill="none" stroke="#d5e3ff" stroke-width="2.4"/></pattern>
+ <clipPath id="array"><path d="M0 49 Q280 70 560 130 L1140 260H0Z"/></clipPath>
+</defs>
+<path d="M0 0H2560V260H0Z" fill="url(#sky)"/>
+<path d="M280 188L420 159 498 167 587 134 645 149 700 129 756 145 816 121 875 139 940 111 1010 126 1076 108 1150 143 1218 130 1290 150 1370 128 1445 154 1550 145 1680 181 1800 166 1960 205V260H280Z" fill="url(#far)" opacity=".68"/>
+<path d="M425 205L550 176 611 182 690 151 765 177 827 148 900 164 965 142 1032 156 1098 136 1170 166 1246 157 1310 185 1390 169 1460 194 1560 181 1730 229V260H425Z" fill="url(#near)" opacity=".83"/>
+<circle cx="585" cy="171" r="112" fill="url(#sun)"/>
+<path d="M790 260V220Q827 195 856 207Q886 185 918 202Q956 181 987 210Q1019 188 1057 208Q1098 193 1127 218Q1170 206 1208 229L1250 260Z" fill="url(#green)"/>
+<g clip-path="url(#array)"><path d="M0 49Q280 70 560 130L1140 260H0Z" fill="#0d2560"/><g transform="matrix(.92 .19 .85 .45 -190 -8)"><rect width="1580" height="710" fill="url(#modules)"/><rect width="1580" height="710" fill="url(#reflect)"/></g><path d="M0 49Q280 70 560 130L1140 260" stroke="#d8e6ff" stroke-width="2.2" fill="none"/></g>
+<path d="M0 245Q450 275 915 256C1510 261 1925 54 2300 59Q2445 49 2560 67V260H0Z" fill="url(#waveTop)"/>
+<path d="M0 251Q480 279 925 259C1530 264 1950 82 2290 82Q2455 65 2560 99V260H0Z" fill="url(#wave)"/>
+<path d="M920 259C1510 261 1940 81 2290 82Q2445 69 2560 99" fill="none" stroke="url(#line)" stroke-width="3"/>
+</svg>
