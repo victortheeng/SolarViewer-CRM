@@ -55,10 +55,13 @@ with sync_playwright() as p:
  assert pw.get_attribute('type')=='text' and toggle.get_attribute('aria-pressed')=='true'
  toggle.click()
  assert pw.get_attribute('type')=='password' and pw.input_value()=='example-password'
- assert not public.locator('#auth-form [name=company]').is_visible()
- public.locator('.sv-auth-company summary').click()
- assert public.locator('#auth-form [name=company]').is_visible()
- public.locator('.sv-auth-company summary').click()
+ assert public.locator('#auth-form [name=company]').count()==0
+ assert public.locator('.sv-auth-company').count()==0
+ assert public.locator('.sv-auth367').count()==1
+ assert public.locator('.sv-auth367-ribbon').count()==1
+ assert public.locator('.auth-card').evaluate("el=>getComputedStyle(el).backgroundColor")=='rgb(255, 255, 255)'
+ assert public.locator('#auth-form input[name=email]').get_attribute('placeholder')=='voce@email.com'
+ assert public.evaluate("document.documentElement.scrollWidth<=innerWidth")
  public.set_viewport_size({'width':375,'height':812})
  assert public.locator('.sv-auth-mobile-brand').is_visible()
  assert not public.locator('.auth-panel').is_visible()

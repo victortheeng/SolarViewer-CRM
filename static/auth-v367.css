@@ -1,0 +1,54 @@
+/* Light public login — isolated from CRM theme and all other routes. */
+.sv-auth367.auth-layout{--accent:#7441bd;--sv-bg:#f6f1fc;--sv-text:#20123d;--sv-muted:#5b5079;--sv-subtle:#615480;--sv-border:#e4d9f3;position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 73% 15%,#e6d6fa 0,transparent 42%),linear-gradient(120deg,#faf8ff 10%,#f3edfc 72%,#e8d9f9);color:#20123d;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)}
+.sv-auth367 .auth-panel,.sv-auth367 .auth-form-area{position:relative;z-index:2;background:transparent!important;background-image:none!important}
+.sv-auth367 .auth-panel{padding:clamp(26px,4vw,68px) clamp(24px,5.2vw,86px);gap:22px;overflow:visible;justify-content:flex-start}
+.sv-auth367 .auth-panel .brand strong,.sv-auth367 .auth-panel .brand strong span,.sv-auth367 .sv-auth-mobile-brand .brand strong,.sv-auth367 .sv-auth-mobile-brand .brand strong span{color:#20123d!important}
+.sv-auth367 .brand small{color:#7441bd!important}
+.sv-auth367 .brand .sun-icon{background:linear-gradient(145deg,#b68af9,#7540c6 60%,#593096);color:#fff;border:1px solid #c4a6ee;box-shadow:0 5px 16px #7842be35}
+.sv-auth367 .sv-auth-story{max-width:700px;margin:auto 0 clamp(88px,12vh,150px)}
+.sv-auth367 .sv-auth-kicker{width:fit-content;background:#e9ddfa;border-radius:999px;padding:9px 15px;color:#6233a7;letter-spacing:.075em;font-size:11px}
+.sv-auth367 .sv-auth-kicker i{background:#8753d0;box-shadow:none;flex:none}
+.sv-auth367 .auth-panel h1{font-size:clamp(31px,3.5vw,58px);max-width:700px;color:#21113e;letter-spacing:-.045em;margin:19px 0 15px}
+.sv-auth367 .auth-panel h1 em{color:#7441bd}
+.sv-auth367 .auth-panel p{color:#51466e;font-size:clamp(14px,1.25vw,18px);max-width:630px;line-height:1.6}
+.sv-auth367 .sv-auth-panel-foot{display:none}
+.sv-auth367 .sv-auth-preview{margin-top:28px;transform:perspective(1300px) rotateY(-6deg) rotateZ(-1.5deg);transform-origin:center;background:linear-gradient(145deg,#fff,#f5effc);border:1px solid #c5a5f3;color:#20123d;border-radius:21px;padding:17px;box-shadow:0 22px 45px #5d2f9822,0 0 17px #ac70ed35,inset 0 0 0 1px #ffffff;overflow:hidden}
+.sv-auth367 .sv-auth-preview-top{font-size:14px;color:#251340;padding:5px 5px 16px}
+.sv-auth367 .sv-auth-preview-top small{color:#644989;background:#eee5f9;border:1px solid #e3d5f4;padding:5px 8px;border-radius:7px;font-size:10px}
+.sv-auth367 .sv-auth-preview-body{grid-template-columns:43px minmax(0,1fr);gap:13px}
+.sv-auth367 .sv-auth-preview-nav{border-right-color:#e7ddf2;padding-right:9px;gap:9px}
+.sv-auth367 .sv-auth-preview-nav span{height:34px;color:#786498}
+.sv-auth367 .sv-auth-preview-nav span:first-child{background:linear-gradient(145deg,#a36be7,#7441bd);color:white;box-shadow:0 4px 10px #7441bd30}
+.sv-auth367 .sv-auth-preview-metrics>div,.sv-auth367 .sv-auth-preview-chart{background:linear-gradient(140deg,#fff,#f6f0fc);border:1px solid #e6d9f5;box-shadow:0 4px 10px #5c359b0b;border-radius:12px;padding:14px}
+.sv-auth367 .sv-auth-preview-metrics svg,.sv-auth367 .sv-auth367-chart-icon{color:#854bd1}
+.sv-auth367 .sv-auth-preview b{color:#21113e;font-size:13px}
+.sv-auth367 .sv-auth-preview small{color:#615480;font-size:11px}
+.sv-auth367 .sv-auth-preview-chart{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)}
+.sv-auth367 .sv-auth-bars{height:64px;border-bottom-color:#e5d6f4;gap:5px}
+.sv-auth367 .sv-auth-bars i{background:linear-gradient(180deg,#c597fa,#9250df 65%,#7441bd);border-radius:5px 5px 2px 2px;box-shadow:0 2px 4px #7946ba22}
+.sv-auth367 .auth-form-area{padding:clamp(24px,3.7vw,58px);gap:14px;grid-template-rows:auto 1fr;align-items:center}
+.sv-auth367 .backlink{color:#62458a}
+.sv-auth367 .auth-card{box-sizing:border-box;width:min(100%,620px);margin:auto 0 clamp(70px,9vh,115px);padding:clamp(25px,3.3vw,54px);border:1px solid #dbc9f1!important;border-radius:26px;background:#fff!important;box-shadow:0 20px 60px #63329b20,0 0 22px #b48aec25!important;color:#20123d}
+.sv-auth367 .auth-card .small-over{font-size:12px;color:#7441bd;font-weight:800;letter-spacing:.12em}
+.sv-auth367 .auth-card h2{font-size:clamp(28px,3vw,46px);color:#21113e}
+.sv-auth367 .auth-card>p{color:#615480;font-size:15px}
+.sv-auth367 .auth-card label{color:#21113e;font-size:14px}
+.sv-auth367 .auth-card input{background:#faf8fd!important;color:#21113e!important;border:1px solid #ded0f1!important;min-height:52px;box-shadow:0 2px 5px #643c9210}
+.sv-auth367 .auth-card input::placeholder{color:#8b7e9e}
+.sv-auth367 .auth-card input:focus{border-color:#9b68d7!important;outline:2px solid #c5a5f366}
+.sv-auth367 .sv-auth367-field{position:relative;display:block}
+.sv-auth367 .sv-auth367-field input{padding-left:51px}
+.sv-auth367 .sv-auth367-input-icon{position:absolute;top:1px;bottom:1px;left:1px;width:43px;display:grid;place-items:center;background:#f0e8fb;border-radius:8px 0 0 8px;color:#8050c2;pointer-events:none;z-index:1}
+.sv-auth367 .sv-auth-show{color:#79658f}
+.sv-auth367 .sv-auth-password-label a,.sv-auth367 .auth-card .auth-foot a{color:#7040b9!important;font-weight:700}
+.sv-auth367 .auth-card .btn[type=submit]{display:flex;align-items:center;justify-content:center;gap:10px;min-height:54px;margin-top:10px;color:#fff!important;background:linear-gradient(155deg,#a36ae9,#7441bd 55%,#583096)!important;border:1px solid #804cc8!important;box-shadow:0 7px 18px #7040b933!important;font-size:16px}
+.sv-auth367 .auth-card .auth-foot{color:#615480;border-color:#e4d9f3;font-size:13px}
+.sv-auth367-landscape{position:absolute;z-index:0;pointer-events:none;left:0;bottom:0;width:66%;height:clamp(110px,19vh,205px);background:url('/static/auth-solar-v367.svg') bottom left / 100% 100% no-repeat}
+.sv-auth367-ribbon{position:absolute;inset:0;pointer-events:none;z-index:1;overflow:hidden}
+.sv-auth367-ribbon:before,.sv-auth367-ribbon:after{content:"";position:absolute;display:block;border-radius:50%;background:linear-gradient(120deg,#8b59c9,#7441bd 40%,#a67ce5 85%);box-shadow:inset 0 3px 0 #c3a4f58c,0 -3px 15px #6b3d9b15}
+.sv-auth367-ribbon:before{width:85%;height:29%;right:-35%;top:-23%;transform:rotate(-13deg)}
+.sv-auth367-ribbon:after{width:112%;height:26%;right:-35%;bottom:-20%;transform:rotate(-9deg)}
+.sv-auth367-signup .auth-card{margin:auto 0 40px}
+@media(min-width:801px) and (max-height:740px){.sv-auth367 .auth-panel{padding-top:24px;padding-bottom:20px}.sv-auth367 .sv-auth-story{margin:auto 0 58px}.sv-auth367 .auth-card{margin:auto 0 48px;padding:28px}.sv-auth367 .sv-auth-preview{margin-top:18px}.sv-auth367 .sv-auth-bars{height:45px}.sv-auth367-landscape{height:100px}}
+@media(max-width:800px){.sv-auth367.auth-layout{grid-template-columns:1fr}.sv-auth367 .auth-panel{display:none}.sv-auth367 .auth-form-area{padding:max(20px,env(safe-area-inset-top)) 20px max(26px,env(safe-area-inset-bottom));gap:24px}.sv-auth367 .sv-auth-top{max-width:480px}.sv-auth367 .auth-card{margin:auto 0;padding:25px 21px;width:min(100%,460px);border-radius:20px}.sv-auth367 .auth-card h2{font-size:32px}.sv-auth367 .auth-card input{font-size:16px}.sv-auth367 .sv-auth-password-label a{font-size:12px}.sv-auth367-landscape,.sv-auth367-ribbon{display:none}}
+@media(prefers-reduced-motion:reduce){.sv-auth367 *{transition:none!important}}
