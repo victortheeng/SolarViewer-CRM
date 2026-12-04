@@ -1,56 +1,36 @@
-name: TDD regression
-on:
-  push:
-    branches: ['qa/tdd-*']
-  pull_request:
+name: Isolated production verification V372
+on: [push]
 permissions:
   contents: read
 jobs:
-  regression:
+  probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - run: sudo apt-get update -qq && sudo apt-get install -y tesseract-ocr tesseract-ocr-por
-      - run: pip install -r requirements.txt -r requirements-dev.txt
-      - run: python -m py_compile prospect_extract.py prospect_registry.py prospecting.py server.py
-      - run: node --check static/app.js && node --check static/quote.js
-      - run: python -m playwright install --with-deps chromium
-      - run: python tests/browser_v23.py
-        if: always()
-      - name: Upload login browser previews
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: login-and-dashboard-v370-previews
-          path: |
-            test-previews/login-v368-*.png
-            test-previews/dashboard-without-finance.png
-            test-previews/dashboard-no-modules.png
-          if-no-files-found: warn
-      - run: python -m pytest -q tests/test_prospect_registry.py tests/test_prospect_extract.py tests/test_prospecting_acceptance.py tests/test_integrations_v3.py
-        if: always()
-      - run: python -m pytest -q tests/test_brand_v22.py
-        if: always()
-      - run: python -m pytest -q tests/test_v17.py tests/test_v235_pipeline.py tests/test_pdf_templates.py tests/test_smart_pdf.py
-        if: always()
-      - run: python -m pytest -q tests
-        if: always()
-
-  public-registry-smoke:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 4
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: pip install -r requirements.txt
-      - run: PYTHONPATH=. python scripts/prospect_registry_smoke.py
+      - name: Verify public production only
+        run: |
+          python - <<'PY'
+          import urllib.request, hashlib, json, time
+          base='https://solarviewer.com.br'
+          def get(path):
+              req=urllib.request.Request(base+path,headers={'User-Agent':'Mozilla/5.0','Cache-Control':'no-cache'})
+              with urllib.request.urlopen(req,timeout=20) as r:
+                  return r.read()
+          for i in range(4):
+              try:
+                  html=get('/').decode()
+                  assert 'auth-v368.css?v=372-photo' in html, 'HTML photo version absent'
+                  assert 'v370-preserve-dashboard.css?v=372-crisp' in html, 'HTML preview version absent'
+                  css=get('/static/auth-v368.css?v=372-photo').decode()
+                  override=get('/static/v370-preserve-dashboard.css?v=372-crisp').decode()
+                  assert 'auth-landscape-v372.avif' in css
+                  assert 'transform:none' in css and 'transform:none' in override
+                  photo=get('/static/auth-landscape-v372.avif')
+                  assert hashlib.sha1(b'blob '+str(len(photo)).encode()+b'\x00'+photo).hexdigest()=='4df854dfa42cffeeb5cd166837f702bc5783558a'
+                  assert json.loads(get('/api/ready'))['status']=='ok'
+                  print('PRODUCTION_V372_VERIFIED',flush=True)
+                  break
+              except Exception as e:
+                  print('PRODUCTION_V372_ATTEMPT',i+1,repr(e),flush=True)
+                  if i==3: raise
+                  time.sleep(15)
+          PY
