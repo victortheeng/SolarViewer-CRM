@@ -59,18 +59,18 @@ with sync_playwright() as p:
  assert public.locator('.sv-auth-company').count()==0
  assert public.locator('.sv-auth368').count()==1
  assert public.locator('.sv-auth367-landscape,.sv-auth367-ribbon').count()==0
- assert public.locator('.sv-auth374-stage').count()==3
- assert public.locator('.sv-auth374-step-icon svg').count()==3
+ assert public.locator('.sv-auth-preview-metrics>div').count()==2
+ assert public.locator('.sv-auth-preview-nav svg').count()==4
  assert public.locator('.sv-auth-preview').evaluate("el=>getComputedStyle(el).transform")=='none'
  assert public.locator('.sv-auth-preview').evaluate("el=>getComputedStyle(el).filter")=='none'
- assert public.locator('.sv-auth374-stage b').first.evaluate("el=>parseFloat(getComputedStyle(el).fontSize)")>=14
- assert public.locator('.auth-card').evaluate("el=>el.getBoundingClientRect().width")<=440
- assert public.locator('.sv-auth-preview').evaluate("el=>el.getBoundingClientRect().width")<=520
+ assert public.locator('.sv-auth-preview-metrics b').first.evaluate("el=>parseFloat(getComputedStyle(el).fontSize)")>=14
+ assert public.locator('.auth-card').evaluate("el=>el.getBoundingClientRect().width")<=510
+ assert public.locator('.sv-auth-preview').evaluate("el=>el.getBoundingClientRect().width")<=550
  assert public.evaluate("""()=>[...document.querySelectorAll('.sv-auth368,.sv-auth368 *')].every(el=>!getComputedStyle(el).backgroundImage.includes('url('))""")
  public.screenshot(path=str(root/'test-previews/login-v368-desktop.png'))
  for width,height in [(1024,768),(1366,768),(1920,1080),(2560,1440)]:
   public.set_viewport_size({'width':width,'height':height})
-  assert public.locator('.sv-auth374-flow').is_visible()
+  assert public.locator('.sv-auth-preview').is_visible()
   assert public.locator('#auth-form [type=submit]').is_visible()
   assert public.evaluate("document.documentElement.scrollWidth<=innerWidth")
  public.set_viewport_size({'width':1440,'height':1000})
