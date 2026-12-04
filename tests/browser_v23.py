@@ -58,12 +58,12 @@ with sync_playwright() as p:
  assert public.locator('#auth-form [name=company]').count()==0
  assert public.locator('.sv-auth-company').count()==0
  assert public.locator('.sv-auth368').count()==1
- assert public.locator('.sv-auth367-landscape').evaluate("el=>getComputedStyle(el).backgroundImage.includes('data:image/webp')")
+ assert not public.locator('.sv-auth367-landscape').is_visible()
  assert (root/'static/auth-landscape-v368.webp').read_bytes()[:4]==b'RIFF'
  assert public.locator('.sv-auth368-example').count()==2
- assert public.locator('.auth-card').evaluate("el=>el.getBoundingClientRect().width/innerWidth")>0.34
- assert public.locator('.sv-auth-preview').evaluate("el=>el.getBoundingClientRect().width/innerWidth")>0.38
- assert public.locator('.sv-auth367-ribbon').evaluate("el=>getComputedStyle(el).backgroundImage.includes('data:image/svg+xml')")
+ assert public.locator('.auth-card').evaluate("el=>el.getBoundingClientRect().width")<=440
+ assert public.locator('.sv-auth-preview').evaluate("el=>el.getBoundingClientRect().width")<=480
+ assert not public.locator('.sv-auth367-ribbon').is_visible()
  public.screenshot(path=str(root/'test-previews/login-v368-desktop.png'))
  assert public.locator('.sv-auth367-ribbon').count()==1
  assert public.locator('.auth-card').evaluate("el=>getComputedStyle(el).backgroundColor")=='rgb(255, 255, 255)'
@@ -366,4 +366,43 @@ with sync_playwright() as p:
  page.set_viewport_size({'width':1440,'height':1000})
  page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.dashboard-grid')
  assert page.locator('.sv-nova-hero').is_visible();assert page.locator('#br-clock').is_visible();assert not page.locator('.sv359-mobile-nav').is_visible();assert not errors,errors
+ # Live entitlement changes: real database settings, same authenticated browser session.
+ from account_modules import CATALOG, ModuleSelection, save, allowed_routes
+ all_modules=list(CATALOG)
+ def select_modules(keys):
+  with server.SessionLocal() as d:
+   save(d,server.PlatformConfig,oid,ModuleSelection(modules=keys,seatLimit=20));d.commit()
+ def without(key):
+  keys=set(all_modules)-{key}
+  while True:
+   reduced={k for k in keys if set(CATALOG[k][2])<=keys}
+   if keys==reduced:return [k for k in all_modules if k in keys]
+   keys=reduced
+ for removed in all_modules:
+  keys=without(removed)
+  select_modules(keys)
+  page.evaluate("refresh()")
+  page.wait_for_selector('.sv369-dashboard')
+  permitted=set(allowed_routes(keys))
+  assert set(page.locator('.sv369-dashboard [data-sv369-widget]').evaluate_all("(els)=>els.map(e=>e.dataset.sv369Widget)"))<=permitted,removed
+  assert set(page.locator('.sv369-dashboard a[href^=\"#/\"]').evaluate_all("(els)=>els.map(e=>e.getAttribute('href').slice(2))"))<=permitted,removed
+  assert set(page.locator('.side [data-nav]').evaluate_all("(els)=>els.map(e=>e.dataset.nav)"))<=permitted,removed
+  assert page.locator('[data-sv369-widget=tasks]').count()>0
+  assert not page.locator('.content .notice.error').count(),removed
+  print('Dashboard after removing '+removed+' OK',flush=True)
+ select_modules([])
+ page.evaluate("refresh()")
+ page.wait_for_selector('.sv369-access-note')
+ assert not page.locator('[data-sv369-widget=leads],[data-sv369-widget=transactions],[data-sv369-widget=installations]').count()
+ page.evaluate("location.hash='/transactions'")
+ page.wait_for_function("location.hash==='#/dashboard' && !!document.querySelector('.sv369-access-note')")
+ page.set_viewport_size({'width':375,'height':812})
+ assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+2")
+ page.screenshot(path=str(root/'test-previews'/'dashboard-no-modules.png'))
+ select_modules(all_modules)
+ page.evaluate("refresh()")
+ page.wait_for_selector('.sv-nova-hero')
+ assert page.locator('.side [data-nav=transactions]').count()==1
+ assert not errors,errors
+ print('Live revocation, empty selection, blocked deep link, mobile and restoration OK',flush=True)
  browser.close()
