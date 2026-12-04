@@ -381,8 +381,8 @@ with sync_playwright() as p:
  for removed in all_modules:
   keys=without(removed)
   select_modules(keys)
-  page.evaluate("refresh()")
-  page.wait_for_selector('.sv369-dashboard')
+  page.evaluate("window.dispatchEvent(new Event('hashchange'))")
+  page.wait_for_function("keys=>document.querySelector('.sv369-dashboard')?.dataset.sv369Modules===keys",arg=','.join(sorted(keys)))
   permitted=set(allowed_routes(keys))
   assert set(page.locator('.sv369-dashboard [data-sv369-widget]').evaluate_all("(els)=>els.map(e=>e.dataset.sv369Widget)"))<=permitted,removed
   assert set(page.locator('.sv369-dashboard a[href^=\"#/\"]').evaluate_all("(els)=>els.map(e=>e.getAttribute('href').slice(2))"))<=permitted,removed
@@ -391,7 +391,7 @@ with sync_playwright() as p:
   assert not page.locator('.content .notice.error').count(),removed
   print('Dashboard after removing '+removed+' OK',flush=True)
  select_modules([])
- page.evaluate("refresh()")
+ page.evaluate("window.dispatchEvent(new Event('hashchange'))")
  page.wait_for_selector('.sv369-access-note')
  assert not page.locator('[data-sv369-widget=leads],[data-sv369-widget=transactions],[data-sv369-widget=installations]').count()
  page.evaluate("location.hash='/transactions'")
@@ -400,7 +400,7 @@ with sync_playwright() as p:
  assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+2")
  page.screenshot(path=str(root/'test-previews'/'dashboard-no-modules.png'))
  select_modules(all_modules)
- page.evaluate("refresh()")
+ page.evaluate("window.dispatchEvent(new Event('hashchange'))")
  page.wait_for_selector('.sv-nova-hero')
  assert page.locator('.side [data-nav=transactions]').count()==1
  assert not errors,errors
