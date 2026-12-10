@@ -142,6 +142,16 @@ with sync_playwright() as p:
  page.locator('.topbar .logged [data-act=notif]').click();page.wait_for_selector('.sv354-inbox');assert page.locator('.sv354-filters').is_visible();assert 'Toda a empresa' in page.locator('.sv354-inbox-head').text_content();page.wait_for_selector('.sv354-notice:has-text("Pendência do navegador")');assert '1 pendência' in page.locator('.topbar .logged [data-sv273-notif]').text_content()
  page.locator('.sv354-notice:has-text("Pendência do navegador") [data-sv354-read]').click();page.wait_for_selector('.sv354-notice:has-text("Pendência do navegador"):has-text("Lida")');assert '1 pendência' in page.locator('.topbar .logged [data-sv273-notif]').text_content();page.locator('#modal [data-act=close]').click()
  page.evaluate("location.hash='/settings'");page.wait_for_selector('.settings-grid');assert not page.get_by_text('Testar e ativar confetes',exact=False).count()
+ assert page.locator('[data-act=set-accent]').count()==0
+ assert page.locator('.sv-settings-nav [data-nav=settings]').is_visible()
+ assert page.locator('.sv-management-compact').bounding_box()['height'] < 180
+ page.locator('[data-v236=rules]').click();page.wait_for_selector('#v236-rules')
+ assert page.locator('#v236-rules [name=laborMode]').get_attribute('type')=='hidden'
+ assert page.locator('#v236-rules [name=laborSmallBelow]').is_visible()
+ assert page.locator('#v236-rules [name=laborSmallPct]').is_visible()
+ assert page.locator('#v236-rules [name=laborSmallRate]').count()==0
+ page.locator('#modal [data-act=close]').click()
+
  page.evaluate("location.hash='/proposals'");page.wait_for_selector('.v23-cards');assert not page.locator('[data-sv270-demo]').count()
  print('Personal pending indicator under user, read persistence and test controls removed OK',flush=True)
 
@@ -288,6 +298,8 @@ with sync_playwright() as p:
  page.locator('[data-prospect-action=convert]').click();page.wait_for_function("location.hash==='#/pipeline'");page.wait_for_selector('.deal-card:has-text("Academia teste")')
  print('Prospecting search, external-result save, side details, contact history, cadence and conversion OK',flush=True)
  page.evaluate("location.hash='/leads'");page.wait_for_selector('[data-v22-page=next]');assert page.locator('.v23-card').count()==100
+ assert page.locator('[data-sv-dec-agenda]').count()==0
+ assert page.locator('.sv-lead-command a[href="#/calendar"]').count()==1
  page.locator('#table-search').fill('antigo V22');page.wait_for_function("document.querySelector('.v23-card-open')?.textContent.includes('Cliente antigo V22') && document.querySelectorAll('.v23-card').length===1")
  page.locator('[data-v23=profile]').click();page.locator('#modal [data-v23=contact]').click();page.locator('#v23-contact [name=situation]').fill('Cliente pediu retorno');page.locator('#v23-contact button').click();page.wait_for_selector('.v23-card-open:has-text("Cliente pediu retorno")');page.wait_for_selector('#modal .overlay',state='detached');assert page.locator('.v23-ring b').text_content()=='0';page.screenshot(path=str(root/'test-previews'/'v23_leads.png'))
  page.locator('[data-v23=profile]').click();page.locator('#modal [data-v23=lost]').click();page.locator('#v23-lost [name=reason]').select_option('Concorrência');page.locator('#v23-lost button').click();page.wait_for_selector('#modal .overlay',state='detached');page.wait_for_selector('[data-board-drop=lost] .v23-card:has-text("Concorrência")');print('Lead contact and loss OK',flush=True)
