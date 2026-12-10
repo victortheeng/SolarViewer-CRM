@@ -19,6 +19,7 @@ def test_lead_overview_and_company_logo_layout():
         <article class="module-stat">Total</article><article class="module-stat">Ativos</article><article class="module-stat">Agendados</article><article class="module-stat">Arquivados</article><article class="module-stat">Convertidos</article>
         </div></section><div class="sv-lead-command"><div class="module-toolbar">Busca</div><a class="btn">Agendamentos</a><button class="sv-map-launch"><span class="sv-map-art"></span><span>Mapa comercial</span></button></div></main></div>
         </body></html>""")
+        page.add_style_tag(content=(ROOT / "static" / "v23.css").read_text(encoding="utf-8"))
         page.add_style_tag(content=CSS.read_text(encoding="utf-8"))
         page.wait_for_function("document.querySelector('img').complete")
         grid = page.locator(".module-summary-grid")
