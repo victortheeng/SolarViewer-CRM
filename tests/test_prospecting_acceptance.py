@@ -57,3 +57,28 @@ def test_ai_consent_and_no_personal_context(monkeypatch):
     assert c.post(url,json={'consent':False}).status_code==422
     assert c.post(url,json={'consent':True,'note':'Interesse no diagnóstico'}).status_code==200
     assert 'Cliente confidencial' not in seen[0] and '81999999999' not in seen[0]
+
+
+def test_retired_registry_falls_back_without_fabricating_records(monkeypatch):
+    import prospecting
+    monkeypatch.setenv('SV_REGISTRY_ENABLED','1')
+    monkeypatch.setenv('TAVILY_API_KEY','fake')
+    calls=[]
+    async def fake(self,method,url,**kw):
+        calls.append(url)
+        if url.endswith('/municipios'):
+            payload=[{'municipio':2513,'nome':'Paulista','uf':'PE'}];status=200
+        elif url.endswith('/filtro'):
+            payload={'error':'Gone'};status=410
+        elif 'tavily' in url:
+            payload={'results':[{'title':'Academia Teste – Paulista – Wellhub','url':'https://example.org/gym','content':'Paulista - PE. Telefone (81) 98551-4873.'}]};status=200
+        elif 'overpass' in url:payload={'elements':[]};status=200
+        else:raise AssertionError(url)
+        return httpx.Response(status,request=httpx.Request(method,url),json=payload)
+    monkeypatch.setattr(prospecting.httpx.AsyncClient,'request',fake)
+    c=account()
+    r=c.post('/api/prospect/radar',json={'city':'Paulista','uf':'PE','segment':'Academias','web':True,'structured':True})
+    assert r.status_code==200,r.text
+    assert any('tavily' in x for x in calls)
+    assert [x['name'] for x in r.json()['companies']]==['Academia Teste']
+    assert all(x.get('source')=='https://example.org/gym' for x in r.json()['companies'])
