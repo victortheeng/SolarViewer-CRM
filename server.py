@@ -610,10 +610,24 @@ def list_records(kind:str,q:str='',limit:int=500,offset:int=0,leadFilter:str='',
     limit=min(1500,max(1,limit));offset=max(0,offset);q=q.strip().casefold()[:150]
     stmt=select(Record).where(Record.org_id==u.org_id,Record.kind==kind).order_by(Record.updated.desc(),Record.id.desc())
     if kind=='proposals':
-        rows=[serialize(r) for r in d.scalars(stmt)];rows.sort(key=lambda x:x.get('status') in ('Aprovada','Vendida','Recusada','Cancelada'))
-        if proposalFilter:
-            if proposalFilter not in {'sent','viewed','expired','sold'}:raise HTTPException(422,'Filtro de propostas inválido.')
-            selected=sv_proposal_filter_ids(d,u.org_id,proposalFilter);rows=[x for x in rows if x['id'] in selected]
+        # Fast path: paginate before decoding bodies and resolving customer names.
+        # Keep the same status grouping, stable ordering and ORM tenant/role scope.
+        paged=not q and not proposalFilter
+        if paged:
+            from sqlalchemy import case, cast
+            from sqlalchemy.dialects.postgresql import JSONB
+            status=(func.jsonb_extract_path_text(cast(Record.body,JSONB),'status')
+                    if d.get_bind().dialect.name=='postgresql' else func.json_extract(Record.body,'$.status'))
+            closed=case((status.in_(('Aprovada','Vendida','Recusada','Cancelada')),1),else_=0)
+            page=stmt.order_by(None).order_by(closed,Record.updated.desc(),Record.id.desc()).offset(offset).limit(limit)
+            rows=[serialize(r) for r in d.scalars(page)]
+        else:
+            rows=[serialize(r) for r in d.scalars(stmt)];rows.sort(key=lambda x:x.get('status') in ('Aprovada','Vendida','Recusada','Cancelada'))
+            if proposalFilter:
+                if proposalFilter not in {'sent','viewed','expired','sold'}:raise HTTPException(422,'Filtro de propostas inválido.')
+                selected=sv_proposal_filter_ids(d,u.org_id,proposalFilter);rows=[x for x in rows if x['id'] in selected]
+            if not q:
+                rows=rows[offset:offset+limit];paged=True
         # Resolve linked clients independently of the leads screen's pagination.
         ids=sorted({x['leadId'] for x in rows if x.get('leadId')})
         names={}
@@ -622,7 +636,7 @@ def list_records(kind:str,q:str='',limit:int=500,offset:int=0,leadFilter:str='',
         visible=[sv351_public_record(kind,{**x,'clientName':names.get(x.get('leadId'),'')},u) for x in rows]
         # Search only values this user is allowed to see, including the client name.
         if q:visible=[x for x in visible if q in json.dumps(x,ensure_ascii=False).casefold()]
-        return visible[offset:offset+limit]
+        return visible if paged else visible[offset:offset+limit]
     if kind=='transactions' and financeStart and financeEnd and financeStart>financeEnd:raise HTTPException(422,'Período inválido.')
     tech=kind=='workorders' and u.role=='technician'
     if not q and not tech and kind!='equipment' and not (kind=='leads' and (leadFilter or trafficOnly)) and not (kind=='transactions' and (financeFilter or financeStart or financeEnd)):return [sv351_public_record(kind,serialize(x),u) for x in d.scalars(stmt.offset(offset).limit(limit))]
