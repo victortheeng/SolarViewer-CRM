@@ -69,7 +69,7 @@ class DiscountDecision(BaseModel):
     reason:str=Field(default='',max_length=500)
 class PricePreview(BaseModel):
     items:list[Item]=Field(min_length=1,max_length=30)
-    roofType:str=Field(default='',pattern='^(|Fibrocimento|Cerâmico|Metálico|Laje|Solo|Outro)
+    roofType:str=Field(default='',pattern='^(|Fibrocimento|Cerâmico|Metálico|Laje|Solo|Outro)$')
     discountPct:float=Field(default=0,ge=0,le=90)
 class Accept(BaseModel):
     name:str=Field(min_length=3,max_length=120)
