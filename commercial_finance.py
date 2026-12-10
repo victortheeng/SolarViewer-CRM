@@ -126,7 +126,7 @@ def install(app,g):
         p=lock(d,u.org_id,'proposals',x['proposalId'])
         if g['sv_cf_is_sold'](d,p):raise HTTPException(409,'Venda já encaminhada ao financeiro. Utilize o registro existente.')
         snap=g['v17_snapshot'](d,u.org_id,p.id)
-        if not snap or not financing_parts(snap,None):raise HTTPException(422,'Vincule uma proposta com financiamento configurado.')
+        if not snap or snap.get('commercialVersion')!=2:raise HTTPException(422,'Vincule uma proposta comercial válida.')
         if x.get('leadId') and x['leadId']!=snap['leadId']:raise HTTPException(422,'Proposta de outro cliente.')
         x['leadId']=snap['leadId']
         sale=cents(snap['price']);principal=cents(x.get('amount'))
