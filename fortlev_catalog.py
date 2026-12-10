@@ -279,6 +279,17 @@ def surface_module_compatible(surface,kit):
     excluded={ident(x) for x in (surface.get("incompatibilities") or []) if ident(x)}
     return not any(x["id"] in excluded for x in kit["components"] if x["kind"]=="Módulo")
 
+def kit_electrical_compatible(kit,phase,voltage):
+    """Reject known AC mismatch and the commercial exclusion of 715 Wp modules on single-phase kits."""
+    for c in kit.get('components',[]):
+        if c['kind']=='Inversor':
+            phases=c.get('phases') or [];volts=c.get('voltages') or []
+            if phases and str(phase) not in {str(x) for x in phases}:return False
+            if volts and str(voltage) not in {str(x) for x in volts}:return False
+        if phase==1 and c['kind']=='Módulo':
+            if c.get('power')==715 or re.search(r'(?<!\d)715\s*(?:wp?|watts?)\b',c.get('name',''),re.I):return False
+    return True
+
 def kit_candidate(order,catalog_images=None):
     catalog_images=catalog_images or {}
     kits=order.get("pv_kits") or []
@@ -294,6 +305,13 @@ def kit_candidate(order,catalog_images=None):
         if unit is None and line_total is not None:unit=round(line_total/q,2)
         components.append({"unitPrice":unit,"id":ident(c),"name":str(c["name"]),"kind":KINDS.get(c.get("family"),"Outros"),"quantity":int(q),"brand":str(obj(c.get("manufacturer")).get("name") or ""),"imageUrl":image_url(c.get("image")) or image_url(catalog_images.get(ident(c)))})
     if not components or not any(x["kind"]=="Inversor" for x in components) or not any(x["kind"]=="Módulo" for x in components):return None
+    for component,line in zip(components,k.get("pv_kit_components") or []):
+        tech=obj(obj(line.get("component")).get("tech_data"));output=obj(tech.get("output"))
+        if component['kind']=='Inversor':
+            component['phases']=output.get('ac_phases') or []
+            component['voltages']=output.get('ac_nominal_voltages') or []
+        elif component['kind']=='Módulo':
+            component['power']=numeric(obj(tech.get('stc')).get('p_max'),True)
     photos=[]
     for kind,label in (("Inversor","Foto do inversor"),("Módulo","Foto do módulo")):
         photos.extend((x["imageUrl"],label) for x in components if x["kind"]==kind and x["imageUrl"])
@@ -589,7 +607,7 @@ def install(app,g):
                 for order in raw_orders:
                     if not isinstance(order,dict):continue
                     p=kit_candidate(order)
-                    if p is None or not allowed_brand(p,policy.excludedBrands) or (s and not surface_module_compatible(s,p)):continue
+                    if p is None or not allowed_brand(p,policy.excludedBrands) or not kit_electrical_compatible(p,body.phase,body.voltage) or (s and not surface_module_compatible(s,p)):continue
                     if target!=body.power and p["power"]<body.power*1000:continue
                     valid.append(order)
                 if valid:
@@ -607,7 +625,7 @@ def install(app,g):
         for order in sorted((o for o in orders if isinstance(o,dict)),key=lambda o:numeric(o.get('final_price'),True) or float('inf')):
             if len(result)>=6:break
             p=kit_candidate(order,catalog_images)
-            if p is None or not allowed_brand(p,policy.excludedBrands) or (selected_surface and not surface_module_compatible(selected_surface,p)):continue
+            if p is None or not allowed_brand(p,policy.excludedBrands) or not kit_electrical_compatible(p,body.phase,body.voltage) or (selected_surface and not surface_module_compatible(selected_surface,p)):continue
             p.update(id="ftk-"+uuid.uuid4().hex,expiresAt=time.time()+900,selection=body.model_dump(),requestedPower=body.power,queryPower=effective_power,alternativePower=effective_power!=body.power,surfaceName=selected_surface["name"] if selected_surface else None,resolvedSurface=ident(selected_surface) or None,roofGroup=group)
             d.add(Candidate(id=p["id"],org_id=u.org_id,body=json.dumps(p,ensure_ascii=False)));result.append(p)
         result.sort(key=lambda x:x['price'])
