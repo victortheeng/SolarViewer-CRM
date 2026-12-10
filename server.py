@@ -605,12 +605,15 @@ def resources(ctx=Depends(context)):
     return {k:list(v['fields']) for k,v in RESOURCE_CONFIG.items() if kind_allowed(k,u)}
 
 @app.get('/api/r/{kind}')
-def list_records(kind:str,q:str='',limit:int=500,offset:int=0,leadFilter:str='',financeFilter:str='',trafficOnly:bool=False,financeStart:date|None=None,financeEnd:date|None=None,ctx=Depends(context)):
+def list_records(kind:str,q:str='',limit:int=500,offset:int=0,leadFilter:str='',financeFilter:str='',proposalFilter:str='',trafficOnly:bool=False,financeStart:date|None=None,financeEnd:date|None=None,ctx=Depends(context)):
     d,u,s=ctx;read_kind(kind,u)
     limit=min(1500,max(1,limit));offset=max(0,offset);q=q.strip().casefold()[:150]
     stmt=select(Record).where(Record.org_id==u.org_id,Record.kind==kind).order_by(Record.updated.desc(),Record.id.desc())
     if kind=='proposals':
         rows=[serialize(r) for r in d.scalars(stmt)];rows.sort(key=lambda x:x.get('status') in ('Aprovada','Vendida','Recusada','Cancelada'))
+        if proposalFilter:
+            if proposalFilter not in {'sent','viewed','expired','sold'}:raise HTTPException(422,'Filtro de propostas inválido.')
+            selected=sv_proposal_filter_ids(d,u.org_id,proposalFilter);rows=[x for x in rows if x['id'] in selected]
         # Resolve linked clients independently of the leads screen's pagination.
         ids=sorted({x['leadId'] for x in rows if x.get('leadId')})
         names={}
