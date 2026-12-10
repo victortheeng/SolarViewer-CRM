@@ -156,30 +156,31 @@ with sync_playwright() as p:
   return [{'id':'ft-browser-a','name':'Módulo Fortlev teste','code':'FT-A','family':'module','erp_infos':{'single_price':300,'available_to_reserve':40}},{'id':'ft-browser-b','name':'Inversor Fortlev teste','code':'FT-B','family':'inverter','erp_infos':[{'distribution_center':'cd','single_price':2500,'available_to_reserve':2,'is_active':True}]},{'id':'ft-browser-c','name':'Bateria Fortlev teste','code':'FT-C','family':'battery','erp_infos':{'single_price':4000,'available_to_reserve':1}},{'id':'ft-browser-d','name':'Parafuso Fortlev teste','code':'FT-D','family':'dependency','erp_infos':{'single_price':1,'available_to_reserve':999}},{'id':'ft-browser-e','name':'Estrutura Fortlev teste','code':'FT-E','family':'structure','erp_infos':{'single_price':50,'available_to_reserve':500}},{'id':'ft-browser-f','name':'BOMBA SOLAR SUBMERSA teste','code':'FT-F','family':'inverter','erp_infos':{'single_price':1000,'available_to_reserve':10}},{'id':'ft-browser-g','name':'BOARD PS2 MAIN BOARD','code':'FT-G','family':'inverter','erp_infos':{'single_price':200,'available_to_reserve':10}},{'id':'ft-browser-h','name':'Inversor sem preço teste','code':'FT-H','family':'inverter'},{'id':'ft-browser-i','name':'Inversor preço sem estoque teste','code':'FT-I','family':'inverter','erp_infos':{'single_price':5000}}]
  page.route('https://cdn.example.com/fortlev-panel.png',lambda r:r.fulfill(status=200,content_type='image/png',body=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jK5sAAAAASUVORK5CYII=')))
  page.evaluate("location.hash='/marketplace'")
- page.wait_for_selector('[data-ft=connect]')
  page.wait_for_selector('.v17-product:has-text("Módulo teste 550 W")')
+ assert page.locator('[data-ft=connect]').count()==0
+ page.evaluate("location.hash='/settings'")
+ page.wait_for_selector('[data-ft=connect]')
  page.locator('[data-ft=connect]').click()
  page.wait_for_selector('#ft-connect')
  with patch.object(PartnerAPI,'login',mock_login),patch.object(PartnerAPI,'pages',mock_pages):
   page.locator('#ft-connect [name=username]').fill('mock@example.com')
   page.locator('#ft-connect [name=password]').fill('browser-test-not-real')
   page.locator('#ft-connect [type=submit]').click()
+  page.wait_for_selector('#ft-connect',state='detached')
+  page.evaluate("location.hash='/marketplace'")
   page.wait_for_selector('.v17-product:has-text("Módulo Fortlev teste")')
   product=page.locator('.v17-product:has-text("Módulo Fortlev teste")')
   assert 'Fabricante oficial teste' in product.text_content()
   assert '620 W' in product.text_content() and '40 un. disponíveis' in product.text_content()
   assert '300,00' not in product.text_content()
   assert product.locator('img').get_attribute('src')=='https://cdn.example.com/fortlev-panel.png'
-  assert '4 equipamentos com preço comercial' in page.locator('.ft-catalog-banner').text_content()
-  assert page.locator('#ft-available').is_checked()
+  assert page.locator('#ft-available').count()==0
+  assert 'preço comercial' not in page.locator('.ft-catalog-banner').text_content()
   assert page.locator('.v17-product:has-text("BOMBA SOLAR SUBMERSA teste")').count()==0
   assert page.locator('.v17-product:has-text("BOARD PS2 MAIN BOARD")').count()==0
-  assert page.locator('.v17-product:has-text("Inversor sem preço teste")').count()==0
-  assert 'Estoque sob consulta' in page.locator('.v17-product:has-text("Inversor preço sem estoque teste")').text_content()
-  page.locator('#ft-available').uncheck()
   assert page.locator('.v17-product:has-text("Inversor sem preço teste")').count()==1
+  assert 'Estoque sob consulta' in page.locator('.v17-product:has-text("Inversor preço sem estoque teste")').text_content()
   assert page.locator('.v17-product:has-text("BOMBA SOLAR SUBMERSA teste")').count()==0
-  page.locator('#ft-available').check()
   assert page.locator('.v17-product:has-text("Bateria Fortlev teste")').count()==1
   assert page.locator('.v17-product:has-text("Parafuso Fortlev teste")').count()==0
   assert page.locator('.v17-product:has-text("Estrutura Fortlev teste")').count()==0
@@ -192,7 +193,8 @@ with sync_playwright() as p:
   page.locator('#ft-category').select_option('')
 
   page.locator('#v17-filter').select_option(label='Fortlev Solar')
-  page.locator('#v17-sort').select_option('price')
+  assert 'price' not in page.locator('#v17-sort option').evaluate_all('(els)=>els.map(e=>e.value)')
+  page.locator('#v17-sort').select_option('name')
   assert page.locator('.v17-product h3').first.text_content()=='Módulo Fortlev teste'
   page.locator('#v17-sort').select_option('stock')
   assert page.locator('.v17-product h3').first.text_content()=='Módulo Fortlev teste'
@@ -243,13 +245,14 @@ with sync_playwright() as p:
    page.locator('#ft-kit-search [type=submit]').click()
    page.wait_for_selector('.ft-kit-card')
 
-  page.evaluate("location.hash='/marketplace'")
+  page.evaluate("location.hash='/settings'")
   page.wait_for_selector('[data-ft=connect]')
-
   page.locator('[data-ft=connect]').click()
   page.wait_for_selector('[data-ft=disconnect]')
   page.locator('[data-ft=disconnect]').click()
-  page.wait_for_selector('[data-ft=connect]:has-text("Conectar Fortlev")')
+  page.wait_for_selector('#ft-connect',state='detached')
+  page.evaluate("location.hash='/marketplace'")
+  page.wait_for_selector('#v17-filter')
   page.locator('#v17-filter').select_option('')
   page.wait_for_selector('.v17-product:has-text("Módulo teste 550 W")')
  assert not any('is not defined' in e for e in errors),errors
