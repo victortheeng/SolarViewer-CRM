@@ -300,7 +300,7 @@ def install(app,g):
         if body.quickClient:
             if body.revisesId:raise HTTPException(422,'Uma revisão deve manter o cliente original.')
             name=' '.join(body.quickClient.name.split());phone=body.quickClient.phone.strip()
-            if len(name.split())<2 or len(name)<3 or not re.fullmatch(r'[+0-9() .-]+',phone) or not 10<=len(re.sub(r'\D','',phone))<=15:raise HTTPException(422,'Informe nome completo e telefone válido com DDD.')
+            if not name or not re.fullmatch(r'[+0-9() .-]+',phone) or not 10<=len(re.sub(r'\D','',phone))<=15:raise HTTPException(422,'Informe o nome do cliente e telefone válido com DDD.')
         claim=None
         if body.requestId:
             key=hashlib.sha256((u.org_id+':'+u.id+':'+body.requestId).encode()).hexdigest()
