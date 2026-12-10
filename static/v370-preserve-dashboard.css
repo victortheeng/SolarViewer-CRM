@@ -83,3 +83,19 @@ html .sv-auth368 .auth-card{border:1px solid #e3dced!important;box-shadow:0 12px
 .v236-quote .ft-kit-actions .btn{font-size:11px;padding:5px 8px;min-height:30px}
 @media(max-width:850px){.v236-quote .ft-kit-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 @media(max-width:500px){.v236-quote .ft-kit-grid{grid-template-columns:minmax(0,1fr)!important}}
+
+/* Enterprise branding uses the two tenant colors, never the previous purple gradient. */
+html[data-company-brand=true] .layout .sv-nova-hero{background:radial-gradient(ellipse at 76% 20%,color-mix(in srgb,var(--brand-secondary) 55%,#10141d),transparent 70%),linear-gradient(125deg,color-mix(in srgb,var(--accent) 35%,#10141d),color-mix(in srgb,var(--brand-secondary) 45%,#10141d))!important;border-color:color-mix(in srgb,var(--accent) 50%,transparent)!important}
+html[data-company-brand=true] .layout .nav-item.selected .nav-icon,html[data-company-brand=true] .layout .nav-item.selected{color:var(--accent)!important}
+html[data-company-brand=true] .layout .btn.primary,html[data-company-brand=true] #modal .btn.primary{background:linear-gradient(120deg,var(--accent),var(--brand-secondary));border-color:var(--accent);color:var(--brand-ink)}
+.sv-crm-brand{max-width:640px}
+.sv-crm-logo-preview{max-width:240px;min-height:0}
+.sv-crm-logo-preview:empty{display:none}
+.sv-crm-logo-preview .company-logo{width:auto;max-width:100%;max-height:90px;background:transparent;border:0;padding:0;object-fit:contain}
+.sv-admin-summary button{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.sv-admin-summary button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.sv-admin-summary button strong{font-size:20px}
+.v236-quote [data-sv-grid-manual-label]{display:flex;align-items:center;justify-content:flex-start;gap:7px}
+.v236-quote [data-sv-grid-manual-label][hidden]{display:none}
+.v236-quote [data-sv-grid-manual-label] input{width:auto;min-width:16px;margin:0}
+@media(min-width:1100px){.layout:not(.v17-collapsed){grid-template-columns:260px minmax(0,1fr)}}
