@@ -133,7 +133,7 @@ def install(app,g):
         R=g['Record']
         excluded=get(d,u.org_id).excludedBrands
         items=[json.loads(r.body) for r in d.scalars(select(R).where(R.org_id==u.org_id,R.kind=='equipment'))]
-        return {'brands':unique_brands([x.get('brand') for x in items]+[b.partition('::')[-1] for b in excluded]),'groups':brand_groups(items,excluded)}
+        return {'brands':unique_brands([x.get('brand') for x in items]+[b.split('::',1)[-1] for b in excluded]),'groups':brand_groups(items,excluded)}
     @app.get('/api/proposal-policy/clients')
     def clients(q:str='',c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager','seller'})
