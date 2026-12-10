@@ -32,3 +32,33 @@ def test_proposal_metrics_count_whole_company_and_distinguish_sale():
     assert metrics(other)==list(zip(labels,[0]*5))
     assert c.post('/api/v23/proposals/'+old+'/renew',json={}).status_code==200
     assert metrics(c)==list(zip(labels,[3,1,1,0,1]))
+
+
+def test_proposal_pagination_serializes_only_page_and_keeps_search_and_tenant(monkeypatch):
+    import json
+    c,oid,_=account();other,other_oid,_=account()
+    now=server.utc()
+    with server.SessionLocal() as d:
+        lead=server.Record(org_id=oid,kind='leads',body=json.dumps({'name':'Cliente de teste'}));d.add(lead);d.flush()
+        rows=[]
+        for i in range(240):
+            r=server.Record(org_id=oid,kind='proposals',body=json.dumps({'leadId':lead.id,'name':'Proposta especial' if i==0 else 'Proposta comum','status':'Vendida' if i%3==0 else 'Rascunho'}),updated=now+timedelta(seconds=i))
+            d.add(r);rows.append(r)
+        d.add(server.Record(org_id=other_oid,kind='proposals',body=json.dumps({'name':'Proposta externa','status':'Rascunho'}),updated=now+timedelta(days=1)))
+        d.flush()
+        expected=[r.id for i,r in sorted(enumerate(rows),key=lambda pair:(pair[0]%3==0,-pair[0]))]
+        special=rows[0].id
+        d.commit()
+    original=server.serialize;calls=[]
+    def counted(r):
+        if r.kind=='proposals':calls.append(r.id)
+        return original(r)
+    monkeypatch.setattr(server,'serialize',counted)
+    response=c.get('/api/r/proposals',params={'limit':10,'offset':155})
+    assert response.status_code==200,response.text
+    assert [x['id'] for x in response.json()]==expected[155:165]
+    assert all(x['clientName']=='Cliente de teste' for x in response.json())
+    assert len(calls)==10
+    response=c.get('/api/r/proposals',params={'q':'proposta especial','limit':10})
+    assert [x['id'] for x in response.json()]==[special]
+    assert len(other.get('/api/r/proposals').json())==1
