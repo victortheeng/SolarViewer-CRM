@@ -106,6 +106,10 @@ class BrandInput(BaseModel):
     contact:str=Field(default='',max_length=150)
     secondaryColor:str=Field(default='#7652AC',pattern='^#[0-9a-fA-F]{6}$')
     useBrandColor:bool=False
+    crmColor:str|None=Field(default=None,pattern='^#[0-9a-fA-F]{6}$')
+    crmSecondaryColor:str|None=Field(default=None,pattern='^#[0-9a-fA-F]{6}$')
+    crmDisplayName:str|None=Field(default=None,max_length=150)
+    crmLogo:str|None=Field(default=None,max_length=700000)
     pdfStyle:str=Field(default='modern',pattern='^(modern|classic)$')
     pdfTitle:str=Field(default='Proposta comercial de energia solar',max_length=120)
     intro:str=Field(default='',max_length=2000)
@@ -345,7 +349,7 @@ def install(app,g,admin_context):
     def get_brand(c=Depends(ctx)):return read(c[0],'brand:'+c[1].org_id,{})
     @app.post('/api/v16/brand')
     def brand(body:BrandInput,c=Depends(ctx)):
-        d,u,_=c;role(u,{'owner','admin'});old=read(d,'brand:'+u.org_id,{});value={**old,**body.model_dump(exclude={'logo'},exclude_unset=True)};value.pop('logo',None)
+        d,u,_=c;role(u,{'owner','admin'});old=read(d,'brand:'+u.org_id,{});value={**old,**body.model_dump(exclude={'logo','crmLogo'},exclude_unset=True)};value.pop('logo',None)
         if body.logo is not None:
             if body.logo:
                 try:
@@ -358,6 +362,18 @@ def install(app,g,admin_context):
                     value['logo']=base64.b64encode(output.getvalue()).decode()
                 except Exception:raise HTTPException(422,'Logotipo inválido. Use PNG/JPEG de até 500 KB e 4 megapixels.')
         elif old.get('logo'):value['logo']=old['logo']
+        if body.crmLogo is not None:
+            if body.crmLogo:
+                try:
+                    from PIL import Image
+                    raw=base64.b64decode(body.crmLogo,validate=True)
+                    if len(raw)>500000:raise ValueError()
+                    im=Image.open(io.BytesIO(raw))
+                    if im.format not in ('PNG','JPEG') or im.width*im.height>4000000:raise ValueError()
+                    im.thumbnail((600,300));output=io.BytesIO();im.convert('RGBA').save(output,format='PNG')
+                    value['crmLogo']=base64.b64encode(output.getvalue()).decode()
+                except Exception:raise HTTPException(422,'Logotipo inválido. Use PNG/JPEG de até 500 KB.')
+            else:value['crmLogo']=''
         write(d,'brand:'+u.org_id,value);d.commit();return value
     g['v16_brand']=lambda d,oid:read(d,'brand:'+oid,{})
     def ticket(t):return {'id':t.id,'orgId':t.org_id,'subject':t.subject,'message':t.message,'reply':t.reply or '', 'closed':bool(t.closed),'created':t.created.isoformat()}
