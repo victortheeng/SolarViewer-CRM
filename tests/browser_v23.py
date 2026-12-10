@@ -152,9 +152,10 @@ with sync_playwright() as p:
  assert admin_group.locator('[data-nav=settings]').is_visible()
  assert page.locator('.sv-management-compact').bounding_box()['height'] < 180
  page.locator('[data-v236=rules]').click();page.wait_for_selector('#v236-rules')
- assert page.locator('#v236-rules [name=laborMode]').get_attribute('type')=='hidden'
+ page.locator('#v236-rules [name=laborMode]').select_option('perPanel')
  assert page.locator('#v236-rules [name=laborSmallBelow]').is_visible()
- assert page.locator('#v236-rules [name=laborSmallPct]').is_visible()
+ assert page.locator('#v236-rules [name=laborBelowRate]').is_visible()
+ assert page.locator('#v236-rules [name=financeServicePct]').is_visible()
  assert page.locator('#v236-rules [name=laborSmallRate]').count()==0
  page.locator('#modal [data-act=close]').click()
 
@@ -217,17 +218,17 @@ with sync_playwright() as p:
   page.locator('[data-ft=refresh]').click()
   page.wait_for_selector('.v17-product:has-text("Inversor Fortlev teste")')
   page.evaluate("location.hash='/settings'");page.wait_for_selector('[data-sv-proposal-policy]')
-  page.locator('[data-sv-proposal-policy]').click();page.wait_for_selector('[data-sv-brand-option="fabricante oficial teste"]');assert page.locator('[data-sv-region-add]').count()==0
-  option=page.locator('[data-sv-brand-option="fabricante oficial teste"]')
+  page.locator('[data-sv-proposal-policy]').click();page.wait_for_selector('[data-sv-brand-option="all::fabricante oficial teste"]');assert page.locator('[data-sv-region-add]').count()==0
+  option=page.locator('[data-sv-brand-option="all::fabricante oficial teste"]')
   page.locator('[data-sv-brand-search]').fill('não existe')
   assert page.locator('[data-sv-brand-option]').count()==0
   page.locator('[data-sv-brand-search]').fill('FABRICANTE')
   option.click();assert option.get_attribute('aria-pressed')=='true'
-  assert '1 bloqueada' in page.locator('[data-sv-brand-count]').text_content()
+  assert '1 bloqueio' in page.locator('[data-sv-brand-count]').text_content()
   page.locator('#sv-policy-form [type=submit]').click();page.wait_for_selector('#sv-policy-form',state='detached')
-  page.locator('[data-sv-proposal-policy]').click();page.wait_for_selector('[data-sv-brand-remove="fabricante oficial teste"]')
-  page.locator('[data-sv-brand-remove="fabricante oficial teste"]').click()
-  assert '0 bloqueada' in page.locator('[data-sv-brand-count]').text_content()
+  page.locator('[data-sv-proposal-policy]').click();page.wait_for_selector('[data-sv-brand-remove="all::fabricante oficial teste"]')
+  page.locator('[data-sv-brand-remove="all::fabricante oficial teste"]').click()
+  assert '0 bloqueio' in page.locator('[data-sv-brand-count]').text_content()
   page.locator('#sv-policy-form [type=submit]').click();page.wait_for_selector('#sv-policy-form',state='detached')
   page.evaluate("location.hash='/marketplace'");page.wait_for_selector('.v17-product:has-text("Módulo Fortlev teste")')
   print('Searchable brand picker, selection and persistence OK',flush=True)
