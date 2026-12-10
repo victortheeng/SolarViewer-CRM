@@ -168,7 +168,7 @@ with sync_playwright() as p:
   product=page.locator('.v17-product:has-text("Módulo Fortlev teste")')
   assert 'Fabricante oficial teste' in product.text_content()
   assert '620 W' in product.text_content() and '40 un. disponíveis' in product.text_content()
-  assert '300,00' in product.text_content()
+  assert '300,00' not in product.text_content()
   assert product.locator('img').get_attribute('src')=='https://cdn.example.com/fortlev-panel.png'
   assert '4 equipamentos com preço comercial' in page.locator('.ft-catalog-banner').text_content()
   assert page.locator('#ft-available').is_checked()
@@ -299,7 +299,7 @@ with sync_playwright() as p:
    for key,value in [('fortlev_username','mock@example.com'),('fortlev_password','browser-test-not-real')]:
     d.add(server.SecretSetting(org_id=u.org_id,key=key,encrypted_value=server.FERNET.encrypt(value.encode()).decode()))
    d.commit()
-  page.evaluate("location.hash='/proposals'");page.wait_for_selector('[data-v18=new-quote]');page.locator('[data-v18=new-quote]').click();page.wait_for_selector('#v17-quote');page.locator('#v17-quote [name=quickName]').fill('Cliente comum 001');page.locator('[data-sv-client-id]').first.click();assert page.locator('#v17-quote [name=sellerName]').get_attribute('type')=='hidden';page.locator('#v17-quote details:has([data-sv-area-width]) summary').click();page.locator('[data-sv-area-width]').fill('8');page.locator('[data-sv-area-length]').fill('4');assert '11 placas' in page.locator('[data-sv-area-result]').text_content();assert page.locator('#v17-quote [name=sizingMode]').input_value()=='kwh';page.locator('#v17-quote [name=consumption]').fill('500');assert float(page.locator('#v17-quote [name=kwp]').input_value())>0;page.locator('#v17-quote [name=sizingMode]').select_option('kwp');page.locator('#v17-quote [name=kwp]').fill('4');assert not page.locator('#v17-quote [name=consumption]').is_visible();assert page.locator('#v17-quote [name=sizingMode]').input_value()=='kwp';page.locator('[data-sv-grid-uf]').select_option('PE');page.locator('[data-sv-grid-city]').fill('Recife');page.wait_for_selector('[data-sv-grid-reference]:has-text("Neoenergia Pernambuco")');assert page.locator('#v17-quote [name=phases] option').all_text_contents()==['Selecione','Monofásico 220 V','Trifásico 220/380 V'];page.locator('#v17-quote [name=phases]').select_option('Monofásico 220 V');assert page.locator('#v17-quote [name=fortlevSurface] option').all_text_contents()==['Selecione','Fibrocimento - madeira','Fibrocimento - metal','Laje','Solo','Telhado metálico'];page.locator('#v17-quote [name=fortlevSurface]').select_option('group:fibro-madeira');page.locator('[data-v18=quote-next]').click();page.wait_for_selector('#v17-quote[data-step="1"]');assert page.locator('[data-v237-catalog]').count()==0;page.wait_for_selector('.ft-kit-card');page.locator('[data-v21=apply-kit]').first.click();page.locator('[data-v18=quote-next]').click();page.wait_for_selector('#v17-quote[data-step="2"]')
+  page.evaluate("location.hash='/proposals'");page.wait_for_selector('[data-v18=new-quote]');page.locator('[data-v18=new-quote]').click();page.wait_for_selector('#v17-quote');page.locator('#v17-quote [name=quickName]').fill('Cliente comum 001');page.locator('[data-sv-client-id]').first.click();assert page.locator('#v17-quote [name=sellerName]').get_attribute('type')=='hidden';assert page.locator('[data-sv-area-width]').count()==0;assert page.locator('#v17-quote [name=sizingMode]').input_value()=='kwh';page.locator('#v17-quote [name=consumption]').fill('500');assert float(page.locator('#v17-quote [name=kwp]').input_value())>0;page.locator('#v17-quote [name=sizingMode]').select_option('kwp');page.locator('#v17-quote [name=kwp]').fill('4');assert not page.locator('#v17-quote [name=consumption]').is_visible();assert page.locator('#v17-quote [name=sizingMode]').input_value()=='kwp';page.locator('[data-sv-grid-uf]').select_option('PE');page.locator('[data-sv-grid-city]').fill('Recife');page.wait_for_selector('[data-sv-grid-reference]:has-text("Neoenergia Pernambuco")');assert page.locator('#v17-quote [name=phases] option').all_text_contents()==['Selecione','Monofásico 220 V','Trifásico 220/380 V'];page.locator('#v17-quote [name=phases]').select_option('Monofásico 220 V');assert page.locator('#v17-quote [name=fortlevSurface] option').all_text_contents()==['Selecione','Fibrocimento - madeira','Fibrocimento - metal','Laje','Solo','Telhado metálico'];page.locator('#v17-quote [name=fortlevSurface]').select_option('group:fibro-madeira');page.locator('[data-v18=quote-next]').click();page.wait_for_selector('#v17-quote[data-step="1"]');assert page.locator('[data-v237-catalog]').count()==0;page.wait_for_selector('.ft-kit-card');page.locator('[data-v21=apply-kit]').first.click();page.locator('[data-v18=quote-next]').click();page.wait_for_selector('#v17-quote[data-step="2"]')
   fin=page.locator('#v17-quote [data-sv-qfin]');assert fin.is_visible();assert fin.locator('.sv-qfin-metric').count()==4
   assert fin.locator('details').evaluate('e=>e.open');assert 'Logística e deslocamento' in fin.inner_text()
   original=fin.locator('.sv-qfin-metric b').first.inner_text()
@@ -333,7 +333,7 @@ with sync_playwright() as p:
  page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.dashboard-grid')
  for width in (320,360,390,412,540,541,650,768,900,1000):
   page.set_viewport_size({'width':width,'height':850})
-  selectors=['.mobile-menu','.top-search','.br-time','.appearance-top','.logged.sv356-user']+(['.sv359-mobile-brand'] if width<=540 else ['.br-flag','.top-right .avatar'])
+  selectors=['.mobile-menu','.top-search','.br-time','.logged.sv356-user']+(['.sv359-mobile-brand'] if width<=540 else ['.br-flag','.top-right .avatar'])
   for selector in selectors:
    assert page.locator('.topbar '+selector).is_visible(),(width,selector)
   assert page.locator('.topbar .logged small').is_visible(),width
@@ -350,7 +350,7 @@ with sync_playwright() as p:
   print('Clock, profile and non-overlapping header controls OK at '+str(width)+'px',flush=True)
  page.set_viewport_size({'width':390,'height':850})
  page.locator('.topbar .mobile-menu').click();assert page.locator('#side').evaluate("e=>e.classList.contains('mobile-open')");page.locator('#side .close-mobile').click()
- page.locator('.topbar .appearance-top').click();page.wait_for_selector('#modal [role=dialog]');page.locator('#modal [data-act=close]').click()
+ assert page.locator('.topbar .appearance-top').count()==0;assert page.locator('.side-appearance').count()==0
  page.locator('.topbar .top-search').click();page.wait_for_selector('#modal [role=dialog]');page.locator('#modal [data-act=close]').click()
  page.locator('.topbar .sv356-pending').click();page.wait_for_selector('.sv354-inbox');page.locator('#modal [data-act=close]').click()
  print('Mobile header actions: menu, appearance, search and notifications OK',flush=True)
