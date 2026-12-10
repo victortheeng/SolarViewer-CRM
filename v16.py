@@ -432,23 +432,24 @@ def install(app,g,admin_context):
     def files(c=Depends(ctx)):
         d,u,_=c;return [{'id':x.id,'name':x.name,'mime':x.mime} for x in d.scalars(select(Attachment).where(Attachment.org_id==u.org_id).limit(100))]
     @app.post('/api/v16/files')
-    async def upload(file:UploadFile=File(...),c=Depends(ctx)):
+    async def upload(file:UploadFile=File(...),name:str=Form(default='',max_length=150),c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager','seller','technician'});raw=await file.read(5*1024*1024+1)
         if len(raw)>5*1024*1024:raise HTTPException(413,'Limite de 5 MB')
         mime= 'application/pdf' if raw.startswith(b'%PDF-') else 'image/png' if raw.startswith(b'\x89PNG\r\n\x1a\n') else 'image/jpeg' if raw.startswith(b'\xff\xd8\xff') else None
-        if not mime:raise HTTPException(422,'Somente PDF, PNG e JPEG')
+        if not raw:raise HTTPException(422,'Arquivo vazio.')
+        if not mime:mime='application/octet-stream'
         if mime.startswith('image/'):
             from v17 import safe_image
             raw=safe_image(raw);mime='image/jpeg'
         # PDF remains download-only; a magic header alone is not antivirus scanning.
         if (d.scalar(select(func.count()).select_from(Attachment).where(Attachment.org_id==u.org_id)) or 0)>=100:raise HTTPException(409,'Limite de 100 arquivos')
-        name=(file.filename or 'arquivo').replace('\\','/').split('/')[-1][:150];x=Attachment(org_id=u.org_id,name=name,mime=mime,data=base64.b64encode(raw).decode());d.add(x);d.commit();return {'id':x.id,'name':name}
+        name=(name.strip() or file.filename or 'arquivo').replace('\\','/').split('/')[-1][:150];name=re.sub(r'[\x00-\x1f\x7f]','',name).strip() or 'arquivo';x=Attachment(org_id=u.org_id,name=name,mime=mime,data=base64.b64encode(raw).decode());d.add(x);d.commit();return {'id':x.id,'name':name}
     @app.get('/api/v16/files/{rid}')
     def download(rid:str,c=Depends(ctx)):
         d,u,_=c;x=d.get(Attachment,rid)
         if not x or x.org_id!=u.org_id:raise HTTPException(404,'Arquivo não encontrado')
         from urllib.parse import quote
-        return Response(base64.b64decode(x.data),media_type=x.mime,headers={'Content-Disposition':"attachment; filename*=UTF-8''"+quote(x.name)})
+        return Response(base64.b64decode(x.data),media_type=x.mime,headers={'Content-Disposition':"attachment; filename*=UTF-8''"+quote(x.name,safe=''),'X-Content-Type-Options':'nosniff'})
     @app.get('/api/v16/lookup/{kind}/{number}')
     async def lookup(kind:str,number:str,req:Request,c=Depends(ctx)):
         g['req_role'](c[1],{'owner','admin','manager','seller'})
