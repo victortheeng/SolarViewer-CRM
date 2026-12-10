@@ -780,6 +780,11 @@ def module_summary(kind:str,ctx=Depends(context)):
     rows=d.scalars(select(Record).where(Record.org_id==oid,Record.kind==actual)).all()
     data=[sv351_public_record(actual,serialize(x),u) for x in rows]
     if actual=='workorders' and u.role=='technician':data=[x for x in data if x.get('technician') in (u.id,u.email,u.name)]
+    if kind=='leads':
+        data=[x for x in data if sv_traffic(x)]
+        def lead_state(x):
+            return 'lost' if x.get('stage')=='Perdido' else 'won' if x.get('stage') in ('Fechado','Ganho','Venda fechada') or x.get('leadBoard')=='converted' else 'scheduled' if x.get('leadBoard')=='scheduled' else 'active'
+        return {'metrics':[card('Total de leads',len(data)),*[card(label,sum(lead_state(x)==key for x in data)) for key,label in [('active','Ativos'),('scheduled','Agendados'),('lost','Arquivados'),('won','Convertidos')]]]}
     return {'metrics':summarize(kind,data,today)}
 
 @app.get('/api/dashboard')
