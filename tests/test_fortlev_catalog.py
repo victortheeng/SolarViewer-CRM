@@ -430,3 +430,13 @@ def test_grouped_kit_uses_same_roof_variant_and_persists_actual_surface(monkeypa
     assert res.status_code==201,res.text
     saved=c.get("/api/v17/quotes/"+res.json()["id"]).json()
     assert saved["items"][0]["fortlevResolvedSurface"]=="w3"
+
+
+def test_kit_electrical_commercial_filter():
+    from fortlev_catalog import kit_electrical_compatible
+    kit={'components':[{'kind':'Inversor','phases':[1],'voltages':[220]},{'kind':'Módulo','power':715,'name':'Módulo 715 Wp'}]}
+    assert not kit_electrical_compatible(kit,1,'220')
+    kit['components'][1]['power']=620
+    kit['components'][1]['name']='Módulo 620 Wp'
+    assert kit_electrical_compatible(kit,1,'220')
+    assert not kit_electrical_compatible(kit,3,'380')
