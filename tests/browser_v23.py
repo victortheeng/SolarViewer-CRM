@@ -218,16 +218,16 @@ with sync_playwright() as p:
   page.locator('[data-ft=refresh]').click()
   page.wait_for_selector('.v17-product:has-text("Inversor Fortlev teste")')
   page.evaluate("location.hash='/settings'");page.wait_for_selector('[data-sv-proposal-policy]')
-  page.locator('[data-sv-proposal-policy]').click();page.wait_for_selector('[data-sv-brand-option="all::fabricante oficial teste"]');assert page.locator('[data-sv-region-add]').count()==0
-  option=page.locator('[data-sv-brand-option="all::fabricante oficial teste"]')
+  page.locator('[data-sv-proposal-policy]').click();page.wait_for_selector('[data-sv-brand-search]');page.locator('[data-sv-brand-search]').fill('FABRICANTE');page.wait_for_selector('[data-sv-brand-option="module::fabricante oficial teste"]');assert page.locator('[data-sv-region-add]').count()==0
+  option=page.locator('[data-sv-brand-option="module::fabricante oficial teste"]')
   page.locator('[data-sv-brand-search]').fill('não existe')
   assert page.locator('[data-sv-brand-option]').count()==0
   page.locator('[data-sv-brand-search]').fill('FABRICANTE')
   option.click();assert option.get_attribute('aria-pressed')=='true'
   assert '1 bloqueio' in page.locator('[data-sv-brand-count]').text_content()
   page.locator('#sv-policy-form [type=submit]').click();page.wait_for_selector('#sv-policy-form',state='detached')
-  page.locator('[data-sv-proposal-policy]').click();page.wait_for_selector('[data-sv-brand-remove="all::fabricante oficial teste"]')
-  page.locator('[data-sv-brand-remove="all::fabricante oficial teste"]').click()
+  page.locator('[data-sv-proposal-policy]').click();page.wait_for_selector('[data-sv-brand-remove="module::fabricante oficial teste"]')
+  page.locator('[data-sv-brand-remove="module::fabricante oficial teste"]').click()
   assert '0 bloqueio' in page.locator('[data-sv-brand-count]').text_content()
   page.locator('#sv-policy-form [type=submit]').click();page.wait_for_selector('#sv-policy-form',state='detached')
   page.evaluate("location.hash='/marketplace'");page.wait_for_selector('.v17-product:has-text("Módulo Fortlev teste")')
