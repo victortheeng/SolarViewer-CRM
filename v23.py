@@ -40,7 +40,10 @@ class Preferences(BaseModel):
     commissionPct:float=Field(default=0,ge=0,le=100)
 class QuoteRules(BaseModel):
     labor:float=Field(default=0,ge=0,le=1e8)
-    laborMode:str=Field(default='fixed',pattern='^(fixed|perPanel)
+    laborMode:str=Field(default='fixed',pattern='^(fixed|perPanel)$')
+    laborSmallMax:int=Field(default=0,ge=0,le=10000)
+    laborSmallRate:float=Field(default=0,ge=0,le=1e8)
+    roofLaborPct:dict[str,float]=Field(default_factory=dict,max_length=6)
     expenses:float=Field(default=0,ge=0,le=1e8)
     infraPct:float=Field(default=0,ge=0,le=100)
     engineeringCost:float=Field(default=0,ge=0,le=1e8)
