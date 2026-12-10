@@ -300,15 +300,13 @@ with sync_playwright() as p:
     d.add(server.SecretSetting(org_id=u.org_id,key=key,encrypted_value=server.FERNET.encrypt(value.encode()).decode()))
    d.commit()
   page.evaluate("location.hash='/proposals'");page.wait_for_selector('[data-v18=new-quote]');page.locator('[data-v18=new-quote]').click();page.wait_for_selector('#v17-quote');page.locator('#v17-quote [name=quickName]').fill('Cliente comum 001');page.locator('[data-sv-client-id]').first.click();assert page.locator('#v17-quote [name=sellerName]').get_attribute('type')=='hidden';assert page.locator('[data-sv-area-width]').count()==0;assert page.locator('#v17-quote [name=sizingMode]').input_value()=='kwh';page.locator('#v17-quote [name=consumption]').fill('500');assert float(page.locator('#v17-quote [name=kwp]').input_value())>0;page.locator('#v17-quote [name=sizingMode]').select_option('kwp');page.locator('#v17-quote [name=kwp]').fill('4');assert not page.locator('#v17-quote [name=consumption]').is_visible();assert page.locator('#v17-quote [name=sizingMode]').input_value()=='kwp';page.locator('[data-sv-grid-uf]').select_option('PE');page.locator('[data-sv-grid-city]').fill('Recife');page.wait_for_selector('[data-sv-grid-reference]:has-text("Neoenergia Pernambuco")');assert page.locator('#v17-quote [name=phases] option').all_text_contents()==['Selecione','Monofásico 220 V','Trifásico 220/380 V'];page.locator('#v17-quote [name=phases]').select_option('Monofásico 220 V');assert page.locator('#v17-quote [name=fortlevSurface] option').all_text_contents()==['Selecione','Fibrocimento - madeira','Fibrocimento - metal','Laje','Solo','Telhado metálico'];page.locator('#v17-quote [name=fortlevSurface]').select_option('group:fibro-madeira');page.locator('[data-v18=quote-next]').click();page.wait_for_selector('#v17-quote[data-step="1"]');assert page.locator('[data-v237-catalog]').count()==0;page.wait_for_selector('.ft-kit-card');page.locator('[data-v21=apply-kit]').first.click();page.locator('[data-v18=quote-next]').click();page.wait_for_selector('#v17-quote[data-step="2"]')
-  fin=page.locator('#v17-quote [data-sv-qfin]');assert fin.is_visible();assert fin.locator('.sv-qfin-metric').count()==4
-  assert fin.locator('details').evaluate('e=>e.open');assert 'Logística e deslocamento' in fin.inner_text()
-  original=fin.locator('.sv-qfin-metric b').first.inner_text()
-  page.locator('#v17-quote [name=discountPct]').fill('1');assert fin.locator('.sv-qfin-metric b').first.inner_text()!=original
-  page.locator('#v17-quote [name=discountPct]').fill('0');assert fin.locator('.sv-qfin-metric b').first.inner_text()==original
-  page.locator('#v17-quote [name=pricingMode]').select_option('finance')
-  page.locator('#v17-quote [name=bankRate]').fill('21')
-  page.locator('#v17-quote [name=pricingMode]').select_option('cash')
-  assert page.locator('#v17-quote [name=bankRate]').input_value()=='21'
+  fin=page.locator('#v17-quote #v17-total');assert fin.is_visible()
+  assert page.locator('#v17-quote #v17-cost').is_visible()
+  assert not page.locator('#v17-quote [data-sv-qfin-preview]').is_visible()
+  original=fin.inner_text()
+  page.locator('#v17-quote [name=discountPct]').fill('1');assert fin.inner_text()!=original
+  page.locator('#v17-quote [name=discountPct]').fill('0');assert fin.inner_text()==original
+  assert 'finance' not in page.locator('#v17-quote [name=pricingMode] option').evaluate_all('(els)=>els.map(e=>e.value)')
   assert not page.locator('#v17-quote [name=bankRate]').is_visible()
   page.set_viewport_size({'width':390,'height':850});assert fin.is_visible()
   assert fin.evaluate('e=>e.scrollWidth<=e.clientWidth+2'),fin.bounding_box()
