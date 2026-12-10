@@ -145,6 +145,23 @@ with sync_playwright() as p:
  assert page.locator('[data-act=set-accent]').count()==0
  assert page.locator('.sv-settings-nav [data-nav=settings]').is_visible()
  assert page.locator('.sv-management-compact').bounding_box()['height'] < 180
+ # Actual workspace dimensions and institutional dark surface must survive theme changes.
+ assert page.locator('.side').bounding_box()['width']==312
+ assert page.locator('.sv-management-compact').bounding_box()['width']>page.locator('.settings-grid').bounding_box()['width']*.95
+ side_bg=page.locator('.side').evaluate("(e)=>getComputedStyle(e).backgroundImage")
+ original_theme=page.evaluate("document.documentElement.dataset.theme")
+ page.evaluate("setAppearance('theme',document.documentElement.dataset.theme==='dark'?'light':'dark')")
+ assert page.locator('.side').evaluate("(e)=>getComputedStyle(e).backgroundImage")==side_bg
+ assert page.locator('.side').evaluate("(e)=>getComputedStyle(e).colorScheme")=='dark'
+ page.evaluate("theme=>setAppearance('theme',theme)",original_theme)
+ page.set_viewport_size({'width':390,'height':850})
+ page.locator('.mobile-menu').click()
+ page.wait_for_function("document.querySelector('.side').getBoundingClientRect().x>=-1")
+ assert 320<=page.locator('.side').bounding_box()['width']<=340
+ assert page.locator('.side [data-nav=settings]').is_visible()
+ page.locator('.close-mobile').click()
+ page.set_viewport_size({'width':1440,'height':1000})
+
  page.locator('[data-v236=rules]').click();page.wait_for_selector('#v236-rules')
  assert page.locator('#v236-rules [name=laborMode]').get_attribute('type')=='hidden'
  assert page.locator('#v236-rules [name=laborSmallBelow]').is_visible()
@@ -300,6 +317,13 @@ with sync_playwright() as p:
  page.evaluate("location.hash='/leads'");page.wait_for_selector('[data-v22-page=next]');assert page.locator('.v23-card').count()==100
  assert page.locator('[data-sv-dec-agenda]').count()==0
  assert page.locator('.sv-lead-command a[href="#/calendar"]').count()==1
+ assert page.locator('.module-summary-leads .module-stat').count()==5
+ metrics=page.locator('.module-summary-leads .module-stat').evaluate_all("(els)=>els.map(e=>({y:e.getBoundingClientRect().y,h:e.getBoundingClientRect().height}))")
+ assert max(x['y'] for x in metrics)-min(x['y'] for x in metrics)<2
+ assert max(x['h'] for x in metrics)-min(x['h'] for x in metrics)<2
+ controls=page.locator('.sv-lead-command').evaluate("(e)=>Array.from(e.children).map(x=>x.getBoundingClientRect().y)")
+ assert max(controls)-min(controls)<2
+
  page.locator('#table-search').fill('antigo V22');page.wait_for_function("document.querySelector('.v23-card-open')?.textContent.includes('Cliente antigo V22') && document.querySelectorAll('.v23-card').length===1")
  page.locator('[data-v23=profile]').click();page.locator('#modal [data-v23=contact]').click();page.locator('#v23-contact [name=situation]').fill('Cliente pediu retorno');page.locator('#v23-contact button').click();page.wait_for_selector('.v23-card-open:has-text("Cliente pediu retorno")');page.wait_for_selector('#modal .overlay',state='detached');assert page.locator('.v23-ring b').text_content()=='0';page.screenshot(path=str(root/'test-previews'/'v23_leads.png'))
  page.locator('[data-v23=profile]').click();page.locator('#modal [data-v23=lost]').click();page.locator('#v23-lost [name=reason]').select_option('Concorrência');page.locator('#v23-lost button').click();page.wait_for_selector('#modal .overlay',state='detached');page.wait_for_selector('[data-board-drop=lost] .v23-card:has-text("Concorrência")');print('Lead contact and loss OK',flush=True)
