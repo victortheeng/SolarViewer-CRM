@@ -72,11 +72,11 @@ html .sv-auth368 .auth-card{border:1px solid #e3dced!important;box-shadow:0 12px
 /* Proposal builder: fit kit cards without horizontal scroll on desktop. */
 .v231-board.sv-lead-filtered{grid-template-columns:minmax(0,1fr)!important;overflow:visible}
 .v231-board.sv-lead-filtered .v231-column{max-width:none;width:100%}
-.v236-quote .ft-kit-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:10px;max-height:none;overflow:visible}
+.v236-quote .ft-kit-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:14px;max-height:none;overflow:visible}
 .v236-quote .ft-kit-card{min-width:0}
-.v236-quote .ft-kit-image{height:82px}
-.v236-quote .ft-kit-image img[data-ft-kit-photo]{padding:6px}
-.v236-quote .ft-kit-card .v17-productbody{padding:9px;gap:4px}
+.v236-quote .ft-kit-image{height:clamp(170px,18vw,230px)}
+.v236-quote .ft-kit-image img[data-ft-kit-photo]{padding:10px}
+.v236-quote .ft-kit-card .v17-productbody{padding:12px;gap:5px}
 .v236-quote .ft-kit-card h3{font-size:13px;line-height:1.25}
 .v236-quote .ft-kit-description{font-size:11px;line-height:1.25;overflow-wrap:anywhere}
 .v236-quote .ft-kit-actions{display:flex;flex-wrap:wrap;gap:5px}
@@ -101,3 +101,19 @@ html[data-company-brand=true] .layout .btn.primary,html[data-company-brand=true]
 @media(min-width:1100px){.layout:not(.v17-collapsed){grid-template-columns:260px minmax(0,1fr)}}
 
 .v236-quote .ft-kits,.v236-quote [data-v21-kits]{min-height:0;height:auto;max-height:none;overflow:visible}
+
+/* Quote kit gallery: full-card activation and an exclusive in-place detail view. */
+@media(min-width:1000px){#modal .modal-box:has(#v17-quote){width:min(1260px,96vw);max-width:1260px}}
+.v236-quote .ft-kit-card[data-ft-quote-open]{cursor:pointer;transition:border-color .14s,box-shadow .14s}
+.v236-quote .ft-kit-card[data-ft-quote-open]:hover,.v236-quote .ft-kit-card[data-ft-quote-open]:focus-visible{border-color:var(--accent);outline:2px solid var(--accent);outline-offset:-2px}
+.v236-quote .ft-kit-card h3{font-size:14px}
+.v236-quote .ft-kit-description{font-size:12px}
+.v236-quote .ft-quote-focus{display:grid;gap:16px;min-width:0;padding:16px;border:1px solid var(--sv-border);border-radius:12px;background:var(--sv-panel)}
+.v236-quote .ft-quote-focus .ft-kit-detail{margin:0;align-items:start;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.v236-quote .ft-quote-focus .ft-kit-image{height:clamp(240px,32vw,420px)}
+.v236-quote .ft-quote-focus .ft-kit-detail-info{min-width:0;overflow-wrap:anywhere}
+.v236-quote .ft-quote-focus .ft-kit-component-list>div{min-width:0;overflow-wrap:anywhere}
+.v236-quote .ft-focus-head,.v236-quote .ft-focus-actions{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.v236-quote .ft-focus-actions{justify-content:flex-end}
+.v236-quote .ft-card-chosen{color:var(--accent);font-weight:600}
+@media(max-width:600px){.v236-quote .ft-quote-focus .ft-kit-detail{grid-template-columns:minmax(0,1fr)}.v236-quote .ft-quote-focus{padding:10px}.v236-quote .ft-quote-focus .ft-kit-image{height:240px}}
