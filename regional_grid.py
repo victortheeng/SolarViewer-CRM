@@ -88,6 +88,13 @@ def install(app,g):
         except (httpx.HTTPError,ValueError,KeyError,TypeError):return {'cities':[],'available':False}
         q=norm(q[:100]);matches=sorted((x for x in rows if q in norm(x['city'])),key=lambda x:norm(x['city']))
         return {'cities':matches[:100],'total':len(matches),'available':True}
+    @app.get('/api/proposal-grid/city-state')
+    def city_state(city:str,c=Depends(g['context'])):
+        auth(c);q=norm(city[:140])
+        if not q:return {'matches':[]}
+        try:rows=load_rows() or []
+        except (OSError,ValueError,KeyError):rows=[]
+        return {'matches':[{'city':r['city'],'uf':r['uf']} for r in rows if norm(r['city'])==q][:30]}
     @app.get('/api/proposal-grid/reference')
     def reference(uf:str,city:str,c=Depends(g['context'])):
         auth(c);uf=valid_uf(uf);city=city.strip()[:160]
