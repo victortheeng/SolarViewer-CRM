@@ -78,3 +78,21 @@ def test_fixed_seller_rule_and_release_after_receipt():
     assert c.post('/api/v23/finance/'+tid+'/settle',json={'settledOn':'2020-01-01'}).status_code==200
     assert c.post(url,json={}).status_code==200
     assert c.get('/api/v23/finance').json()['payable']==175
+
+
+def test_independent_proposal_credit():
+    c,_,_=account();other,_,_=account()
+    lid=record(c,'leads',{'name':'Cliente'})
+    eq=record(c,'equipment',{'name':'Painel','price':500,'stock':20})
+    q=c.post('/api/v17/quotes',json={'leadId':lid,'kwp':5,'items':[{'equipmentId':eq,'quantity':10}],'commercialVersion':2,'pricingMode':'cash','systemType':'On-grid','phases':'Monofásico','deliveryCity':'Recife - PE','roofType':'Cerâmico'})
+    assert q.status_code==201,q.text
+    pid=q.json()['id'];price=q.json()['price'];url=f'/api/v17/quotes/{pid}/financing'
+    data={'bank':'Banco Solar','amount':price-1000,'installments':48,'rate':1.2}
+    assert other.post(url,json=data).status_code==404
+    r=c.post(url,json=data);assert r.status_code==201,r.text
+    fid=r.json()['id']
+    assert c.post(url,json=data).status_code==409
+    assert c.post(f'/api/v23/commercial-finance/financings/{fid}/status',json={'status':'Aprovado'}).status_code==200
+    result=c.post(f'/api/v23/proposals/{pid}/sold',json={});assert result.status_code==200,result.text
+    assert result.json()['financings']==fid
+    assert sum(x['amount'] for x in c.get('/api/r/transactions').json())==price
