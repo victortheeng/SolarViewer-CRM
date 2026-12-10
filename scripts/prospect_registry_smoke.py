@@ -13,6 +13,9 @@ def main():
             raise RuntimeError('Municipality response incompatible')
         r=c.get(BASE+'/api/v1/filtro',params={'uf':'PE','municipio':code,'cnae':'4711302','limite':10})
         print('Registry filter HTTP',r.status_code,flush=True)
+        if r.status_code==410:
+            print('::warning::Olho CNPJ retired its company-search endpoint (HTTP 410). Live company lookup is unavailable; fallback behavior is covered by test_retired_registry_falls_back_without_fabricating_records. No live registry lookup was validated.',flush=True)
+            return
         r.raise_for_status()
         q=Radar(city='Paulista',uf='PE',segment='Supermercados')
         candidates=[company(x,q,score,active_filter=True,municipality=code) for x in items(r.json())]
