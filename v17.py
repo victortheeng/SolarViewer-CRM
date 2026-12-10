@@ -86,8 +86,11 @@ def labor_cost(rules, panels, roof):
     qty=max(0,int(panels or 0))
     rate=rules.labor
     if rules.laborMode=='perPanel':
-        if rules.laborSmallMax and qty<=rules.laborSmallMax:rate=rules.laborSmallRate
-        value=Decimal(str(rate))*qty
+        rate=Decimal(str(rate))
+        if rules.laborSmallPct is not None:
+            if qty<rules.laborSmallBelow:rate*=1+Decimal(str(rules.laborSmallPct))/100
+        elif rules.laborSmallMax and qty<=rules.laborSmallMax:rate=Decimal(str(rules.laborSmallRate))
+        value=rate*qty
     else:value=Decimal(str(rate))
     return cent(value*(1+Decimal(str(rules.roofLaborPct.get(roof,0)))/100))
 
