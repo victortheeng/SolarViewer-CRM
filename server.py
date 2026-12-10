@@ -1317,7 +1317,16 @@ app.add_middleware(GZipMiddleware,minimum_size=1024,compresslevel=4)
 
 @app.middleware('http')
 async def security_headers(request:Request,call_next):
+    from time import perf_counter
+    started=perf_counter()
     response=await call_next(request)
+    if request.url.path.startswith('/api/'):
+        elapsed=(perf_counter()-started)*1000
+        response.headers['Server-Timing']=f'app;dur={elapsed:.1f}'
+        if elapsed>=750:
+            import logging
+            template=getattr(request.scope.get('route'),'path',None) or '/api/unknown'
+            logging.getLogger('uvicorn.error').info('SV slow API %s %s status=%d elapsed_ms=%.1f',request.method,template,response.status_code,elapsed)
     response.headers['X-Content-Type-Options']='nosniff'
     response.headers['X-Frame-Options']='DENY'
     response.headers['Referrer-Policy']='no-referrer'
