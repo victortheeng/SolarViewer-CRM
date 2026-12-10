@@ -31,12 +31,34 @@ def region_phases(city,rules):
 def validate_phase(city,phase,rules):
     allowed=region_phases(city,rules)
     if allowed!=PHASES and phase not in allowed:raise HTTPException(422,'Fase e tensão não habilitadas para a região configurada pela empresa.')
+BRAND_CATEGORIES={'module':'Módulos fotovoltaicos','inverter':'Inversores','micro':'Microinversores','protection':'Proteção elétrica','structure':'Estruturas','battery':'Baterias','other':'Outros componentes','all':'Todas as categorias (bloqueios anteriores)'}
+def brand_category(item):
+    k=norm(item.get('kind')); n=norm(item.get('name'))
+    if 'microinversor' in n or 'microinversor' in k or 'micro inverter' in n:return 'micro'
+    if 'inversor' in k or 'inverter' in k:return 'inverter'
+    if any(x in k for x in ('modulo','painel','module')):return 'module'
+    if any(x in k+' '+n for x in ('disjuntor','dps','fusivel','string box','protecao','breaker')):return 'protection'
+    if 'estrutura' in k or 'structure' in k:return 'structure'
+    if 'bateria' in k or 'battery' in k:return 'battery'
+    return 'other'
+def brand_groups(items,excluded=()):
+    groups={k:[] for k in BRAND_CATEGORIES}
+    for item in items:
+        if item.get('brand'):groups[brand_category(item)].append(item['brand'])
+    for entry in excluded:
+        category,sep,brand=entry.partition('::')
+        groups[category if sep and category in groups else 'all'].append(brand if sep and category in groups else entry)
+    return {k:unique_brands(v) for k,v in groups.items() if v}
 def allowed_brand(item,excluded):
     for x in [item,*(item.get('components') or []),*(item.get('kitComponents') or [])]:
         name=' '+norm(' '.join(str(x.get(k) or '') for k in ('name','model','manufacturer','inverter','module')))+' '
         brand=norm(x.get('brand'))
         for b in excluded:
-            k=norm(b)
+            category,sep,value=b.partition('::')
+            if sep and category in BRAND_CATEGORIES:
+                if category!='all' and brand_category(x)!=category:continue
+                k=norm(value)
+            else:k=norm(b)
             if k and (k==brand or ' '+k+' ' in name):return False
     return True
 def short_equipment(item):
@@ -94,10 +116,9 @@ def install(app,g):
     def brands(c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager'})
         R=g['Record']
-        values=list(get(d,u.org_id).excludedBrands)
-        for r in d.scalars(select(R).where(R.org_id==u.org_id,R.kind=='equipment')):
-            values.append(json.loads(r.body).get('brand'))
-        return {'brands':unique_brands(values)}
+        excluded=get(d,u.org_id).excludedBrands
+        items=[json.loads(r.body) for r in d.scalars(select(R).where(R.org_id==u.org_id,R.kind=='equipment'))]
+        return {'brands':unique_brands([x.get('brand') for x in items]+[b.partition('::')[-1] for b in excluded]),'groups':brand_groups(items,excluded)}
     @app.get('/api/proposal-policy/clients')
     def clients(q:str='',c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager','seller'})
