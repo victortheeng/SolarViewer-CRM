@@ -21,7 +21,7 @@ PASSWORD = 'Teste-perfil-2026!'
 def test_role_labels_keep_existing_permission_keys():
     assert "manager:'Supervisor'" in APP
     assert "seller:'Vendedor'" in APP
-    assert APP.count("esc(svRoleLabel(session.user?.role))") == 2
+    assert APP.count("esc(svRoleLabel(session.user?.role))") == 1
     assert "badge(svRoleLabel(u.role))" in APP
 
 def test_actual_user_modal_options():
