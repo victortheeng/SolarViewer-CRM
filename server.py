@@ -252,7 +252,7 @@ RESOURCE_CONFIG = {
     'maintenance':{'fields':{'name','plantId','leadId','status','due','owner','type','price','notes'},'required':{'name'}},
     'automations':{'fields':{'name','enabled','trigger','stage','action','taskTitle','days','message','channel'},'required':{'name'}},
     'messages':{'fields':{'name','leadId','contactId','channel','direction','status','content','phone','externalId','sentAt'},'required':{'content'}},
-    'appointments':{'fields':{'name','leadId','assignedTo','date','time','status','location','notes'},'required':{'name'}},
+    'appointments':{'fields':{'name','leadId','proposalId','assignedTo','date','time','status','location','notes'},'required':{'name'}},
     'campaigns':{'fields':{'name','source','status','budget','leads','start','end','description'},'required':{'name'}},
     'goals':{'fields':{'name','period','owner','target','achieved','unit','status'},'required':{'name'}},
     'subscriptions':{'fields':{'name','leadId','plantId','monthly','status','start','nextDue','plan','externalId','invoiceUrl','asaasCustomerId'},'required':{'name'}},
@@ -663,6 +663,11 @@ def create_record(kind:str,body:DataBody,ctx=Depends(context)):
         else: sync_free_address(data)
     if kind=='proposals' and u.role in {'seller','manager'}:raise HTTPException(403,'Utilize o construtor de propostas para aplicar as regras comerciais.')
     if kind=='notes': data['author']=u.name;data['date']=business_day()
+    if kind=='tasks':data['assignedTo']=u.name
+    if kind=='appointments' and data.get('proposalId'):
+        proposal=json.loads(get_record(d,u.org_id,'proposals',data['proposalId']).body)
+        if proposal.get('leadId')!=data.get('leadId'):raise HTTPException(422,'Proposta e cliente não correspondem.')
+        data['assignedTo']=u.name
     sv351_stamp(d,u,kind,data)
     validate_links(d,u,kind,data)
     if kind=='purchases' and data.get('transactionId'):raise HTTPException(422,'Vínculo financeiro gerado pelo sistema.')
