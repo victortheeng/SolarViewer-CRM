@@ -11,3 +11,12 @@ html[data-company-brand=true] .layout:not([data-texture=grid]) .side{background-
 html[data-company-brand=true] .layout:not([data-texture=grid]):not([data-texture=none]) .side{background-image:var(--v18-noise),linear-gradient(150deg,rgba(var(--accent-rgb),.20),#151421 75%)!important}
 html[data-company-brand=true] .layout[data-texture=none] .side{background-image:none!important}
 html[data-company-brand=true][data-theme=dark] .layout .topbar,html[data-company-brand=true][data-theme=dark] .layout .v17-tabs{background-color:#181c28}
+
+/* Compact brand and commercial cards. Preserve mobile and collapsed navigation. */
+.layout .company-workspace-brand .workspace-logo{width:100%;max-width:156px;height:46px;display:flex;align-items:center;justify-content:center;flex-shrink:0;min-width:0;background:none;border:0;border-radius:0}
+.layout .workspace-logo .company-logo{width:100%;height:100%;object-fit:contain;object-position:left center;background:transparent;border:0;border-radius:0;padding:0}
+.layout .company-workspace-brand:has(.workspace-logo) .company-workspace-label{display:none}
+.layout.v17-collapsed .workspace-logo{width:36px;height:36px}
+.module-stat[role=button]{cursor:pointer}
+.module-stat[role=button]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.module-stat[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
