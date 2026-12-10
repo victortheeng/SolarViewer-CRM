@@ -48,7 +48,7 @@ console.log(JSON.stringify(results));
 def test_prospecting_in_intelligence_growth_menu():
     menu = next(line for line in APP.splitlines() if "['COMERCIAL',[" in line)
     ids = re.findall(r"\['([^']+)','[^']+'\]", menu)
-    assert ids == ['leads','pipeline','proposals','calendar','solarcalc','marketplace']
+    assert ids == ['leads','pipeline','proposals','marketplace']
     growth = next(line for line in APP.splitlines() if "['INTELIGÊNCIA E CRESCIMENTO',[" in line)
     assert re.findall(r"\['([^']+)','[^']+'\]", growth) == ['prospecting','assistant','messages','campaigns']
     assert '<button class="v17-float btn primary"' not in APP
