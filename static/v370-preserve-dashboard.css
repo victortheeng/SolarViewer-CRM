@@ -68,3 +68,18 @@ html .sv-auth368 .auth-card{border:1px solid #e3dced!important;box-shadow:0 12px
 .v18-dashboard .sv369-access-note{margin:0 0 16px}
 .sv-nova-data:empty{display:none}
 .v18-dashboard .dashboard-grid[hidden],.v18-dashboard .dashboard-modules[hidden],.sv359-mobile-metrics[hidden]{display:none!important}
+
+/* Proposal builder: fit kit cards without horizontal scroll on desktop. */
+.v231-board.sv-lead-filtered{grid-template-columns:minmax(0,1fr)!important;overflow:visible}
+.v231-board.sv-lead-filtered .v231-column{max-width:none;width:100%}
+.v236-quote .ft-kit-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:10px;overflow:visible}
+.v236-quote .ft-kit-card{min-width:0}
+.v236-quote .ft-kit-image{height:82px}
+.v236-quote .ft-kit-image img[data-ft-kit-photo]{padding:6px}
+.v236-quote .ft-kit-card .v17-productbody{padding:9px;gap:4px}
+.v236-quote .ft-kit-card h3{font-size:13px;line-height:1.25}
+.v236-quote .ft-kit-description{font-size:11px;line-height:1.25;overflow-wrap:anywhere}
+.v236-quote .ft-kit-actions{display:flex;flex-wrap:wrap;gap:5px}
+.v236-quote .ft-kit-actions .btn{font-size:11px;padding:5px 8px;min-height:30px}
+@media(max-width:850px){.v236-quote .ft-kit-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media(max-width:500px){.v236-quote .ft-kit-grid{grid-template-columns:minmax(0,1fr)!important}}
