@@ -143,7 +143,13 @@ with sync_playwright() as p:
  page.locator('.sv354-notice:has-text("Pendência do navegador") [data-sv354-read]').click();page.wait_for_selector('.sv354-notice:has-text("Pendência do navegador"):has-text("Lida")');assert '1 pendência' in page.locator('.topbar .logged [data-sv273-notif]').text_content();page.locator('#modal [data-act=close]').click()
  page.evaluate("location.hash='/settings'");page.wait_for_selector('.settings-grid');assert not page.get_by_text('Testar e ativar confetes',exact=False).count()
  assert page.locator('[data-act=set-accent]').count()==0
- assert page.locator('.sv-settings-nav [data-nav=settings]').is_visible()
+ admin_group=page.locator('details.v16-navbox').filter(has=page.locator('[data-nav=settings]'))
+ assert admin_group.locator('summary').inner_text().strip().startswith('ADMINISTRAÇÃO')
+ assert admin_group.locator('[data-nav=settings]').is_visible()
+ admin_group.locator('summary').click()
+ assert not admin_group.locator('[data-nav=settings]').is_visible()
+ admin_group.locator('summary').click()
+ assert admin_group.locator('[data-nav=settings]').is_visible()
  assert page.locator('.sv-management-compact').bounding_box()['height'] < 180
  page.locator('[data-v236=rules]').click();page.wait_for_selector('#v236-rules')
  assert page.locator('#v236-rules [name=laborMode]').get_attribute('type')=='hidden'
