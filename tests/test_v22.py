@@ -59,3 +59,12 @@ def test_commercial_write_restricted_for_technician():
         d.query(server.User).filter_by(org_id=oid).one().role='technician';d.commit()
     assert c.patch('/api/r/leads/'+lid,json={'data':{'name':'Alterado'}}).status_code==403
     assert c.post('/api/r/proposals',json={'data':{'leadId':lid,'kwp':3,'price':100}}).status_code==403
+
+
+def test_api_timing_does_not_expose_private_data():
+    c,_,_=account()
+    r=c.get('/api/dashboard')
+    assert r.status_code==200,r.text
+    timing=r.headers['server-timing']
+    assert timing.startswith('app;dur=') and float(timing.split('=')[1])>=0
+    assert 'no-store' in r.headers['cache-control']
