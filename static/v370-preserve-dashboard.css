@@ -72,7 +72,7 @@ html .sv-auth368 .auth-card{border:1px solid #e3dced!important;box-shadow:0 12px
 /* Proposal builder: fit kit cards without horizontal scroll on desktop. */
 .v231-board.sv-lead-filtered{grid-template-columns:minmax(0,1fr)!important;overflow:visible}
 .v231-board.sv-lead-filtered .v231-column{max-width:none;width:100%}
-.v236-quote .ft-kit-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:10px;overflow:visible}
+.v236-quote .ft-kit-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:10px;max-height:none;overflow:visible}
 .v236-quote .ft-kit-card{min-width:0}
 .v236-quote .ft-kit-image{height:82px}
 .v236-quote .ft-kit-image img[data-ft-kit-photo]{padding:6px}
@@ -99,3 +99,5 @@ html[data-company-brand=true] .layout .btn.primary,html[data-company-brand=true]
 .v236-quote [data-sv-grid-manual-label][hidden]{display:none}
 .v236-quote [data-sv-grid-manual-label] input{width:auto;min-width:16px;margin:0}
 @media(min-width:1100px){.layout:not(.v17-collapsed){grid-template-columns:260px minmax(0,1fr)}}
+
+.v236-quote .ft-kits,.v236-quote [data-v21-kits]{min-height:0;height:auto;max-height:none;overflow:visible}
