@@ -47,7 +47,7 @@ def municipality_code(raw,city):
             continue
         if not isinstance(x,dict):continue
         if norm(pick(x,'nome','municipio','descricao','name'))==norm(city):
-            code=str(pick(x,'codigo','codigo_municipio','codigo_receita','id','cod_municipio'))
+            code=str(pick(x,'codigo','codigo_municipio','codigo_receita','id','cod_municipio','municipio'))
             if code.isdigit() and len(code)<=7:return code
     return ''
 def company(raw,b,score,active_filter=False,municipality=None):
