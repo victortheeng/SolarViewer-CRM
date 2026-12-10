@@ -71,6 +71,11 @@ class PricePreview(BaseModel):
     items:list[Item]=Field(min_length=1,max_length=30)
     roofType:str=Field(default='',pattern='^(|Fibrocimento|Cerâmico|Metálico|Laje|Solo|Outro)$')
     discountPct:float=Field(default=0,ge=0,le=90)
+class ProposalCredit(BaseModel):
+    bank:str=Field(min_length=1,max_length=80)
+    amount:float=Field(gt=0,le=1e9)
+    installments:int=Field(default=60,ge=1,le=360)
+    rate:float=Field(default=0,ge=0,le=20)
 class Accept(BaseModel):
     name:str=Field(min_length=3,max_length=120)
     agree:bool
@@ -539,6 +544,16 @@ def install(app,g):
     @app.get('/api/v17/quotes/{rid}')
     def quote(rid:str,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager','seller'});p,s=safe_quote(d,u,rid);accepted=d.scalar(select(Link).where(Link.org_id==u.org_id,Link.quote_id==rid,Link.used==1).order_by(Link.expires.desc()).limit(1));return g['sv351_public_record']('proposals',{**s,'clientName':json.loads(get(d,u.org_id,'leads',s['leadId']).body).get('name',''),'activity':quote_stats(p,d.get(Activity,p.id),g['v250_proposal_timing'](d,u.org_id),d.get(ValidityWindow,p.id)),'acceptance':json.loads(accepted.accepted) if accepted and accepted.accepted else None,'status':('Vendida' if is_sold(d,p) else json.loads(p.body).get('status')),'locked':locked(d,p),'items':[{k:v for k,v in i.items() if k!='photo'} for i in s['items']]},u)
+    @app.post('/api/v17/quotes/{rid}/financing',status_code=201)
+    def request_financing(rid:str,b:ProposalCredit,c=Depends(ctx)):
+        d,u,_=c;role(u,{'owner','admin','manager','seller'})
+        if not g['route_module_allowed'](getattr(u,'_sv_modules',None),'financings'):raise HTTPException(403,'Módulo financeiro não habilitado.')
+        p,s=safe_quote(d,u,rid)
+        data={'name':'Financiamento — '+json.loads(get(d,u.org_id,'leads',s['leadId']).body).get('name','Cliente'),'proposalId':rid,'leadId':s['leadId'],'status':'Pendente',**b.model_dump()}
+        g['sv_cf_prepare_financing'](d,u,data)
+        row=Record(org_id=u.org_id,kind='financings',body=json.dumps(data,ensure_ascii=False));d.add(row);d.flush()
+        audit(d,u,u.org_id,'financing.request',{'id':row.id,'proposalId':rid});d.commit()
+        return {'id':row.id,'status':'Pendente'}
     @app.post('/api/v17/quotes/{rid}/handoff')
     def handoff(rid:str,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager'});p,s=safe_quote(d,u,rid)
@@ -553,7 +568,11 @@ def install(app,g):
         from commercial_finance import financing_parts
         funding=financing_parts(s,None)
         # A pre-sale credit application linked to this exact proposal is reused.
-        existing=g['sv_cf_active_financing'](d,u.org_id,rid) if funding else None
+        existing=g['sv_cf_active_financing'](d,u.org_id,rid)
+        if existing and not funding:
+            fx=json.loads(existing.body)
+            if g['sv_cf_state'](d,u.org_id,'financings',fx)!='Aprovado':raise HTTPException(409,'Conclua ou cancele a análise de financiamento antes de registrar a venda.')
+            funding={'saleAmount':s['price'],'entry':0,'amount':0,'bank':'','installments':None,'rate':None}
         if existing:
             fx=json.loads(existing.body)
             if fx.get('transactionId') or g['sv_cf_state'](d,u.org_id,'financings',fx)=='Liberado':raise HTTPException(409,'Crédito já vinculado ou recebido. Revise o histórico financeiro.')
