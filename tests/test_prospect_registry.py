@@ -76,3 +76,8 @@ def test_contact_fields_from_independent_cadastral_sources():
     x=open_cnpj_record(raw);assert x['municipio']=='Paulista' and x['uf']=='PE'
     assert contact_fields(x)=={'phone':'8133334444','email':'contato@example.org'}
     assert contact_fields({'ddd_telefone_1':'8133334444','email':'pessoa@example.org'})=={'phone':'8133334444','email':''}
+
+
+def test_current_municipality_provider_shape():
+    from prospect_registry import municipality_code
+    assert municipality_code([{'municipio':2631,'nome':'Abreu e Lima','uf':'PE'}],'Abreu e Lima')=='2631'
