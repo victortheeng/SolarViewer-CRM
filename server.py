@@ -663,7 +663,7 @@ def create_record(kind:str,body:DataBody,ctx=Depends(context)):
         else: sync_free_address(data)
     if kind=='proposals' and u.role in {'seller','manager'}:raise HTTPException(403,'Utilize o construtor de propostas para aplicar as regras comerciais.')
     if kind=='notes': data['author']=u.name;data['date']=business_day()
-    if kind=='tasks':data['assignedTo']=u.name
+    if kind=='tasks':data.setdefault('assignedTo',u.name)
     if kind=='appointments' and data.get('proposalId'):
         proposal=json.loads(get_record(d,u.org_id,'proposals',data['proposalId']).body)
         if proposal.get('leadId')!=data.get('leadId'):raise HTTPException(422,'Proposta e cliente não correspondem.')
