@@ -154,6 +154,18 @@ with sync_playwright() as p:
  assert page.locator('.side').evaluate("(e)=>getComputedStyle(e).backgroundImage")==side_bg
  assert page.locator('.side').evaluate("(e)=>getComputedStyle(e).colorScheme")=='dark'
  page.evaluate("theme=>setAppearance('theme',theme)",original_theme)
+ # Real branding renderer: simulate non-purple colours and a horizontal PNG locally.
+ page.evaluate("""() => {window.__originalBrandTest=session.brand;session.brand={...session.brand,useBrandColor:true,crmDisplayName:'Empresa Solar Teste',crmColor:'#137a56',crmSecondaryColor:'#e89f22',crmLogo:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jD2cAAAAASUVORK5CYII='};renderApp()}""")
+ assert page.locator('.company-workspace-label strong').text_content()=='Empresa Solar Teste'
+ assert page.locator('.company-workspace-label').is_visible()
+ assert page.locator('.sv-workspace-logo-img').evaluate("(e)=>getComputedStyle(e).borderRadius")=='0px'
+ assert page.locator('.workspace-logo').bounding_box()['width']>=200
+ custom_bg=page.locator('.side').evaluate("(e)=>getComputedStyle(e).backgroundImage")
+ assert custom_bg!=side_bg and '232, 159, 34' in custom_bg
+ page.evaluate("setAppearance('theme',document.documentElement.dataset.theme==='dark'?'light':'dark')")
+ assert page.locator('.side').evaluate("(e)=>getComputedStyle(e).backgroundImage")==custom_bg
+ page.evaluate("theme=>{session.brand=window.__originalBrandTest;delete window.__originalBrandTest;setAppearance('theme',theme);renderApp()}",original_theme)
+
  page.set_viewport_size({'width':390,'height':850})
  page.locator('.mobile-menu').click()
  page.wait_for_function("document.querySelector('.side').getBoundingClientRect().x>=-1")
