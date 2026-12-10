@@ -213,6 +213,17 @@ def install(app,g):
             expired+=not is_sold and status not in ('Aprovada','Recusada','Cancelada') and (a.expires if a else p.created+timedelta(days=10))<=now
         return [card(k,v) for k,v in zip(('Total de propostas','Enviadas','Visualizadas','Vencidas','Vendidas'),(total,sent,viewed,expired,sold))]
     g['v237_proposal_summary']=proposal_summary
+    def proposal_filter_ids(d,oid,kind):
+        now=utc()
+        rows=select(Record,Activity,Handoff.id).outerjoin(Activity,(Activity.id==Record.id)&(Activity.org_id==oid)).outerjoin(Handoff,(Handoff.id==Record.id)&(Handoff.org_id==oid)).where(Record.org_id==oid,Record.kind=='proposals')
+        result=set()
+        for p,a,handoff_id in d.execute(rows):
+            status=json.loads(p.body).get('status')
+            sold=bool(handoff_id or status=='Vendida')
+            expired=not sold and status not in ('Aprovada','Recusada','Cancelada') and (a.expires if a else p.created+timedelta(days=10))<=now
+            if {'sent':bool(a and a.delivered),'viewed':bool(a and a.views),'expired':expired,'sold':sold}.get(kind):result.add(p.id)
+        return result
+    g['sv_proposal_filter_ids']=proposal_filter_ids
     def delivered_leads(d,oid):
         ids=set(d.scalars(select(Activity.id).where(Activity.org_id==oid,Activity.delivered.is_not(None))))
         if not ids:return set()
