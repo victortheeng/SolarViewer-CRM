@@ -160,6 +160,7 @@ def install(app,g):
             async with httpx.AsyncClient(timeout=15,follow_redirects=False) as client:
                 r=await client.request(method,url,**kwargs)
                 if r.status_code in (402,429):raise HTTPException(429,'Franquia do fornecedor indisponível; nenhuma alternativa paga será chamada.')
+                if provider in ('registry','registry_batch') and r.status_code==410:raise HTTPException(410,'A fonte cadastral encerrou a consulta de empresas.')
                 r.raise_for_status();x=r.json()
                 if not isinstance(x,(dict,list)):raise ValueError()
                 return x
@@ -261,8 +262,8 @@ def install(app,g):
                 try:
                     cached=await registry_search(d,u,b)
                     success=bool(cached)
-                except HTTPException:
-                    notice='Base cadastral temporariamente indisponível; usando fontes alternativas.'
+                except HTTPException as exc:
+                    notice='A fonte cadastral encerrou a consulta de empresas; usando fontes alternativas.' if exc.status_code==410 else 'Base cadastral temporariamente indisponível; usando fontes alternativas.'
                 k=os.getenv('TAVILY_API_KEY')
                 if k and len(cached)<10:
                     query=f'{b.segment} em {b.city} {b.uf} Brasil nome da empresa CNPJ razão social endereço telefone e-mail site oficial'
