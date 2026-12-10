@@ -36,7 +36,7 @@ def test_cost_components_and_card_and_snapshot():
 def test_financial_interface_helpers():
     source=(Path(__file__).resolve().parents[1]/'static'/'app.js').read_text()
     helpers=source.split('// Internal proposal profitability; customer-facing documents remain unchanged.')[1].split('function v17Total(){')[0]
-    script="""const assert=require('node:assert/strict');let allowed=true;const svCostAdmin=()=>allowed, BRL=x=>Number(x).toFixed(2),num=(x,n)=>Number(x).toFixed(n);
+    script="""const assert=require('node:assert/strict');let allowed=true;const session={user:{role:'owner'}};const svCostAdmin=()=>allowed, BRL=x=>Number(x).toFixed(2),num=(x,n)=>Number(x).toFixed(n);
 """+helpers+"""
 const q={price:10000,cost:8000,labor:1000,marginPct:20,discount:0,costBreakdown:{material:5000,infrastructure:500,engineering:300,logistics:200,tax:500,commission:500,basePrice:10000}};
 const x=svQuoteFinancial(q);assert.equal(x.profit,2000);assert.equal(x.margin,20);assert.equal(x.rows.reduce((a,r)=>a+r[1],0),8000);
@@ -48,6 +48,6 @@ assert.match(svQuoteFinancialMarkup({...q,price:9000,cost:7900}),/Margem abaixo 
 assert.match(svQuoteFinancialMarkup({...q,price:7000}),/prejuízo/);
 assert.match(svQuoteFinancialMarkup({price:100,cost:80}),/não possui composição detalhada/);
 assert.equal(svQuoteFinancialMarkup({price:100,cost:null}),'');
-allowed=false;assert.equal(svQuoteFinancialMarkup(q),'');assert.equal(svQuoteFinancialList(q),'');
+session.user.role='admin';assert.equal(svQuoteFinancialMarkup(q),'');assert.equal(svQuoteFinancialList(q),'');session.user.role='owner';allowed=false;assert.equal(svQuoteFinancialMarkup(q),'');assert.equal(svQuoteFinancialList(q),'');
 """
     subprocess.run(['node','-e',script],check=True)
