@@ -107,6 +107,7 @@ def default_services():
         ('Homologação fotovoltaica','projeto'),('Venda avulsa de módulos','unidade')]]
 
 class Policy(BaseModel):
+    maxOverloadPct:float=Field(default=50,ge=0,le=100,allow_inf_nan=False)
     excludedBrands:list[str]=Field(default_factory=list,max_length=100)
     regionalPhases:dict[str,list[str]]=Field(default_factory=dict,max_length=200)
     templateId:str=Field(default='',max_length=100)
@@ -160,8 +161,11 @@ def install(app,g):
         d,u,_=c;role(u,{'owner','admin','manager'})
         if any(len(x.strip())>100 for x in b.excludedBrands):raise HTTPException(422,'Marca muito longa.')
         b.excludedBrands=unique_brands(b.excludedBrands)
-        b.services=get(d,u.org_id).services  # service catalog has separate owner/admin access
+        previous=get(d,u.org_id)
+        if 'maxOverloadPct' not in b.model_fields_set:b.maxOverloadPct=previous.maxOverloadPct
+        elif b.maxOverloadPct!=previous.maxOverloadPct:role(u,{'owner','admin'})
+        b.services=previous.services  # service catalog has separate owner/admin access
         b.regionalPhases={}  # compatibility with older clients; never enforce per-company regional restrictions
         if b.templateId and not g['sv_template_is_mapped'](d,u.org_id,b.templateId):raise HTTPException(422,'Modelo próprio não está pronto ou não pertence à empresa.')
         d.merge(CompanyPolicy(id=u.org_id,body=b.model_dump_json()))
-        g['add_audit'](d,u,u.org_id,'proposal.policy',{});d.commit();return b
+        g['add_audit'](d,u,u.org_id,'proposal.policy',{'maxOverloadPct':b.maxOverloadPct});d.commit();return b

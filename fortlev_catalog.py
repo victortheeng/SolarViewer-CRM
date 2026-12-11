@@ -294,7 +294,7 @@ def component_watts(c):
         if match:return float(match.group(1).replace(',','.'))
     return None
 
-def kit_dc_screen(kit):
+def kit_dc_screen(kit,max_overload_pct=50):
     """Commercial aggregate DC/AC ceiling; not a string or MPPT calculation."""
     from proposal_policy import brand_category
     components=kit.get('components') or kit.get('kitComponents') or []
@@ -309,7 +309,8 @@ def kit_dc_screen(kit):
     for c in inverters:
         nominal=watts(c);manufacturer=numeric(c.get('maxPvPower'),True)
         if nominal is None:return 'unknown'
-        limit=min(nominal*1.5,manufacturer) if manufacturer is not None else nominal*1.5
+        ceiling=nominal*(1+max_overload_pct/100)
+        limit=min(ceiling,manufacturer) if manufacturer is not None else ceiling
         limits.append(limit*c.get('quantity',1))
     return 'exceeds' if dc>sum(limits)+1e-6 else 'ok'
 
@@ -322,7 +323,7 @@ def high_power_module(c):
         power=float(match.group(1).replace(',','.')) if match else None
     return power is not None and power>=700
 
-def kit_electrical_compatible(kit,phase,voltage):
+def kit_electrical_compatible(kit,phase,voltage,max_overload_pct=50):
     """700 Wp and above: commercial rule permits only three-phase or microinverters."""
     from proposal_policy import brand_category
     components=kit.get('components') or kit.get('kitComponents') or []
@@ -333,7 +334,7 @@ def kit_electrical_compatible(kit,phase,voltage):
         if volts and str(voltage) not in {str(x) for x in volts}:return False
     if any(high_power_module(c) for c in components):
         if phase!=3 and not (inverters and all(brand_category(c)=='micro' for c in inverters)):return False
-    return kit_dc_screen(kit)!='exceeds'
+    return kit_dc_screen(kit,max_overload_pct)!='exceeds'
 
 def kit_candidate(order,catalog_images=None,catalog_specs=None):
     catalog_images=catalog_images or {}
@@ -756,14 +757,14 @@ def install(app,g):
                     blocked_modules.update(names)
                     blocked_rules.update(rule for rule in policy.excludedBrands if not allowed_brand(p,[rule]))
                     rejected_as('brand');continue
-                if kit_dc_screen(p)=='exceeds':rejected_as('dc_ac_limit');continue
-                if not kit_electrical_compatible(p,body.phase,body.voltage):rejected_as('electrical');continue
+                if kit_dc_screen(p,policy.maxOverloadPct)=='exceeds':rejected_as('dc_ac_limit');continue
+                if not kit_electrical_compatible(p,body.phase,body.voltage,policy.maxOverloadPct):rejected_as('electrical');continue
                 if s and not surface_module_compatible(s,p):rejected_as('structure');continue
                 if not kit_meets_consumption(p,body.consume):rejected_as('consumption');continue
                 if target==0 and not catalog_min-1e-6<=p['power']<=catalog_max+1e-6:rejected_as('catalog_size');continue
                 if body.power is not None and target!=body.power and p["power"]<body.power*1000 and not (body.comparison and body.consume is not None):rejected_as('power');continue
                 valid.append(order);accepted_watts.update(module_watts(p))
-                if kit_dc_screen(p)=='unknown':unknown_dc+=1
+                if kit_dc_screen(p,policy.maxOverloadPct)=='unknown':unknown_dc+=1
             if body.comparison:
                 logging.getLogger("fortlev").warning("Fortlev comparison: phase=%s voltage=%s target=%s consume=%s surface=%s raw=%d accepted=%d raw_wp=%s accepted_wp=%s rejected=%s",body.phase,body.voltage,target,body.consume,ident(s) or None,len(raw_orders),len(valid),sorted(raw_watts),sorted(accepted_watts),reasons)
                 logging.getLogger("fortlev").warning("Fortlev component diagnostics: target=%s raw_modules=%s blocked_modules=%s blocked_rules=%s accepted_unknown_dc=%d",target,sorted(raw_modules)[:30],sorted(blocked_modules)[:30],sorted(blocked_rules)[:30],unknown_dc)
@@ -782,10 +783,11 @@ def install(app,g):
         for order,selected_surface,effective_power in sorted(batches,key=lambda row:numeric(row[0].get('final_price'),True) or float('inf')):
             if not body.comparison and len(result)>=6:break
             p=kit_candidate(order,catalog_images,catalog_specs)
-            if p is None or not allowed_brand(p,policy.excludedBrands) or not kit_electrical_compatible(p,body.phase,body.voltage) or (selected_surface and not surface_module_compatible(selected_surface,p)):continue
+            if p is None or not allowed_brand(p,policy.excludedBrands) or not kit_electrical_compatible(p,body.phase,body.voltage,policy.maxOverloadPct) or (selected_surface and not surface_module_compatible(selected_surface,p)):continue
             if not kit_meets_consumption(p,body.consume):continue
             p.update(id="ftk-"+uuid.uuid4().hex,expiresAt=time.time()+900,selection=body.model_dump(),requestedPower=body.power,queryPower=effective_power,alternativePower=effective_power!=body.power,surfaceName=selected_surface["name"] if selected_surface else None,resolvedSurface=ident(selected_surface) or None,roofGroup=group)
-            p['dcSizingStatus']=kit_dc_screen(p)
+            p['dcSizingStatus']=kit_dc_screen(p,policy.maxOverloadPct)
+            p['maxOverloadPct']=policy.maxOverloadPct
             if body.comparison:
                 _,sale,*_=commercial_cash_totals(cent(p['price']),p['panels'],roof,rules,commission,Decimal(0),False,0)
                 p['salePrice']=float(sale)
