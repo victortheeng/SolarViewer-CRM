@@ -463,3 +463,25 @@ def test_consumption_kit_never_below_requested_generation(monkeypatch):
     assert not kit_meets_consumption({"power":7440},960.01)
     monkeypatch.setattr(PartnerAPI,"candidates",lambda *a,**kw:[order(12)])
     assert c.post("/api/fortlev/kits",json=body).json()==[]
+
+def test_v401_comparison_keeps_candidates_beyond_first_six(monkeypatch):
+    from helpers_v5 import test_account as account
+    from fortlev_catalog import PartnerAPI
+    c,oid,_=account()
+    monkeypatch.setenv("FORTLEV_ORG_ID",oid)
+    monkeypatch.setenv("FORTLEV_USERNAME","fake")
+    monkeypatch.setenv("FORTLEV_PASSWORD","fake")
+    def order(i,watts):
+        return {"final_price":5000+i*100,"pv_kits":[{"power":round(13*watts/1000,3),"pv_kit_components":[{"component":{"id":"mod-"+str(watts),"name":"Painel "+str(watts)+" Wp","family":"module","tech_data":{"stc":{"p_max":watts}}},"quantity":13},{"component":{"id":"inv-"+str(i),"name":"Inversor","family":"inverter"},"quantity":1}]}]}
+    monkeypatch.setattr(PartnerAPI,"pages",lambda *a,**kw:[])
+    monkeypatch.setattr(PartnerAPI,"candidates",lambda *a,**kw:[order(i,620) for i in range(6)]+[order(6,650),order(7,710)])
+    body={"power":8.06,"consume":1000,"phase":1,"voltage":"220","city":"","surface":"","system":"On-grid"}
+    old=c.post("/api/fortlev/kits",json=body)
+    assert old.status_code==200,old.text
+    assert len(old.json())==6
+    full=c.post("/api/fortlev/kits",json={**body,"comparison":True})
+    assert full.status_code==200,full.text
+    kits=full.json()
+    assert len(kits)==7
+    assert {z["power"] for k in kits for z in k["components"] if z["kind"]=="Módulo"}=={620,650}
+    assert all(k["salePrice"]>0 for k in kits)
