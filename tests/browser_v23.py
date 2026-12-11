@@ -154,7 +154,9 @@ with sync_playwright() as p:
  page.locator('[data-act=set-theme][data-value=dark]').click()
  assert page.locator('.settings-grid .sv-setting-actions').count()>0
  assert page.locator('.sv-side-art').count()==1
- assert page.locator('#side > .sv-side-art').is_visible()
+ # Artwork must never reserve navigation height, even with every group open.
+ geometry=page.evaluate("""()=>{const side=document.querySelector('#side'),nav=side.querySelector('.side-scroll'),art=side.querySelector('.sv-side-art'),groups=[...nav.querySelectorAll('details')],previous=groups.map(g=>g.open);groups.forEach(g=>g.open=true);const before=nav.clientHeight;const availableArt=art.getBoundingClientRect().height;art.style.setProperty('display','none','important');const without=nav.clientHeight;art.style.removeProperty('display');groups.forEach((g,i)=>g.open=previous[i]);return {before,without,availableArt}}""")
+ assert abs(geometry['before']-geometry['without'])<=1,geometry
  old_texture=page.locator('.layout').get_attribute('data-texture')
  page.locator('.layout').evaluate("(el)=>el.dataset.texture='grid'")
  grid_bg=page.locator('#side').evaluate("(el)=>({size:getComputedStyle(el).backgroundSize,repeat:getComputedStyle(el).backgroundRepeat,image:getComputedStyle(el).backgroundImage})")
