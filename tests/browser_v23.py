@@ -154,6 +154,14 @@ with sync_playwright() as p:
  page.locator('[data-act=set-theme][data-value=dark]').click()
  assert page.locator('.settings-grid .sv-setting-actions').count()>0
  assert page.locator('.sv-side-art').count()==1
+ assert page.locator('#side > .sv-side-art').is_visible()
+ old_texture=page.locator('.layout').get_attribute('data-texture')
+ page.locator('.layout').evaluate("(el)=>el.dataset.texture='grid'")
+ grid_bg=page.locator('#side').evaluate("(el)=>({size:getComputedStyle(el).backgroundSize,repeat:getComputedStyle(el).backgroundRepeat,image:getComputedStyle(el).backgroundImage})")
+ assert grid_bg['size']=='22px 22px, 100% 100%',grid_bg
+ assert grid_bg['repeat']=='repeat, no-repeat',grid_bg
+ assert 'data:image/svg+xml' in grid_bg['image'],grid_bg
+ page.locator('.layout').evaluate("(el,value)=>el.dataset.texture=value",old_texture)
  admin_group=page.locator('details.v16-navbox').filter(has=page.locator('[data-nav=settings]'))
  assert admin_group.locator('summary').inner_text().strip().startswith('AJUSTES')
  assert admin_group.locator('[data-nav=settings]').is_visible()
