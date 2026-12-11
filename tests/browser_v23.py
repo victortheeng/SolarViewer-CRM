@@ -392,9 +392,17 @@ with sync_playwright() as p:
   assert 'finance' in page.locator('#v17-quote [name=pricingMode] option').evaluate_all('(els)=>els.map(e=>e.value)')
   page.locator('[data-sv400-mode=finance]').click()
   assert page.locator('#v17-quote [name=pricingMode]').input_value()=='finance'
-  assert page.locator('#v17-quote [name=bankRate]').is_visible()
+  assert not page.locator('#v17-quote [name=bankRate]').is_visible()
   assert page.locator('[data-sv400-mode=finance]').get_attribute('aria-pressed')=='true'
+  page.locator('[data-sv400-mode=card]').click()
+  page.locator('#v17-quote [name=cardBrand]').select_option('Visa')
+  page.locator('#v17-quote [name=cardMonths]').select_option('1')
+  first_card_total=fin.inner_text()
+  page.locator('#v17-quote [name=cardMonths]').select_option('12')
+  assert fin.inner_text()!=first_card_total
+  assert not page.locator('#v17-quote [data-sv-card-result]').is_visible()
   page.locator('[data-sv400-mode=cash]').click()
+  assert fin.inner_text()==original
   assert page.locator('#v17-quote [name=pricingMode]').input_value()=='cash'
   assert not page.locator('#v17-quote [name=bankRate]').is_visible()
   page.set_viewport_size({'width':390,'height':850});assert fin.is_visible()

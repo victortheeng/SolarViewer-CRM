@@ -20,7 +20,7 @@ def financing_offer(snapshot, rules):
 
 def financing_parts(snapshot, rules):
     """Return actual business principal, not the sum of customer loan installments."""
-    if snapshot.get('pricingMode')!='finance':
+    if snapshot.get('pricingMode')!='finance' or snapshot.get('deferredFinance'):
         return None
     price=cents(snapshot['price'])
     modern=snapshot.get('commercialVersion')==2

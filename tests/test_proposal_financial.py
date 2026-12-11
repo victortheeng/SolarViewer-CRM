@@ -48,6 +48,8 @@ assert.match(svQuoteFinancialMarkup({...q,price:9000,cost:7900}),/Margem abaixo 
 assert.match(svQuoteFinancialMarkup({...q,price:7000}),/prejuízo/);
 assert.match(svQuoteFinancialMarkup({price:100,cost:80}),/não possui composição detalhada/);
 assert.equal(svQuoteFinancialMarkup({price:100,cost:null}),'');
-session.user.role='admin';assert.equal(svQuoteFinancialMarkup(q),'');assert.equal(svQuoteFinancialList(q),'');session.user.role='owner';allowed=false;assert.equal(svQuoteFinancialMarkup(q),'');assert.equal(svQuoteFinancialList(q),'');
+session.user.role='admin';assert.equal(svQuoteFinancialMarkup(q),'');assert.match(svQuoteFinancialList(q),/2000.00/);
+for(const role of ['seller','manager']){session.user.role=role;allowed=false;assert.equal(svQuoteFinancialMarkup(q),'');assert.equal(svQuoteFinancialList(q),'');assert.equal(svQuoteFinancial(q),null);}
+session.user.role='owner';allowed=false;assert.equal(svQuoteFinancialMarkup(q),'');assert.equal(svQuoteFinancialList(q),'');
 """
     subprocess.run(['node','-e',script],check=True)
