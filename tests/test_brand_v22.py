@@ -97,7 +97,7 @@ def test_external_service_document_is_independent_and_shareable():
     assert 'Geração mensal' not in txt
     assert other.post('/api/v17/service-proposals/'+q['id']+'/link',json={}).status_code==404
     assert c.get('/api/v17/quotes/'+q['id']).json()['externalService']
-    assert c.post('/api/v17/quotes/'+q['id']+'/sold',json={}).status_code==409
+    assert c.post('/api/v23/proposals/'+q['id']+'/sold',json={}).status_code==409
     assert c.patch('/api/r/proposals/'+q['id'],json={'data':{'status':'Aprovada'}}).status_code==409
     new=c.post('/api/v17/service-proposals/'+q['id']+'/link',json={})
     assert new.status_code==200
