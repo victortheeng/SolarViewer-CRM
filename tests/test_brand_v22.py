@@ -62,3 +62,15 @@ def test_premium_proposal_typical_one_page():
         assert txt.index('INVESTIMENTO TOTAL')<txt.index('Equipamentos fornecidos')
         for x0,y0,x1,y1,*_ in page.get_text('blocks'):
             assert 0<=x0<x1<=page.rect.width and 0<=y0<y1<=page.rect.height
+
+
+def test_sidebar_palette_is_validated_and_company_scoped():
+    c,_,_=account(); other,_,_=account()
+    palette={'crmSidebarMode':'custom','crmSidebarStart':'#203040','crmSidebarEnd':'#102030','useBrandColor':True}
+    assert c.post('/api/v16/brand',json=palette).status_code==200
+    saved=c.get('/api/auth/me').json()['brand']
+    assert all(saved[k]==v for k,v in palette.items())
+    assert other.get('/api/auth/me').json()['brand'].get('crmSidebarStart')!='#203040'
+    assert c.post('/api/v16/brand',json={'crmSidebarMode':'invalid'}).status_code==422
+    assert c.post('/api/v16/brand',json={'crmSidebarStart':'bad'}).status_code==422
+    assert c.post('/api/v16/brand',json={'pdfTitle':'Oferta'}).json()['crmSidebarMode']=='custom'
