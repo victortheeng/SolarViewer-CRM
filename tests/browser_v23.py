@@ -498,8 +498,8 @@ with sync_playwright() as p:
  from PIL import Image,ImageDraw
  from io import BytesIO
  logo_buffer=BytesIO()
- logo=Image.new('RGBA',(240,70),(0,0,0,0))
- ImageDraw.Draw(logo).rectangle((3,3,236,66),fill=(225,170,55,255))
+ logo=Image.new('RGBA',(400,400),(0,0,0,3))
+ ImageDraw.Draw(logo).rectangle((65,230,365,295),fill=(225,170,55,255))
  logo.save(logo_buffer,format='PNG')
  branded=mount(browser.new_page(viewport={'width':1440,'height':900}))
  branded.locator('#auth-form [name=email]').fill('test@example.com')
@@ -510,12 +510,18 @@ with sync_playwright() as p:
  assert response['status']==200,response
  branded.evaluate("location.hash='/settings'")
  branded.wait_for_selector('.sv-workspace-logo-img')
- branded.wait_for_function("document.querySelector('.sv-workspace-logo-img')?.naturalWidth>0")
+ branded.wait_for_function("(()=>{const img=document.querySelector('.sv-workspace-logo-img');return img?.naturalWidth>0 && img.naturalWidth/img.naturalHeight>3})()")
  for width,height in [(1440,900),(1366,768)]:
   branded.set_viewport_size({'width':width,'height':height})
   centers=branded.evaluate("""()=>{const center=el=>{const r=el.getBoundingClientRect();return r.x+r.width/2};return ['#side','.sv-workspace-logo-img','.sv-product-signature'].map(s=>center(document.querySelector(s)))}""")
   assert max(centers)-min(centers)<=1.5,centers
   assert branded.locator('.sv-workspace-logo-img').evaluate("el=>getComputedStyle(el).transform")=='none'
+ branded.evaluate("location.hash='/branding'")
+ branded.wait_for_selector('#sv-crm-brand-form')
+ assert branded.locator('#sv-crm-brand-form [name=crmDisplayName]').count()==0
+ assert branded.locator('#sv-crm-brand-form [name=crmLogo]').is_visible()
+ branded.locator('#sv-crm-brand-form button[type=submit]').click()
+ branded.wait_for_function("(()=>{const img=document.querySelector('.sv-workspace-logo-img');return img?.naturalWidth>0 && img.naturalWidth/img.naturalHeight>3})()")
  branded.screenshot(path=str(root/'test-previews/sidebar-v387.png'))
  branded.close()
  assert not errors,errors
