@@ -308,3 +308,25 @@ html .layout[data-page=leads] .sv-lead-command>.sv-lead-agenda,html[data-company
 .layout[data-page=settings] .settings-grid>.sv-management-compact{padding:12px 14px!important;min-height:0!important;height:auto!important}
 .layout[data-page=settings] .sv-management-compact .sv-setting-actions{display:flex!important;flex-wrap:wrap!important;gap:6px!important;margin-top:6px!important}
 .layout[data-page=settings] .sv-management-compact .sv-setting-actions>.btn{width:auto!important;flex:0 0 auto;min-height:30px!important;padding:6px 9px!important;font-size:11px!important;white-space:nowrap}
+
+/* V383 — textura como acabamento, não como quadriculado decorativo. */
+.layout[data-texture=grid]{--sv-texture-image:linear-gradient(rgba(110,122,143,.025) .65px,transparent .65px),linear-gradient(90deg,rgba(110,122,143,.025) .65px,transparent .65px);--sv-surface-texture:var(--sv-texture-image);--sv-texture-size:22px 22px}
+.layout[data-texture=lines]{--sv-texture-image:repeating-linear-gradient(135deg,transparent 0 10px,rgba(110,122,143,.022) 10px 10.65px,transparent 10.65px 11px);--sv-surface-texture:var(--sv-texture-image);--sv-texture-size:auto}
+html[data-theme=dark] .layout[data-texture=grid]{--sv-texture-image:linear-gradient(rgba(220,228,242,.025) .65px,transparent .65px),linear-gradient(90deg,rgba(220,228,242,.025) .65px,transparent .65px)}
+html[data-theme=dark] .layout[data-texture=lines]{--sv-texture-image:repeating-linear-gradient(135deg,transparent 0 10px,rgba(220,228,242,.022) 10px 10.65px,transparent 10.65px 11px)}
+html .layout[data-texture=grid] .side,html[data-company-brand=true] .layout[data-texture=grid] .side{--sv-texture-image:linear-gradient(rgba(220,228,242,.025) .65px,transparent .65px),linear-gradient(90deg,rgba(220,228,242,.025) .65px,transparent .65px);background-image:var(--sv-texture-image),linear-gradient(155deg,color-mix(in srgb,var(--accent) 17%,#10151d),#10151d 74%)!important;background-size:22px 22px,auto!important;background-repeat:repeat,no-repeat!important}
+html .layout[data-texture=lines] .side,html[data-company-brand=true] .layout[data-texture=lines]:not([data-texture=grid]):not([data-texture=none]) .side{--sv-texture-image:repeating-linear-gradient(135deg,transparent 0 10px,rgba(220,228,242,.022) 10px 10.65px,transparent 10.65px 11px);background-image:var(--sv-texture-image),linear-gradient(155deg,color-mix(in srgb,var(--accent) 17%,#10151d),#10151d 74%)!important;background-size:auto!important}
+html .layout:is([data-texture=grid],[data-texture=lines]) :is(.panel,.metric,.module-stat,.topbar,.kanban-col){background-image:none!important}
+.sv-texture-sample[data-sample=grid]{background-image:linear-gradient(#8291a40d .65px,transparent .65px),linear-gradient(90deg,#8291a40d .65px,transparent .65px);background-size:18px 18px}
+.sv-texture-sample[data-sample=lines]{background-image:repeating-linear-gradient(135deg,transparent 0 10px,#8291a40b 10px 10.65px,transparent 10.65px 11px)}
+/* Expand useful logo area, preserve aspect ratio and leave space for CRM label. */
+.layout:not(.v17-collapsed) .side-top:has(.company-workspace-brand){height:148px;min-height:148px;flex:0 0 148px;padding:12px 14px}
+.layout:not(.v17-collapsed) .side-top .company-workspace-brand{height:124px;max-height:none;gap:8px;overflow:visible}
+.layout:not(.v17-collapsed) .side-top .company-workspace-brand .workspace-logo{width:100%;max-width:100%;height:98px;max-height:98px;flex:0 0 98px;overflow:hidden}
+.layout:not(.v17-collapsed) .side-top .company-workspace-brand .workspace-logo .sv-workspace-logo-img{width:100%!important;height:100%!important;max-width:100%!important;max-height:98px!important;object-fit:contain!important;object-position:center!important}
+.layout:not(.v17-collapsed) .side-top .company-workspace-label{width:100%;text-align:center}
+.layout .sv-crm-logo-preview{min-height:112px}
+.layout .sv-crm-logo-preview .company-logo{max-width:min(300px,100%);max-height:105px}
+.layout[data-page=settings] .settings-grid .sv-setting-actions{gap:10px!important}
+.layout[data-page=settings] .settings-grid .sv-setting-actions>.btn{border-radius:9px;min-height:38px}
+.layout[data-page=settings] .settings-grid>.sv-management-compact .sv-setting-actions{gap:6px!important}
