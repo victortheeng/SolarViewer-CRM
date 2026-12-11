@@ -279,15 +279,26 @@ def surface_module_compatible(surface,kit):
     excluded={ident(x) for x in (surface.get("incompatibilities") or []) if ident(x)}
     return not any(x["id"] in excluded for x in kit["components"] if x["kind"]=="Módulo")
 
+def high_power_module(c):
+    from proposal_policy import brand_category
+    if brand_category(c)!='module':return False
+    power=numeric(c.get('power'),True)
+    if power is None:
+        match=re.search(r'(?<!\d)(\d{3,4}(?:[.,]\d+)?)\s*(?:wp?|watts?)\b',c.get('name',''),re.I)
+        power=float(match.group(1).replace(',','.')) if match else None
+    return power is not None and power>=700
+
 def kit_electrical_compatible(kit,phase,voltage):
-    """Reject known AC mismatch and the commercial exclusion of 715 Wp modules on single-phase kits."""
-    for c in kit.get('components',[]):
-        if c['kind']=='Inversor':
-            phases=c.get('phases') or [];volts=c.get('voltages') or []
-            if phases and str(phase) not in {str(x) for x in phases}:return False
-            if volts and str(voltage) not in {str(x) for x in volts}:return False
-        if phase==1 and c['kind']=='Módulo':
-            if c.get('power')==715 or re.search(r'(?<!\d)715\s*(?:wp?|watts?)\b',c.get('name',''),re.I):return False
+    """700 Wp and above: commercial rule permits only three-phase or microinverters."""
+    from proposal_policy import brand_category
+    components=kit.get('components') or kit.get('kitComponents') or []
+    inverters=[c for c in components if brand_category(c) in ('inverter','micro')]
+    for c in inverters:
+        phases=c.get('phases') or [];volts=c.get('voltages') or []
+        if phases and str(phase) not in {str(x) for x in phases}:return False
+        if volts and str(voltage) not in {str(x) for x in volts}:return False
+    if any(high_power_module(c) for c in components):
+        if phase!=3 and not (inverters and all(brand_category(c)=='micro' for c in inverters)):return False
     return True
 
 def kit_candidate(order,catalog_images=None):
@@ -319,7 +330,7 @@ def kit_candidate(order,catalog_images=None):
     photos.extend((x["imageUrl"],"Foto de componente") for x in components if x["imageUrl"])
     image_urls=list(dict.fromkeys(url for url,label in photos))
     # The order total is authoritative. Component unit_price is not in all schema versions.
-    return {"name":"Kit Fortlev • "+str(power)+" kWp","kind":"Kit fotovoltaico","supplier":"Fortlev Solar","source":"fortlev-kit","power":power*1000,"price":price,"stock":1,"hasPhoto":bool(photos),"imageUrl":image_urls[0] if image_urls else None,"imageLabel":photos[0][1] if photos else None,"imageUrls":image_urls,"components":components,"inverter":", ".join(x["name"] for x in components if x["kind"]=="Inversor"),"module":", ".join(x["name"] for x in components if x["kind"]=="Módulo"),"panels":sum(x["quantity"] for x in components if x["kind"]=="Módulo"),"freight":numeric(order.get("freight_value")),"validUntil":order.get("expiring_date"),"stockVerified":False}
+    return {"name":"Kit Fortlev • "+str(power)+" kWp","kind":"Kit fotovoltaico","supplier":"Fortlev Solar","source":"fortlev-kit","power":power*1000,"price":price,"stock":1,"hasPhoto":bool(photos),"imageUrl":image_urls[0] if image_urls else None,"imageLabel":photos[0][1] if photos else None,"imageUrls":image_urls,"components":components,"inverter":", ".join(x["name"] for x in components if x["kind"]=="Inversor"),"module":", ".join(x["name"] for x in components if x["kind"]=="Módulo"),"panels":sum(x["quantity"] for x in components if x["kind"]=="Módulo"),"freight":numeric(order.get("freight_value")),"validUntil":order.get("expiring_date"),"stockVerified":False,"fortlevReference":str(order.get("reference") or order.get("code") or order.get("id") or k.get("id") or "")}
 
 class Credentials(BaseModel):
     username:str=Field(min_length=3,max_length=200)
@@ -428,20 +439,26 @@ def install(app,g):
         return {"configured":False}
     @app.get("/api/fortlev/brands")
     def brands(c=Depends(ctx)):
-        from proposal_policy import unique_brands
+        from proposal_policy import unique_brands,brand_groups
         d,u,_=c;g["req_role"](u,{"owner","admin","manager"})
         if not configured(d,u):return {"brands":[],"status":"not_configured"}
         a=client(d,u)
-        values=[]
+        values=[];products=[]
         for key,entry in list(cache.items()):
             if key.startswith(u.org_id+":catalog:"):
-                values.extend(p.get("brand") for p in entry[1])
+                products.extend(entry[1]);values.extend(p.get("brand") for p in entry[1])
         try:
             rows=cached(u.org_id+":manufacturers",lambda:a.pages("/manufacturer/"),3600)
             values.extend(m.get("name") for m in rows if isinstance(m,dict))
-            return {"brands":unique_brands(values),"status":"ok"}
+            if not products:
+                try:
+                    manufacturers={ident(m):m.get("name") for m in rows if isinstance(m,dict)}
+                    raw=cached(u.org_id+":brand-components",lambda:remote(lambda:a.pages("/component/all")),600)
+                    products=[normalize_component(x,None,manufacturers) for x in raw if isinstance(x,dict)]
+                except (HTTPException,httpx.HTTPError,ValueError,TypeError,KeyError):pass
+            return {"brands":unique_brands(values),"groups":brand_groups(products),"status":"ok"}
         except HTTPException:
-            return {"brands":unique_brands(values),"status":"unavailable"}
+            return {"brands":unique_brands(values),"groups":brand_groups(products),"status":"unavailable"}
     @app.get("/api/fortlev/catalog")
     def catalogue(refresh:bool=False,c=Depends(ctx)):
         d,u,_=c;g["read_kind"]("equipment",u);a=client(d,u)

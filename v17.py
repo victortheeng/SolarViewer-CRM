@@ -16,6 +16,9 @@ class ShareDocument(Generate):
 class Item(BaseModel):
     equipmentId:str=Field(min_length=1,max_length=80)
     quantity:int=Field(gt=0,le=10000)
+class ServiceLine(BaseModel):
+    name:str=Field(min_length=1,max_length=150)
+    quantity:int=Field(gt=0,le=10000)
 class QuickClient(BaseModel):
     name:str=Field(min_length=1,max_length=160)
     phone:str=Field(min_length=8,max_length=40)
@@ -24,12 +27,13 @@ class Quote(BaseModel):
     revisesId:str|None=Field(default=None,min_length=1,max_length=80)
     leadId:str|None=Field(default=None,min_length=1,max_length=80)
     quickClient:QuickClient|None=None
-    kwp:float=Field(gt=0,le=100000)
+    kwp:float=Field(ge=0,le=100000)
     consumption:float=Field(default=0,ge=0,le=1e9)
     tariff:float=Field(default=0,ge=0,le=100)
     hsp:float=Field(default=4.3,gt=0,le=10)
     losses:float=Field(default=.2,ge=0,le=.8)
-    items:list[Item]=Field(min_length=1,max_length=30)
+    items:list[Item]=Field(default_factory=list,max_length=30)
+    services:list[ServiceLine]=Field(default_factory=list,max_length=30)
     labor:float=Field(default=0,ge=0,le=1e8)
     expenses:float=Field(default=0,ge=0,le=1e8)
     marginPct:float=Field(default=0,ge=0,le=90)
@@ -61,14 +65,17 @@ class Quote(BaseModel):
     deliveryCity:str=Field(default='',max_length=160)
     roofType:str=Field(default='',pattern='^(|Fibrocimento|Cerâmico|Metálico|Laje|Solo|Outro)$')
     fortlevSurface:str|None=Field(default=None,max_length=100)
+    fortlevReference:str=Field(default='',max_length=150)
 class DiscountInput(BaseModel):
+    fortlevReference:str=Field(default='',max_length=150)
     percent:float=Field(gt=0,le=90)
     reason:str=Field(min_length=3,max_length=500)
 class DiscountDecision(BaseModel):
     approve:bool
     reason:str=Field(default='',max_length=500)
 class PricePreview(BaseModel):
-    items:list[Item]=Field(min_length=1,max_length=30)
+    items:list[Item]=Field(default_factory=list,max_length=30)
+    services:list[ServiceLine]=Field(default_factory=list,max_length=30)
     roofType:str=Field(default='',pattern='^(|Fibrocimento|Cerâmico|Metálico|Laje|Solo|Outro)$')
     discountPct:float=Field(default=0,ge=0,le=90)
 class ProposalCredit(BaseModel):
@@ -81,13 +88,28 @@ class Accept(BaseModel):
     agree:bool
 
 def cent(x):return Decimal(str(x)).quantize(Decimal('.01'),rounding=ROUND_HALF_UP)
+def service_lines(policy,requested):
+    from proposal_policy import norm
+    catalog={norm(s.name):s for s in policy.services if s.active}
+    quantities={}
+    for line in requested:
+        k=norm(line.name);quantities[k]=quantities.get(k,0)+line.quantity
+    result=[]
+    for k,q in quantities.items():
+        s=catalog.get(k)
+        if not s or s.price<=0 or q>10000:raise HTTPException(422,'Serviço indisponível, sem preço cadastrado ou quantidade inválida.')
+        result.append({'name':s.name,'unit':s.unit,'quantity':q,'saleUnitPrice':float(cent(s.price)),'total':float(cent(s.price)*q)})
+    return result
+
 def labor_cost(rules, panels, roof):
     """Keep legacy fixed values until the company explicitly selects per-panel pricing."""
     qty=max(0,int(panels or 0))
     rate=rules.labor
     if rules.laborMode=='perPanel':
         rate=Decimal(str(rate))
-        if rules.laborSmallPct is not None:
+        if rules.laborBelowRate is not None:
+            if qty<rules.laborSmallBelow:rate=Decimal(str(rules.laborBelowRate))
+        elif rules.laborSmallPct is not None:
             if qty<rules.laborSmallBelow:rate*=1+Decimal(str(rules.laborSmallPct))/100
         elif rules.laborSmallMax and qty<=rules.laborSmallMax:rate=Decimal(str(rules.laborSmallRate))
         value=rate*qty
@@ -325,6 +347,12 @@ def install(app,g):
         from proposal_policy import allowed_brand,estimate_area,estimate_generation,short_equipment
         policy=g['sv_proposal_policy'](d,u.org_id)
         body.sellerName=u.name
+        services=service_lines(policy,body.services);service_only=not body.items and bool(services)
+        if not body.items and not services:raise HTTPException(422,'Selecione equipamentos ou serviços.')
+        if not service_only and body.kwp<=0:raise HTTPException(422,'Informe a potência do sistema.')
+        if services and body.commercialVersion!=2:raise HTTPException(422,'Use o construtor comercial atual para serviços.')
+        if service_only:body.kwp=body.consumption=0;body.installationArea=None
+        service_total=sum((cent(x['total']) for x in services),Decimal(0))
         if u.role in {'seller','manager'} and (body.discountPct>0 or body.commercialVersion!=2):raise HTTPException(403,'Desconto exige solicitação e aprovação do supervisor.')
         if bool(body.leadId)==bool(body.quickClient):raise HTTPException(422,'Selecione um lead existente ou informe nome e telefone do novo cliente.')
         if body.quickClient:
@@ -337,6 +365,7 @@ def install(app,g):
             excluded={'requestId'} if body.revisesId else {'requestId','revisesId'}
             if not body.quickClient:excluded.add('quickClient')
             if not body.fortlevSurface:excluded.add('fortlevSurface')
+            if not body.services:excluded.add('services')
             if not body.pricingMode:excluded|={'pricingMode','extraDiscount','systemType','sizingMode','phases','deliveryCity','roofType'}
             fingerprint=hashlib.sha256(json.dumps(body.model_dump(exclude=excluded),sort_keys=True).encode()).hexdigest()
             def existing_response(row):
@@ -356,19 +385,20 @@ def install(app,g):
             if old['leadId']!=body.leadId:raise HTTPException(422,'Uma revisão deve manter o cliente original.')
         quantities={}
         for it in body.items:quantities[it.equipmentId]=quantities.get(it.equipmentId,0)+it.quantity
-        total=Decimal(0);items=[];panels=0;models=[];inverters=[];fortlev_power=None
+        total=Decimal(0);items=[];panels=0;models=[];inverters=[];fortlev_power=None;fortlev_reference='';selected_components=[]
         for rid,q in quantities.items():
             if rid.startswith('ftk-'):
                 if q!=1 or fortlev_power is not None:raise HTTPException(422,'Selecione apenas um kit Fortlev por proposta.')
                 x=g['fortlev_quote_item'](d,u.org_id,rid)
                 if not allowed_brand(x,policy.excludedBrands):raise HTTPException(422,'O kit contém marca não autorizada pela empresa.')
-                selected=x['selection']
+                selected=x['selection'];fortlev_reference=str(x.get('fortlevReference') or '');selected_components.extend(x['components'])
                 groups=__import__('fortlev_catalog').ROOF_GROUPS
                 if selected.get('surface') in groups and body.roofType!=groups[selected['surface']][1]:raise HTTPException(422,'Tipo de telhado alterado. Gere novamente o kit Fortlev.')
                 phase={'Monofásico':1,'Bifásico':2,'Trifásico':3}.get(body.phases.split(' ')[0])
                 voltage=body.phases.split(' ')[-2].split('/')[-1] if ' V' in body.phases else ''
                 if selected['phase']!=phase or selected['voltage']!=voltage or selected['system']!=body.systemType or selected['city']!=body.deliveryCity.strip() or (selected.get('surface') or '')!=(body.fortlevSurface or '') or not __import__('fortlev_catalog').matches_sizing(selected,body.sizingMode,body.kwp,body.consumption):
                     raise HTTPException(422,'Dimensionamento alterado. Gere novamente o kit Fortlev.')
+                if not __import__('fortlev_catalog').kit_electrical_compatible(x,phase,voltage):raise HTTPException(422,'Módulos de 700 Wp ou mais exigem inversor trifásico ou microinversor compatível.')
                 fortlev_power=x['power']/1000;total+=cent(x['price']);panels+=x['panels'];models.extend(short_equipment(z) for z in x['components'] if z['kind']=='Módulo');inverters.extend(short_equipment(z) for z in x['components'] if z['kind']=='Inversor')
                 items.append({'equipmentId':rid,'name':x['name']+' • '+x['module']+' • '+x['inverter'],'quantity':1,'unitPrice':x['price'],'supplier':'Fortlev Solar','photo':None,'brand':'','model':'','power':x['power'],'kind':x['kind'],'kitComponents':[{**c,'shortName':short_equipment(c)} for c in x['components']],'fortlevSelection':selected,'fortlevResolvedSurface':x.get('resolvedSurface'),'fortlevSurfaceName':x.get('surfaceName'),'fortlevRoofGroup':x.get('roofGroup')})
                 continue
@@ -382,21 +412,31 @@ def install(app,g):
             total+=price*q;p=None if imported else photo(d,u.org_id,rid);supplier='Planilha de fornecedor' if imported else 'Catálogo próprio'
             if x.get('supplierId'):
                 supplier=json.loads(get(d,u.org_id,'suppliers',x['supplierId']).body).get('name',supplier)
+            selected_components.append(x)
             item={'equipmentId':rid,'name':x.get('name',''),'shortName':short_equipment(x),'quantity':q,'unitPrice':float(price),'supplier':supplier,'photo':p.data if p else None,'brand':x.get('brand',''),'model':x.get('model',''),'power':x.get('power'),'kind':x.get('kind','')};items.append(item)
             kind=str(x.get('kind','')).lower()
             if 'módulo' in kind or 'modulo' in kind or 'painel' in kind:panels+=q;models.append(short_equipment(x))
             if 'inversor' in kind:inverters.append(short_equipment(x))
+        from fortlev_catalog import high_power_module
+        from proposal_policy import brand_category
+        if any(high_power_module(x) for x in selected_components):
+            inv=[x for x in selected_components if brand_category(x) in ('inverter','micro')]
+            if not (body.phases.startswith('Trifásico') or (inv and all(brand_category(x)=='micro' for x in inv))):raise HTTPException(422,'Módulos de 700 Wp ou mais exigem inversor trifásico ou microinversor compatível.')
+        if fortlev_power is not None:
+            body.fortlevReference=fortlev_reference or body.fortlevReference.strip()
+            if (body.discountPct or body.discount or body.extraDiscount) and not body.fortlevReference:raise HTTPException(422,'Informe a referência do kit Fortlev para aplicar desconto.')
+        else:body.fortlevReference=''
         breakdown={}
         if body.commercialVersion==2:
-            if not body.phases or not body.roofType or not body.pricingMode:raise HTTPException(422,'Complete dimensionamento e pagamento.')
+            if (not service_only and (not body.phases or not body.roofType)) or not body.pricingMode:raise HTTPException(422,'Complete dimensionamento e pagamento.')
             rules=g['v236_quote_rules'](d,u.org_id);commission=g['v23_prefs'](d,u.org_id).commissionPct
             if body.discountPct>rules.maxDiscountPct and u.role not in {'owner','admin'}:raise HTTPException(403,'Desconto acima do teto da direção.')
             D=lambda x:Decimal(str(x))
-            infra=cent(total*D(rules.infraPct)/100);engineering=cent(rules.engineeringCost);logistics=cent(rules.logisticsCost);body.labor=float(labor_cost(rules,panels,body.roofType))
+            infra=cent(total*D(rules.infraPct)/100);engineering=cent(0 if service_only else rules.engineeringCost);logistics=cent(0 if service_only else rules.logisticsCost);body.labor=float(0 if service_only else labor_cost(rules,panels,body.roofType))
             direct=total+infra+engineering+logistics+cent(body.labor)
             tax=D(rules.taxPct)/100;com=D(commission)/100;margin=D(rules.marginPct)/100
             if tax+com+margin>=1:raise HTTPException(422,'Revise os percentuais comerciais.')
-            base=cent((direct-(total*tax if rules.taxBase=='service' else 0))/(1-tax-com-margin))
+            base=cent((direct-(total*tax if rules.taxBase=='service' else 0))/(1-tax-com-margin))+service_total
             price=cent(base*(1-D(body.discountPct)/100))
             if price<=0:raise HTTPException(422,'Preço final inválido.')
             tax_value=cent(max(Decimal(0),price-total if rules.taxBase=='service' else price)*tax)
@@ -445,8 +485,9 @@ def install(app,g):
             audit(d,u,u.org_id,'leads.create_from_quote',{'id':lead.id})
         p={'sellerName':body.sellerName.strip(),'sellerUserId':u.id,'moduleWarranty':body.moduleWarranty.strip(),'inverterWarranty':body.inverterWarranty.strip(),'installationArea':body.installationArea,'leadId':body.leadId,'kwp':body.kwp,'consumption':body.consumption,'tariff':body.tariff,'hsp':body.hsp,'losses':body.losses,'price':float(price),'cost':float(cost),'status':'Rascunho','panels':panels,'moduleModel':', '.join(models)[:300],'inverter':', '.join(inverters)[:300],'paymentTerms':body.paymentTerms,'notes':body.notes}
         if body.commercialVersion==2:p['estimatedGeneration']=estimate_generation(body.kwp)
+        if services:p.update(proposalType='services' if service_only else 'combined',serviceTotal=float(service_total),serviceCostPending=True)
         r=Record(org_id=u.org_id,kind='proposals',body=json.dumps(p,ensure_ascii=False));d.add(r);d.flush();init_validity(d,r)
-        s={**p,'id':r.id,'items':items,'equipmentTotal':float(total),'labor':body.labor,'expenses':body.expenses,'marginPct':body.marginPct,'discount':body.discount,'quotedAt':utc().isoformat()+'Z','revisesId':body.revisesId,'costBreakdown':breakdown,**body.model_dump(include={'pricingMode','extraDiscount','systemType','sizingMode','phases','deliveryCity','roofType','commercialVersion','discountPct','bank','entry','bankRate','bankMonths','cardBrand','cardMonths','passCardFee','criticalKwhDay','autonomyDays','batteryDod','batteryEfficiency','fortlevSurface'})}
+        s={**p,'id':r.id,'items':items,'services':services,'equipmentTotal':float(total),'labor':body.labor,'expenses':body.expenses,'marginPct':body.marginPct,'discount':body.discount,'quotedAt':utc().isoformat()+'Z','revisesId':body.revisesId,'costBreakdown':breakdown,**body.model_dump(include={'pricingMode','extraDiscount','systemType','sizingMode','phases','deliveryCity','roofType','commercialVersion','discountPct','bank','entry','bankRate','bankMonths','cardBrand','cardMonths','passCardFee','criticalKwhDay','autonomyDays','batteryDod','batteryEfficiency','fortlevSurface','fortlevReference'})}
         d.add(Snapshot(id=r.id,org_id=u.org_id,body=json.dumps(s,ensure_ascii=False)))
         if claim:claim.quote_id=r.id
         audit(d,u,u.org_id,'quote.build',{'id':r.id});d.commit();return g['sv351_public_record']('proposals',{**p,'id':r.id},u)
@@ -469,9 +510,11 @@ def install(app,g):
         a=d.get(Activity,rid)
         if a and (a.delivered or a.shared):raise HTTPException(409,'Crie uma revisão antes de solicitar desconto em proposta enviada.')
         if s.get('commercialVersion')!=2 or not s.get('costBreakdown',{}).get('basePrice'):raise HTTPException(409,'Crie uma nova proposta no construtor atual.')
+        reference=str(s.get('fortlevReference') or b.fortlevReference or '').strip()
+        if any(i.get('supplier')=='Fortlev Solar' or str(i.get('equipmentId','')).startswith('ftk-') for i in s['items']) and not reference:raise HTTPException(422,'Informe a referência do kit Fortlev para solicitar desconto.')
         # Proposal is locked; invalidate any earlier pending request.
         for old in d.scalars(select(DiscountRequest).where(DiscountRequest.org_id==u.org_id,DiscountRequest.proposal_id==rid,DiscountRequest.state=='pending')):old.state='superseded'
-        x=DiscountRequest(org_id=u.org_id,proposal_id=rid,seller_id=u.id,supervisor_id=supervisor,body=json.dumps({'percent':b.percent,'reason':b.reason.strip(),'priceBefore':s['price'],'basePrice':s['costBreakdown']['basePrice'],'sellerName':u.name,'clientName':serial(get(d,u.org_id,'leads',s['leadId'])).get('name','Cliente')}))
+        x=DiscountRequest(org_id=u.org_id,proposal_id=rid,seller_id=u.id,supervisor_id=supervisor,body=json.dumps({'fortlevReference':reference,'percent':b.percent,'reason':b.reason.strip(),'priceBefore':s['price'],'basePrice':s['costBreakdown']['basePrice'],'sellerName':u.name,'clientName':serial(get(d,u.org_id,'leads',s['leadId'])).get('name','Cliente')}))
         d.add(x);d.flush();audit(d,u,u.org_id,'discount.request',{'id':x.id,'proposalId':rid});d.commit();return discount_json(x)
     @app.get('/api/v17/discount-requests')
     def discounts(c=Depends(ctx)):
@@ -497,10 +540,10 @@ def install(app,g):
             if a and (a.shared or a.delivered):raise HTTPException(409,'Proposta já compartilhada. Solicite uma revisão.')
             rules=g['v236_quote_rules'](d,u.org_id);commission=g['v23_prefs'](d,u.org_id).commissionPct
             D=lambda v:Decimal(str(v))
-            pct=D(data['percent']);total=D(s['equipmentTotal']);infra=cent(total*D(rules.infraPct)/100);engineering=cent(rules.engineeringCost);logistics=cent(rules.logisticsCost);labor=labor_cost(rules,s.get('panels',0),s.get('roofType',''));direct=total+infra+engineering+logistics+labor
+            pct=D(data['percent']);total=D(s['equipmentTotal']);service_only=s.get('proposalType')=='services';service_total=cent(s.get('serviceTotal',0));infra=cent(total*D(rules.infraPct)/100);engineering=cent(0 if service_only else rules.engineeringCost);logistics=cent(0 if service_only else rules.logisticsCost);labor=cent(0) if service_only else labor_cost(rules,s.get('panels',0),s.get('roofType',''));direct=total+infra+engineering+logistics+labor
             tax=D(rules.taxPct)/100;com=D(commission)/100;margin=D(rules.marginPct)/100
             if tax+com+margin>=1 or pct>D(rules.maxDiscountPct):raise HTTPException(409,'Regras comerciais alteradas. Crie uma nova proposta.')
-            base=cent((direct-(total*tax if rules.taxBase=='service' else 0))/(1-tax-com-margin))
+            base=cent((direct-(total*tax if rules.taxBase=='service' else 0))/(1-tax-com-margin))+service_total
             if base!=cent(data['basePrice']) or cent(s['price'])!=cent(data['priceBefore']):raise HTTPException(409,'Preço alterado. Solicite novamente.')
             price=cent(base*(1-pct/100));tax_value=cent(max(Decimal(0),price-total if rules.taxBase=='service' else price)*tax);commission_value=cent(price*com);cost=direct+tax_value+commission_value
             breakdown={'material':float(total),'infrastructure':float(infra),'engineering':float(engineering),'logistics':float(logistics),'tax':float(tax_value),'commission':float(commission_value),'basePrice':float(base),'netProfit':float(price-cost),'taxBase':rules.taxBase}
@@ -517,7 +560,7 @@ def install(app,g):
                 terms=f"{s['cardBrand']} • {n}x • total R$ {gross:.2f} (parcela média R$ {cent(gross/n):.2f})."
             else:raise HTTPException(409,'Forma de pagamento inválida.')
             patch={'price':float(price),'cost':float(cost),'paymentTerms':terms}
-            s.update(patch,discountPct=float(pct),discount=float(base-price),labor=float(labor),expenses=float(infra+engineering+logistics+tax_value+commission_value),marginPct=rules.marginPct,costBreakdown=breakdown)
+            s.update(patch,fortlevReference=data.get('fortlevReference') or s.get('fortlevReference',''),discountPct=float(pct),discount=float(base-price),labor=float(labor),expenses=float(infra+engineering+logistics+tax_value+commission_value),marginPct=rules.marginPct,costBreakdown=breakdown)
             record=json.loads(p.body);record.update(patch);p.body=json.dumps(record,ensure_ascii=False);p.updated=utc();d.get(Snapshot,p.id).body=json.dumps(s,ensure_ascii=False)
             revoke_links(d,u.org_id,p.id)
             data['priceAfter']=float(price)
@@ -527,6 +570,8 @@ def install(app,g):
     def price_preview(b:PricePreview,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager','seller'})
         if b.discountPct and not g['sv351_can_cost'](u):raise HTTPException(403,'Desconto depende de aprovação.')
+        services=service_lines(g['sv_proposal_policy'](d,u.org_id),b.services);service_only=not b.items and bool(services)
+        if not b.items and not services:raise HTTPException(422,'Selecione equipamentos ou serviços.')
         total=Decimal(0);quantities={};panels=0
         for i in b.items:quantities[i.equipmentId]=quantities.get(i.equipmentId,0)+i.quantity
         for rid,q in quantities.items():
@@ -541,12 +586,14 @@ def install(app,g):
             elif any(k in kind for k in ('módulo','modulo','painel')):panels+=q
         rules=g['v236_quote_rules'](d,u.org_id);D=lambda v:Decimal(str(v));tax=D(rules.taxPct)/100;com=D(g['v23_prefs'](d,u.org_id).commissionPct)/100;margin=D(rules.marginPct)/100
         if tax+com+margin>=1:raise HTTPException(422,'Revise as regras comerciais.')
-        direct=total+cent(total*D(rules.infraPct)/100)+cent(rules.engineeringCost)+cent(rules.logisticsCost)+labor_cost(rules,panels,b.roofType)
-        base=cent((direct-(total*tax if rules.taxBase=='service' else 0))/(1-tax-com-margin))
+        direct=total+cent(total*D(rules.infraPct)/100)+(Decimal(0) if service_only else cent(rules.engineeringCost)+cent(rules.logisticsCost)+labor_cost(rules,panels,b.roofType))
+        base=cent((direct-(total*tax if rules.taxBase=='service' else 0))/(1-tax-com-margin))+sum((cent(x['total']) for x in services),Decimal(0))
         return {'price':float(cent(base*(1-D(b.discountPct)/100)))}
     @app.get('/api/v17/quotes/{rid}')
     def quote(rid:str,c=Depends(ctx)):
-        d,u,_=c;role(u,{'owner','admin','manager','seller'});p,s=safe_quote(d,u,rid);accepted=d.scalar(select(Link).where(Link.org_id==u.org_id,Link.quote_id==rid,Link.used==1).order_by(Link.expires.desc()).limit(1));return g['sv351_public_record']('proposals',{**s,'clientName':json.loads(get(d,u.org_id,'leads',s['leadId']).body).get('name',''),'activity':quote_stats(p,d.get(Activity,p.id),g['v250_proposal_timing'](d,u.org_id),d.get(ValidityWindow,p.id)),'acceptance':json.loads(accepted.accepted) if accepted and accepted.accepted else None,'status':('Vendida' if is_sold(d,p) else json.loads(p.body).get('status')),'locked':locked(d,p),'items':[{k:v for k,v in i.items() if k!='photo'} for i in s['items']]},u)
+        d,u,_=c;role(u,{'owner','admin','manager','seller'});p,s=safe_quote(d,u,rid);from commercial_finance import financing_offer
+        finance_total,finance_surcharge=financing_offer(s,g['v236_quote_rules'](d,u.org_id))
+        accepted=d.scalar(select(Link).where(Link.org_id==u.org_id,Link.quote_id==rid,Link.used==1).order_by(Link.expires.desc()).limit(1));return g['sv351_public_record']('proposals',{**s,'financeOfferTotal':float(finance_total),'financeServiceSurcharge':float(finance_surcharge),'clientName':json.loads(get(d,u.org_id,'leads',s['leadId']).body).get('name',''),'activity':quote_stats(p,d.get(Activity,p.id),g['v250_proposal_timing'](d,u.org_id),d.get(ValidityWindow,p.id)),'acceptance':json.loads(accepted.accepted) if accepted and accepted.accepted else None,'status':('Vendida' if is_sold(d,p) else json.loads(p.body).get('status')),'locked':locked(d,p),'items':[{k:v for k,v in i.items() if k!='photo'} for i in s['items']]},u)
     @app.post('/api/v17/quotes/{rid}/financing',status_code=201)
     def request_financing(rid:str,b:ProposalCredit,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager','seller'})
@@ -579,11 +626,13 @@ def install(app,g):
         if existing:
             fx=json.loads(existing.body)
             if fx.get('transactionId') or g['sv_cf_state'](d,u.org_id,'financings',fx)=='Liberado':raise HTTPException(409,'Crédito já vinculado ou recebido. Revise o histórico financeiro.')
-            principal=cent(fx.get('amount') or 0);sale=cent(s['price'])
+            principal=cent(fx.get('amount') or 0);sale=cent(fx.get('saleAmount') or s['price'])
             if not 0<principal<=sale:raise HTTPException(422,'Valor do crédito fora do valor da venda.')
-            funding.update(amount=float(principal),entry=float(sale-principal),bank=fx.get('bank') or funding['bank'],installments=fx.get('installments') or funding['installments'],rate=fx.get('rate') if fx.get('rate') is not None else funding['rate'])
-        for kind,data in [('contracts',{'name':'Contrato — '+name,'proposalId':rid,'value':s['price'],'status':'Rascunho','terms':s['paymentTerms']}),('installations',{'name':'Instalação — '+name,'kwp':s['kwp'],'status':'Pendente','progress':0,'address':lead.get('address',''),'proposalId':rid}),('engineering',{'name':'Projeto — '+name,'status':'Pendente','proposalId':rid}),('transactions',{'name':'Recebimento previsto — '+name,'type':'Entrada','amount':s['price'],'status':'Previsto','paid':False,'category':'Proposta aprovada','proposalId':rid}),('tasks',{'title':'Validar contrato e cronograma — '+name,'status':'Pendente'})]:
+            funding.update(saleAmount=float(sale),amount=float(principal),entry=float(sale-principal),bank=fx.get('bank') or funding['bank'],installments=fx.get('installments') or funding['installments'],rate=fx.get('rate') if fx.get('rate') is not None else funding['rate'])
+        sale_value=funding['saleAmount'] if funding else s['price']
+        for kind,data in [('contracts',{'name':'Contrato — '+name,'proposalId':rid,'value':sale_value,'status':'Rascunho','terms':(s['paymentTerms'] if not funding or sale_value==s['price'] else f"Financiamento: R$ {sale_value:.2f}; entrada R$ {funding['entry']:.2f}; crédito R$ {funding['amount']:.2f}.")}),('installations',{'name':'Instalação — '+name,'kwp':s['kwp'],'status':'Pendente','progress':0,'address':lead.get('address',''),'proposalId':rid}),('engineering',{'name':'Projeto — '+name,'status':'Pendente','proposalId':rid}),('transactions',{'name':'Recebimento previsto — '+name,'type':'Entrada','amount':s['price'],'status':'Previsto','paid':False,'category':'Proposta aprovada','proposalId':rid}),('tasks',{'title':'Validar contrato e cronograma — '+name,'status':'Pendente'})]:
             if kind=='transactions' and funding:continue
+            if s.get('proposalType')=='services' and kind in ('installations','engineering'):continue
             r=Record(org_id=u.org_id,kind=kind,body=json.dumps({'leadId':lid,**data},ensure_ascii=False));d.add(r);d.flush();result[kind]=r.id
         if funding:
             fin={'name':'Financiamento — '+name,'leadId':lid,'proposalId':rid,**funding,'status':'Aprovado' if lead.get('pipelinePhase')=='finance-approved' else 'Pendente'}
@@ -608,7 +657,7 @@ def install(app,g):
             if mode=='fixed':commission_amount=float(cent(value))
             elif mode=='percent':commission_amount=float(cent(Decimal(str(s['price']))*Decimal(str(value))/100))
             if commission_amount:
-                comm=Record(org_id=u.org_id,kind='commissions',body=json.dumps({'name':'Comissão — '+name,'leadId':lid,'proposalId':rid,'sellerId':staff.name,'amount':commission_amount,'saleAmount':s['price'],'commissionMode':mode,'commissionValue':value if mode!='default' else round(100*commission_amount/s['price'],4),'releaseAfterReceipt':rule.get('releaseAfterReceipt',False),'status':'Pendente'},ensure_ascii=False));d.add(comm);d.flush();result['commissions']=comm.id
+                comm=Record(org_id=u.org_id,kind='commissions',body=json.dumps({'name':'Comissão — '+name,'leadId':lid,'proposalId':rid,'sellerId':staff.name,'amount':commission_amount,'saleAmount':sale_value,'commissionMode':mode,'commissionValue':value if mode!='default' else round(100*commission_amount/s['price'],4),'releaseAfterReceipt':rule.get('releaseAfterReceipt',False),'status':'Pendente'},ensure_ascii=False));d.add(comm);d.flush();result['commissions']=comm.id
         g['sv26_admin_init'](d,u.org_id,result['contracts'],lid)
         claim.body=json.dumps(result);audit(d,u,u.org_id,'quote.handoff',{'id':rid,'records':result});d.commit();return result
     @app.post('/api/v23/proposals/{rid}/sold')

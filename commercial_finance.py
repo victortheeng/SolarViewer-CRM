@@ -11,6 +11,13 @@ from module_summary import norm
 def cents(value):
     return Decimal(str(value or 0)).quantize(Decimal('.01'),rounding=ROUND_HALF_UP)
 
+def financing_offer(snapshot, rules):
+    price=cents(snapshot['price'])
+    if snapshot.get('pricingMode')=='finance':return price,Decimal(0)
+    service=max(Decimal(0),price-cents(snapshot.get('equipmentTotal')))
+    surcharge=cents(service*Decimal(str(rules.financeServicePct))/100)
+    return price+surcharge,surcharge
+
 def financing_parts(snapshot, rules):
     """Return actual business principal, not the sum of customer loan installments."""
     if snapshot.get('pricingMode')!='finance':
@@ -129,9 +136,12 @@ def install(app,g):
         if not snap or snap.get('commercialVersion')!=2:raise HTTPException(422,'Vincule uma proposta comercial válida.')
         if x.get('leadId') and x['leadId']!=snap['leadId']:raise HTTPException(422,'Proposta de outro cliente.')
         x['leadId']=snap['leadId']
-        sale=cents(snap['price']);principal=cents(x.get('amount'))
+        sale,surcharge=financing_offer(snap,g['v236_quote_rules'](d,u.org_id))
+        if exclude and x.get('financeServiceSurcharge') is not None:
+            surcharge=cents(x['financeServiceSurcharge']);sale=cents(snap['price'])+surcharge
+        principal=cents(x.get('amount'))
         if not 0<principal<=sale or not str(x.get('bank') or '').strip():raise HTTPException(422,'Informe banco e crédito maior que zero e até o valor da proposta.')
-        x.update(saleAmount=float(sale),entry=float(sale-principal),amount=float(principal))
+        x.update(saleAmount=float(sale),entry=float(sale-principal),amount=float(principal),financeServiceSurcharge=float(surcharge))
         if state(d,u.org_id,'financings',x) not in ('Cancelado','Recusado') and active_financing(d,u.org_id,p.id,exclude):raise HTTPException(409,'Já existe solicitação de crédito ativa para esta proposta.')
     g['sv_cf_prepare_financing']=prepare_financing
     def sync_pipeline(d,u,x):

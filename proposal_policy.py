@@ -31,12 +31,34 @@ def region_phases(city,rules):
 def validate_phase(city,phase,rules):
     allowed=region_phases(city,rules)
     if allowed!=PHASES and phase not in allowed:raise HTTPException(422,'Fase e tensão não habilitadas para a região configurada pela empresa.')
+BRAND_CATEGORIES={'module':'Módulos fotovoltaicos','inverter':'Inversores','micro':'Microinversores','protection':'Proteção elétrica','structure':'Estruturas','battery':'Baterias','other':'Outros componentes','all':'Todas as categorias (bloqueios anteriores)'}
+def brand_category(item):
+    k=norm(item.get('kind')); n=norm(item.get('name'))
+    if 'microinversor' in n or 'microinversor' in k or 'micro inverter' in n:return 'micro'
+    if 'inversor' in k or 'inverter' in k:return 'inverter'
+    if any(x in k for x in ('modulo','painel','module')):return 'module'
+    if any(x in k+' '+n for x in ('disjuntor','dps','fusivel','string box','protecao','breaker')):return 'protection'
+    if 'estrutura' in k or 'structure' in k:return 'structure'
+    if 'bateria' in k or 'battery' in k:return 'battery'
+    return 'other'
+def brand_groups(items,excluded=()):
+    groups={k:[] for k in BRAND_CATEGORIES}
+    for item in items:
+        if item.get('brand'):groups[brand_category(item)].append(item['brand'])
+    for entry in excluded:
+        category,sep,brand=entry.partition('::')
+        groups[category if sep and category in groups else 'all'].append(brand if sep and category in groups else entry)
+    return {k:unique_brands(v) for k,v in groups.items() if v}
 def allowed_brand(item,excluded):
     for x in [item,*(item.get('components') or []),*(item.get('kitComponents') or [])]:
         name=' '+norm(' '.join(str(x.get(k) or '') for k in ('name','model','manufacturer','inverter','module')))+' '
         brand=norm(x.get('brand'))
         for b in excluded:
-            k=norm(b)
+            category,sep,value=b.partition('::')
+            if sep and category in BRAND_CATEGORIES:
+                if category!='all' and brand_category(x)!=category:continue
+                k=norm(value)
+            else:k=norm(b)
             if k and (k==brand or ' '+k+' ' in name):return False
     return True
 def short_equipment(item):
@@ -70,10 +92,25 @@ def equipment_rows(items):
             rows.extend({**c,'quantity':c.get('quantity',0)*i.get('quantity',1)} for c in i['kitComponents'] if norm(c.get('kind')) in ('modulo','inversor','bateria'))
         else:rows.append(i)
     return rows
+class ServiceOption(BaseModel):
+    name:str=Field(min_length=1,max_length=150)
+    unit:str=Field(pattern='^(projeto|placa|serviço|visita|unidade)$')
+    price:float=Field(default=0,ge=0,le=1e8)
+    active:bool=True
+
+def default_services():
+    return [ServiceOption(name=n,unit=u) for n,u in [
+        ('Projeto fotovoltaico','projeto'),('Projeto elétrico','projeto'),
+        ('Instalação fotovoltaica','placa'),('Instalação avulsa de módulos','placa'),
+        ('Lavagem de placas solares','placa'),('Manutenção preventiva','serviço'),
+        ('Manutenção corretiva','serviço'),('Visita técnica','visita'),
+        ('Homologação fotovoltaica','projeto'),('Venda avulsa de módulos','unidade')]]
+
 class Policy(BaseModel):
     excludedBrands:list[str]=Field(default_factory=list,max_length=100)
     regionalPhases:dict[str,list[str]]=Field(default_factory=dict,max_length=200)
     templateId:str=Field(default='',max_length=100)
+    services:list[ServiceOption]=Field(default_factory=default_services,max_length=100)
 def install(app,g):
     Base=g['Base'];ctx=g['context'];role=g['req_role']
     class CompanyPolicy(Base):
@@ -94,10 +131,9 @@ def install(app,g):
     def brands(c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager'})
         R=g['Record']
-        values=list(get(d,u.org_id).excludedBrands)
-        for r in d.scalars(select(R).where(R.org_id==u.org_id,R.kind=='equipment')):
-            values.append(json.loads(r.body).get('brand'))
-        return {'brands':unique_brands(values)}
+        excluded=get(d,u.org_id).excludedBrands
+        items=[json.loads(r.body) for r in d.scalars(select(R).where(R.org_id==u.org_id,R.kind=='equipment'))]
+        return {'brands':unique_brands([x.get('brand') for x in items]+[b.split('::',1)[-1] for b in excluded]),'groups':brand_groups(items,excluded)}
     @app.get('/api/proposal-policy/clients')
     def clients(q:str='',c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager','seller'})
@@ -109,11 +145,22 @@ def install(app,g):
             if query in norm(x.get('name')):rows.append({k:x.get(k) for k in ('id','name','phone','city','state','consumption','kwp','latitude','longitude')})
             if len(rows)>=30:break
         return rows
+    @app.get('/api/proposal-policy/services')
+    def services(c=Depends(ctx)):
+        d,u,_=c;role(u,{'owner','admin','manager','seller'})
+        return [s for s in get(d,u.org_id).services if s.active or u.role in {'owner','admin'}]
+    @app.put('/api/proposal-policy/services')
+    def save_services(b:list[ServiceOption],c=Depends(ctx)):
+        d,u,_=c;role(u,{'owner','admin'})
+        if len(b)>100 or any(not norm(x.name) for x in b) or len({norm(x.name) for x in b})!=len(b):raise HTTPException(422,'Informe até 100 serviços distintos.')
+        p=get(d,u.org_id);p.services=b
+        d.merge(CompanyPolicy(id=u.org_id,body=p.model_dump_json()));g['add_audit'](d,u,u.org_id,'proposal.services',{});d.commit();return b
     @app.put('/api/proposal-policy')
     def save(b:Policy,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager'})
         if any(len(x.strip())>100 for x in b.excludedBrands):raise HTTPException(422,'Marca muito longa.')
         b.excludedBrands=unique_brands(b.excludedBrands)
+        b.services=get(d,u.org_id).services  # service catalog has separate owner/admin access
         b.regionalPhases={}  # compatibility with older clients; never enforce per-company regional restrictions
         if b.templateId and not g['sv_template_is_mapped'](d,u.org_id,b.templateId):raise HTTPException(422,'Modelo próprio não está pronto ou não pertence à empresa.')
         d.merge(CompanyPolicy(id=u.org_id,body=b.model_dump_json()))
