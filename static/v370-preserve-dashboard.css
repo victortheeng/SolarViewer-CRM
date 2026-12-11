@@ -303,3 +303,8 @@ html .layout[data-texture] .side-bottom small{color:#a9b5c7!important}
 html .layout[data-page=leads] .sv-lead-command>.sv-lead-agenda,html[data-company-brand=true] .layout[data-page=leads] .sv-lead-command>.sv-lead-agenda{background:var(--accent)!important;color:var(--brand-ink,#161019)!important;border:1px solid var(--accent)!important;font-weight:700;gap:9px;box-shadow:0 3px 10px rgba(var(--accent-rgb),.16)}
 .layout[data-page=leads] .sv-lead-agenda::before{display:none!important}
 .layout[data-page=leads] .sv-lead-agenda:hover{filter:brightness(1.08)}
+
+/* Keep the management shortcut group compact at every viewport. */
+.layout[data-page=settings] .settings-grid>.sv-management-compact{padding:12px 14px!important;min-height:0!important;height:auto!important}
+.layout[data-page=settings] .sv-management-compact .sv-setting-actions{display:flex!important;flex-wrap:wrap!important;gap:6px!important;margin-top:6px!important}
+.layout[data-page=settings] .sv-management-compact .sv-setting-actions>.btn{width:auto!important;flex:0 0 auto;min-height:30px!important;padding:6px 9px!important;font-size:11px!important;white-space:nowrap}
