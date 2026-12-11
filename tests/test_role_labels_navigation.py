@@ -22,13 +22,14 @@ def test_role_labels_keep_existing_permission_keys():
     assert "manager:'Supervisor'" in APP
     assert "seller:'Vendedor'" in APP
     shell = next(line for line in APP.splitlines() if line.startswith('function shell(content)'))
-    footer = shell.split('<div class="side-bottom">', 1)[1].split('</aside>', 1)[0]
-    assert 'sidebar-user' not in footer
-    assert 'session.user?.name' not in footer and 'session.user?.role' not in footer
-    assert footer.count('data-act="logout"') == 1
-    assert 'class="logged sv356-user"' in shell
+    sidebar=shell.split('<aside class="side"',1)[1].split('</aside>',1)[0]
+    assert 'sidebar-user' not in sidebar and 'side-bottom' not in sidebar
+    assert 'data-act="logout"' not in sidebar
+    assert 'class="logged sv356-user"' in shell and 'id="sv-account-menu"' in shell
     assert 'esc(session.user?.name)' in shell
-    assert "badge(svRoleLabel(u.role))" in APP
+    assert 'esc(svRoleLabel(session.user?.role))' in shell
+    assert shell.count('data-act="logout"') == 1
+
 
 def test_actual_user_modal_options():
     # Run the actual JavaScript, not merely a search for substrings.
