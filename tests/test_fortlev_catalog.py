@@ -599,6 +599,7 @@ def test_v403_consumption_search_accepts_other_module_sizes_below_reference(monk
         return {"final_price":5000+w,"pv_kits":[{"power":w*n/1000,"pv_kit_components":[{"component":{"id":"mod-"+str(w),"name":"Módulo "+str(w)+" Wp","family":"module","tech_data":{"stc":{"p_max":w}}},"quantity":n},{"component":{"id":"inv-"+str(phase),"name":"Inversor teste","family":"inverter","tech_data":{"output":{"ac_phases":[phase],"ac_nominal_voltages":[int(voltage)]}}},"quantity":1}]}]}
     def candidates(self,power,phase,voltage,city,surface,**kw):
         calls.append((power,phase,voltage,surface))
+        if power==0:return [order(735,11,phase,voltage),order(620,40,phase,voltage),order(550,10,phase,voltage)]
         if power==7.75:return [order(710,11,phase,voltage),order(650,12,phase,voltage),order(700,11,phase,voltage)]
         if power==8.0:return [order(720,11,phase,voltage),order(670,12,phase,voltage)]
         if power==8.06:return [order(620,13,phase,voltage)]
@@ -609,8 +610,9 @@ def test_v403_consumption_search_accepts_other_module_sizes_below_reference(monk
     res=c.post("/api/fortlev/kits",json=body)
     assert res.status_code==200,res.text
     kits=res.json()
-    assert {z["power"] for k in kits for z in k["components"] if z["kind"]=="Módulo"}=={600,620,650,670,710,720}
-    assert all(k["power"]>=7750 for k in kits)
+    assert {z["power"] for k in kits for z in k["components"] if z["kind"]=="Módulo"}=={600,620,650,670,710,720,735}
+    assert all(7750<=k["power"]<=12090 for k in kits)
+    assert (0,3,"380","wood") in calls
     assert (7.75,3,"380","wood") in calls
     assert (8.0,3,"380","wood") in calls
     assert all(x[1:]==(3,"380","wood") for x in calls)
@@ -627,5 +629,5 @@ def test_v403_consumption_search_accepts_other_module_sizes_below_reference(monk
     calls.clear()
     res=c.post("/api/fortlev/kits",json={**body,"consume":None})
     assert res.status_code==200,res.text
-    assert all(x[0] is not None and x[0]>=8.06 for x in calls)
-    assert {z["power"] for k in res.json() for z in k["components"] if z["kind"]=="Módulo"}=={620}
+    assert all(x[0] is not None and (x[0]==0 or x[0]>=8.06) for x in calls)
+    assert {z["power"] for k in res.json() for z in k["components"] if z["kind"]=="Módulo"}=={620,735}
