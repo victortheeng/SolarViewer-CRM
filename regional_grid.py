@@ -39,6 +39,22 @@ def municipalities(uf):
         if not isinstance(rows,list) or not rows:raise ValueError('IBGE response')
         return [{'city':x['nome'],'uf':uf,'id':str(x['id'])} for x in rows if str(x.get('id','')).isdigit() and isinstance(x.get('nome'),str)]
     return cached(('cities',uf),fetch)
+def national_municipalities():
+    try:
+        rows=load_rows()
+        if rows:return [{'city':r['city'],'uf':r['uf'],'id':str(r.get('id') or '')} for r in rows]
+    except (OSError,ValueError,KeyError):pass
+    def fetch():
+        r=httpx.get('https://servicodados.ibge.gov.br/api/v1/localidades/municipios',timeout=8)
+        r.raise_for_status()
+        data=r.json()
+        if not isinstance(data,list):raise ValueError('IBGE response')
+        result=[{'city':x['nome'],'uf':UF[str(x['id'])[:2]],'id':str(x['id'])} for x in data if str(x.get('id',''))[:2] in UF and isinstance(x.get('nome'),str)]
+        if not 5000<=len(result)<=6000:raise ValueError('IBGE incomplete dataset')
+        return result
+    return cached(('cities-national',),fetch)
+
+
 def distributor_candidates(code):
     if not code or not str(code).isdigit():return []
     def fetch():
@@ -88,6 +104,19 @@ def install(app,g):
         except (httpx.HTTPError,ValueError,KeyError,TypeError):return {'cities':[],'available':False}
         q=norm(q[:100]);matches=sorted((x for x in rows if q in norm(x['city'])),key=lambda x:norm(x['city']))
         return {'cities':matches[:100],'total':len(matches),'available':True}
+    @app.get('/api/proposal-grid/city-search')
+    def national_search(q:str='',c=Depends(g['context'])):
+        auth(c);q=norm(q[:140])
+        if len(q)<2:return {'cities':[],'matches':[],'available':True}
+        try:rows=national_municipalities()
+        except (httpx.HTTPError,ValueError,KeyError,TypeError,OSError):return {'cities':[],'matches':[],'available':False}
+        hits=[x for x in rows if q in norm(x['city'])]
+        exact=[x for x in hits if norm(x['city'])==q]
+        names={}
+        for x in sorted(hits,key=lambda x:(not norm(x['city']).startswith(q),norm(x['city']),x['uf'])):
+            names.setdefault(norm(x['city']),x['city'])
+        return {'cities':list(names.values())[:40],'matches':exact,'available':True}
+
     @app.get('/api/proposal-grid/city-state')
     def city_state(city:str,c=Depends(g['context'])):
         auth(c);q=norm(city[:140])
