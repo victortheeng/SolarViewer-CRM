@@ -400,9 +400,18 @@ with sync_playwright() as p:
  page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.dashboard-grid')
  for width in (320,360,390,412,540,541,650,768,900,1000):
   page.set_viewport_size({'width':width,'height':850})
-  selectors=['.mobile-menu','.top-search','.br-time','.logged.sv356-user']+(['.sv359-mobile-brand'] if width<=540 else ['.br-flag','.top-right .avatar'])
+  selectors=['.mobile-menu','.top-search','.br-time','.logged.sv356-user']+(['.sv359-mobile-brand'] if width<=540 else ['.br-flag'])
   for selector in selectors:
    assert page.locator('.topbar '+selector).is_visible(),(width,selector)
+  assert page.locator('.topbar .sv-account-trigger .sv-account-avatar').is_visible(),width
+  assert page.locator('.topbar [data-sv-account-toggle]').count()==1,width
+  assert page.locator('.topbar .sv-account-trigger').evaluate("e=>parseFloat(getComputedStyle(e).borderTopWidth)>0 && parseFloat(getComputedStyle(e).borderTopLeftRadius)>=20"),width
+  page.locator('.sv-account-trigger .sv-account-avatar').click()
+  assert page.locator('.sv-account-trigger').get_attribute('aria-expanded')=='true',width
+  assert page.locator('#sv-account-menu').is_visible(),width
+  assert page.locator('#sv-account-menu button').first.evaluate("e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}"),width
+  page.keyboard.press('Escape')
+  assert not page.locator('#sv-account-menu').is_visible(),width
   assert page.locator('.topbar .logged small').is_visible(),width
   assert page.locator('.topbar .br-time small').text_content()=='Brasília'
   # At a minute boundary the timer may not have refreshed yet. Require convergence.
