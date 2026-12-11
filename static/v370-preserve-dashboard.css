@@ -230,3 +230,76 @@ html[data-company-brand=true] .layout .side .brand small{color:color-mix(in srgb
 .layout.v17-collapsed .side-top .company-workspace-label{display:none!important}
 .layout .sv-crm-logo-preview{display:flex;align-items:center;justify-content:flex-start;max-width:100%;min-height:0;overflow:hidden}
 .layout .sv-crm-logo-preview .company-logo{width:auto;height:auto;max-width:min(220px,100%);max-height:72px;object-fit:contain;background:transparent;border:0;border-radius:0;box-shadow:none}
+
+
+/* V382: compact settings and theme-independent sidebar. */
+.layout[data-page=settings] .settings-grid{display:block!important;columns:2;column-gap:12px;max-width:none}
+.layout[data-page=settings] .settings-grid>section{display:inline-block;vertical-align:top;width:100%;box-sizing:border-box;break-inside:avoid;margin:0 0 12px!important;padding:16px 18px!important;height:auto!important;min-height:0!important}
+.layout[data-page=settings] .settings-grid h2{font-size:15px;margin:0 0 9px}
+.layout[data-page=settings] .settings-grid .panel-head{padding:0;margin:0 0 10px}
+.layout[data-page=settings] .settings-grid p{margin:6px 0;line-height:1.45}
+.layout[data-page=settings] .settings-grid .form{margin:10px 0 0;gap:10px}
+.layout[data-page=settings] .settings-grid .form>.btn{justify-self:start;width:auto}
+.layout[data-page=settings] .settings-grid .sv-setting-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:8px!important;margin:10px 0 0!important;align-items:stretch}
+.layout[data-page=settings] .settings-grid .sv-setting-actions>.btn{display:flex;align-items:center;justify-content:flex-start;text-align:left;white-space:normal;line-height:1.35;min-height:38px;margin:0!important;padding:9px 12px;border-radius:8px;width:100%;font-size:12px}
+.layout[data-page=settings] .appearance-section{padding:0!important;margin:0!important}
+.layout[data-page=settings] .theme-options{gap:8px}
+.layout[data-page=settings] .theme-option{min-height:60px;padding:10px 12px}
+.layout[data-page=settings] .theme-option.is-active{border-color:var(--accent);background:var(--accent-soft)}
+@media(max-width:900px){.layout[data-page=settings] .settings-grid{columns:1}}
+/* All texture assets are local and subtle; theme colors are not baked into them. */
+.layout{--sv-texture-image:none;--sv-texture-size:auto;--sv-texture-ink:rgba(119,126,145,.10);--sv-surface-texture:none}
+.layout[data-texture=noise]{--sv-texture-image:var(--v18-noise);--sv-texture-size:128px 128px;--sv-surface-texture:radial-gradient(var(--sv-texture-ink) .55px,transparent .55px)}
+.layout[data-texture=grid]{--sv-texture-image:linear-gradient(var(--sv-texture-ink) 1px,transparent 1px),linear-gradient(90deg,var(--sv-texture-ink) 1px,transparent 1px);--sv-texture-size:18px 18px;--sv-surface-texture:linear-gradient(var(--sv-texture-ink) 1px,transparent 1px),linear-gradient(90deg,var(--sv-texture-ink) 1px,transparent 1px)}
+.layout[data-texture=dots]{--sv-texture-image:radial-gradient(var(--sv-texture-ink) .65px,transparent .65px);--sv-texture-size:8px 8px;--sv-surface-texture:var(--sv-texture-image)}
+.layout[data-texture=lines]{--sv-texture-image:repeating-linear-gradient(135deg,transparent 0 7px,var(--sv-texture-ink) 7px 8px);--sv-texture-size:auto;--sv-surface-texture:var(--sv-texture-image)}
+html[data-theme=light] .layout{--sv-texture-ink:rgba(63,75,95,.065)}
+html .layout[data-texture] .main{background-image:var(--sv-texture-image)!important;background-size:var(--sv-texture-size)!important;background-repeat:repeat!important}
+html .layout[data-texture]:not([data-texture=none]) :is(.panel,.metric,.module-stat,.topbar,.kanban-col){background-image:var(--sv-surface-texture)!important;background-size:var(--sv-texture-size)!important;background-repeat:repeat!important}
+html .layout[data-texture=noise] :is(.panel,.metric,.module-stat,.topbar,.kanban-col){background-size:5px 5px!important}
+html .layout[data-texture=none] :is(.main,.panel,.metric,.module-stat,.topbar,.kanban-col){background-image:none!important}
+/* Override legacy theme-dependent sidebar palettes, but retain per-company accent. */
+html .layout[data-texture] .side,html[data-company-brand=true] .layout[data-texture] .side,html[data-company-brand=true] .layout[data-texture]:not([data-texture=grid]):not([data-texture=none]) .side{
+ --accent:var(--sv-sidebar-accent,#b394ec);--accent-rgb:var(--sv-sidebar-rgb,179,148,236);--brand-ink:var(--sv-sidebar-ink,#141019);--accent-soft:rgba(var(--accent-rgb),.12);--sv-texture-ink:rgba(220,228,242,.07);--sv-text:#e9edf3;--sv-muted:#a9b5c7;--sv-border:#ffffff19;--sv-panel:#171e28;--sv-soft:#1b2330;
+ background-color:#10151d!important;background-image:var(--sv-texture-image),linear-gradient(155deg,color-mix(in srgb,var(--accent) 17%,#10151d),#10151d 74%)!important;background-size:var(--sv-texture-size),auto!important;background-repeat:repeat,no-repeat!important;color:#e9edf3!important;border-color:#ffffff19!important
+}
+html[data-company-brand=true] .layout[data-texture=none] .side{background-image:linear-gradient(155deg,color-mix(in srgb,var(--accent) 17%,#10151d),#10151d 74%)!important}
+html .layout[data-texture] .side .v16-navbox{border-color:rgba(var(--accent-rgb),.18)!important;background:rgba(var(--accent-rgb),.035)!important}
+html .layout[data-texture] .side .v16-navbox>summary,html .layout[data-texture] .side .v16-navbox>summary span{color:color-mix(in srgb,var(--accent) 40%,#fff)!important}
+html .layout[data-texture] .side .nav-item:not(.selected),html .layout[data-texture] .side .nav-item:not(.selected) .nav-icon{color:#dce4ef!important}
+html .layout[data-texture] .side .nav-item.selected,html .layout[data-texture] .side .nav-item.selected .nav-icon{background:var(--accent)!important;color:var(--brand-ink)!important}
+html .layout[data-texture] .side-bottom{background:#10151d!important;color:#dce4ef!important;border-color:#ffffff19!important}
+html .layout[data-texture] .side-bottom small{color:#a9b5c7!important}
+.layout:not(.v17-collapsed) .side-top:has(.company-workspace-brand){height:118px;min-height:118px;flex:0 0 118px;padding:12px 16px}
+.layout:not(.v17-collapsed) .side-top .company-workspace-brand{height:94px;max-height:none;flex-direction:column;justify-content:center;align-items:center;gap:5px}
+.layout:not(.v17-collapsed) .side-top .company-workspace-brand .workspace-logo{width:100%;max-width:100%;height:73px;max-height:73px;flex:0 0 73px;justify-content:center}
+.layout:not(.v17-collapsed) .side-top .company-workspace-brand .workspace-logo .sv-workspace-logo-img{width:100%;height:100%;max-width:100%;max-height:73px;object-fit:contain;object-position:center}
+.layout:not(.v17-collapsed) .side-top .company-workspace-label small{color:#c5cedd!important;text-align:center;font-size:10px;letter-spacing:.12em;text-transform:none}
+.layout .sv-crm-logo-preview{justify-content:center;min-height:85px}
+.layout .sv-crm-logo-preview .company-logo{max-width:min(260px,100%);max-height:95px}
+.layout .side-scroll{display:flex;flex-direction:column;min-height:0}
+.layout .side-scroll>.v16-navbox{flex-shrink:0}
+.sv-side-art{margin:auto 4px 0;padding:12px 8px 0;color:var(--accent);opacity:.52;text-align:center;min-height:0;flex:1 1 144px;max-height:225px;display:flex;flex-direction:column;justify-content:center;overflow:hidden;pointer-events:none}
+.sv-side-art svg{display:block;width:100%;max-height:145px;min-height:0;flex:1 1 auto}
+.sv-side-art span{font-size:8px;letter-spacing:.15em;color:#b9c4d4;padding:6px 0;flex-shrink:0}
+.sv-art-energy{animation:sv-energy-flow 5s linear infinite}
+.sv-art-sun{animation:sv-sun-pulse 7s ease-in-out infinite;transform-origin:174px 30px}
+@keyframes sv-energy-flow{to{stroke-dashoffset:-55}}
+@keyframes sv-sun-pulse{50%{opacity:.35;transform:scale(1.07)}}
+.layout.v17-collapsed .sv-side-art,.layout .side-scroll:has(.v16-navbox[open]) .sv-side-art{display:none}
+@media(prefers-reduced-motion:reduce){.sv-art-energy,.sv-art-sun{animation:none}}
+@media(max-height:680px){.sv-side-art{display:none}}
+.sv-texture-field{border:1px solid var(--sv-border);border-radius:10px;padding:13px;margin:0;min-width:0}
+.sv-texture-field legend{padding:0 5px;font-weight:650;font-size:13px}
+.sv-texture-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px}
+.sv-texture-choice{position:relative;display:grid!important;gap:6px;cursor:pointer;align-content:start;padding:7px;border:1px solid var(--sv-border);border-radius:8px;font-size:12px;text-align:center}
+.sv-texture-choice:has(input:checked){border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);background:var(--accent-soft)}
+.sv-texture-choice input{position:absolute;top:10px;right:10px;width:15px;height:15px;accent-color:var(--accent)}
+.sv-texture-sample{display:block;height:43px;border-radius:5px;background-color:var(--sv-soft);border:1px solid var(--sv-border)}
+.sv-texture-sample[data-sample=noise]{background-image:var(--v18-noise);background-size:128px 128px}
+.sv-texture-sample[data-sample=grid]{background-image:linear-gradient(#8291a42b 1px,transparent 1px),linear-gradient(90deg,#8291a42b 1px,transparent 1px);background-size:10px 10px}
+.sv-texture-sample[data-sample=dots]{background-image:radial-gradient(#8291a466 .7px,transparent .7px);background-size:6px 6px}
+.sv-texture-sample[data-sample=lines]{background-image:repeating-linear-gradient(135deg,transparent 0 6px,#8291a42b 6px 7px)}
+html .layout[data-page=leads] .sv-lead-command>.sv-lead-agenda,html[data-company-brand=true] .layout[data-page=leads] .sv-lead-command>.sv-lead-agenda{background:var(--accent)!important;color:var(--brand-ink,#161019)!important;border:1px solid var(--accent)!important;font-weight:700;gap:9px;box-shadow:0 3px 10px rgba(var(--accent-rgb),.16)}
+.layout[data-page=leads] .sv-lead-agenda::before{display:none!important}
+.layout[data-page=leads] .sv-lead-agenda:hover{filter:brightness(1.08)}
