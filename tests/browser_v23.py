@@ -506,8 +506,8 @@ with sync_playwright() as p:
  branded.locator('#auth-form [name=password]').fill('S3nhasupersegura2026!')
  branded.locator('#auth-form [type=submit]').click()
  branded.wait_for_selector('.sv-nova-hero')
- response=branded.evaluate("""async logo=>{const r=await fetch('/api/v16/brand',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({useBrandColor:true,crmColor:'#e99b20',crmSecondaryColor:'#4c709b',crmLogo:logo})});return r.status}""",base64.b64encode(logo_buffer.getvalue()).decode())
- assert response==200,response
+ response=branded.evaluate("""async logo=>{const me=await (await fetch('/api/auth/me')).json();const r=await fetch('/api/v16/brand',{method:'POST',headers:{'Content-Type':'application/json','x-csrf-token':me.csrf},body:JSON.stringify({useBrandColor:true,crmColor:'#e99b20',crmSecondaryColor:'#4c709b',crmLogo:logo})});return {status:r.status,body:await r.json()}}""",base64.b64encode(logo_buffer.getvalue()).decode())
+ assert response['status']==200,response
  branded.evaluate("location.hash='/settings'")
  branded.wait_for_selector('.sv-workspace-logo-img')
  branded.wait_for_function("document.querySelector('.sv-workspace-logo-img')?.naturalWidth>0")
