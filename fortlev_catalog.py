@@ -279,6 +279,40 @@ def surface_module_compatible(surface,kit):
     excluded={ident(x) for x in (surface.get("incompatibilities") or []) if ident(x)}
     return not any(x["id"] in excluded for x in kit["components"] if x["kind"]=="Módulo")
 
+def component_watts(c):
+    from proposal_policy import brand_category
+    value=numeric(c.get('power'),True)
+    if value is not None:return value
+    name=str(c.get('name') or '')
+    if brand_category(c) in ('inverter','micro'):
+        match=re.search(r'(?<![\d.,])(\d+(?:[.,]\d+)?)\s*(kw|kva|k|w)\b',name,re.I)
+        if match:
+            value=float(match.group(1).replace(',','.'))
+            return value*(1000 if match.group(2).lower() in ('kw','k') else 1) if match.group(2).lower()!='kva' else None
+    else:
+        match=re.search(r'(?<!\d)(\d{3,4}(?:[.,]\d+)?)\s*(?:wp?|watts?)\b',name,re.I)
+        if match:return float(match.group(1).replace(',','.'))
+    return None
+
+def kit_dc_screen(kit):
+    """Commercial aggregate DC/AC ceiling; not a string or MPPT calculation."""
+    from proposal_policy import brand_category
+    components=kit.get('components') or kit.get('kitComponents') or []
+    modules=[c for c in components if brand_category(c)=='module']
+    inverters=[c for c in components if brand_category(c) in ('inverter','micro')]
+    if not modules or not inverters:return 'unknown'
+    def watts(c):return component_watts(c)
+    known_modules=all(watts(c) is not None for c in modules)
+    dc=sum(watts(c)*c.get('quantity',1) for c in modules) if known_modules else numeric(kit.get('power'),True)
+    if dc is None:return 'unknown'
+    limits=[]
+    for c in inverters:
+        nominal=watts(c);manufacturer=numeric(c.get('maxPvPower'),True)
+        if nominal is None:return 'unknown'
+        limit=min(nominal*1.5,manufacturer) if manufacturer is not None else nominal*1.5
+        limits.append(limit*c.get('quantity',1))
+    return 'exceeds' if dc>sum(limits)+1e-6 else 'ok'
+
 def high_power_module(c):
     from proposal_policy import brand_category
     if brand_category(c)!='module':return False
@@ -299,7 +333,7 @@ def kit_electrical_compatible(kit,phase,voltage):
         if volts and str(voltage) not in {str(x) for x in volts}:return False
     if any(high_power_module(c) for c in components):
         if phase!=3 and not (inverters and all(brand_category(c)=='micro' for c in inverters)):return False
-    return True
+    return kit_dc_screen(kit)!='exceeds'
 
 def kit_candidate(order,catalog_images=None):
     catalog_images=catalog_images or {}
@@ -321,6 +355,8 @@ def kit_candidate(order,catalog_images=None):
         if component['kind']=='Inversor':
             component['phases']=output.get('ac_phases') or []
             component['voltages']=output.get('ac_nominal_voltages') or []
+            component['power']=numeric(output.get('nominal_power'),True) or numeric(tech.get('catalog_power'),True)
+            component['maxPvPower']=numeric(obj(tech.get('input')).get('max_pv_power'),True)
         elif component['kind']=='Módulo':
             component['power']=numeric(obj(tech.get('stc')).get('p_max'),True)
     photos=[]
@@ -682,6 +718,7 @@ def install(app,g):
                 if p is None:rejected_as('format');continue
                 raw_watts.update(module_watts(p))
                 if not allowed_brand(p,policy.excludedBrands):rejected_as('brand');continue
+                if kit_dc_screen(p)=='exceeds':rejected_as('dc_ac_limit');continue
                 if not kit_electrical_compatible(p,body.phase,body.voltage):rejected_as('electrical');continue
                 if s and not surface_module_compatible(s,p):rejected_as('structure');continue
                 if not kit_meets_consumption(p,body.consume):rejected_as('consumption');continue
@@ -713,6 +750,7 @@ def install(app,g):
             if p is None or not allowed_brand(p,policy.excludedBrands) or not kit_electrical_compatible(p,body.phase,body.voltage) or (selected_surface and not surface_module_compatible(selected_surface,p)):continue
             if not kit_meets_consumption(p,body.consume):continue
             p.update(id="ftk-"+uuid.uuid4().hex,expiresAt=time.time()+900,selection=body.model_dump(),requestedPower=body.power,queryPower=effective_power,alternativePower=effective_power!=body.power,surfaceName=selected_surface["name"] if selected_surface else None,resolvedSurface=ident(selected_surface) or None,roofGroup=group)
+            p['dcSizingStatus']=kit_dc_screen(p)
             if body.comparison:
                 _,sale,*_=commercial_cash_totals(cent(p['price']),p['panels'],roof,rules,commission,Decimal(0),False,0)
                 p['salePrice']=float(sale)
