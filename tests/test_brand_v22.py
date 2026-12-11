@@ -74,3 +74,32 @@ def test_sidebar_palette_is_validated_and_company_scoped():
     assert c.post('/api/v16/brand',json={'crmSidebarMode':'invalid'}).status_code==422
     assert c.post('/api/v16/brand',json={'crmSidebarStart':'bad'}).status_code==422
     assert c.post('/api/v16/brand',json={'pdfTitle':'Oferta'}).json()['crmSidebarMode']=='custom'
+
+
+def test_external_service_document_is_independent_and_shareable():
+    c,_,_=account();other,_,_=account()
+    services=[{'name':'Lavagem de placas solares','unit':'placa','price':20,'active':True}]
+    assert c.put('/api/proposal-policy/services',json=services).status_code==200
+    before=c.get('/api/r/leads').json()
+    body={'name':'Carlos da Silva','company':'Parceiro externo','services':[{'name':services[0]['name'],'quantity':10}],'paymentTerms':'Pix após execução','notes':'Limpeza de módulos'}
+    created=c.post('/api/v17/service-proposals',json=body)
+    assert created.status_code==201,created.text
+    q=created.json();assert q['price']==200 and q['path'].endswith('.pdf')
+    assert c.get('/api/r/leads').json()==before
+    rows=c.get('/api/r/proposals',params={'proposalFilter':'services'}).json()
+    assert any(x['id']==q['id'] and x['externalService'] and 'Carlos da Silva' in x['clientName'] for x in rows)
+    metrics=c.get('/api/module-summary/proposals').json()['metrics']
+    assert any(x['label']=='Serviços avulsos' for x in metrics)
+    public=other.get(q['path'])
+    assert public.status_code==200 and public.headers['content-type'].startswith('application/pdf'),public.text[:100] if public.status_code!=200 else ''
+    txt=' '.join(p.extract_text() for p in PdfReader(BytesIO(public.content)).pages)
+    for term in ('Carlos da Silva','Lavagem de placas solares','200,00','Pix após execução'):assert term in txt
+    assert 'Geração mensal' not in txt
+    assert other.post('/api/v17/service-proposals/'+q['id']+'/link',json={}).status_code==404
+    assert c.get('/api/v17/quotes/'+q['id']).json()['externalService']
+    assert c.post('/api/v17/quotes/'+q['id']+'/sold',json={}).status_code==409
+    assert c.patch('/api/r/proposals/'+q['id'],json={'data':{'status':'Aprovada'}}).status_code==409
+    new=c.post('/api/v17/service-proposals/'+q['id']+'/link',json={})
+    assert new.status_code==200
+    assert other.get(new.json()['path']).content==public.content
+    assert other.get(q['path']).status_code==200
