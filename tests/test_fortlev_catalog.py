@@ -511,3 +511,75 @@ def test_v401_comparison_keeps_candidates_beyond_first_six(monkeypatch):
         assert Decimal(str(saved["customerTotal"]))==expected
         if mode=="finance":assert Decimal(str(saved["financeOfferTotal"]))==expected
 
+
+
+def test_v402_comparison_aggregates_all_power_and_roof_variants(monkeypatch):
+    from helpers_v5 import test_account as account
+    from test_v17 import record
+    from fortlev_catalog import PartnerAPI
+    c,oid,_=account()
+    monkeypatch.setenv("FORTLEV_ORG_ID",oid)
+    monkeypatch.setenv("FORTLEV_USERNAME","fake")
+    monkeypatch.setenv("FORTLEV_PASSWORD","fake")
+    def pages(self,path,params=None):
+        return [{"id":"w2","name":"Fibrocimento Madeira 200 mm"},{"id":"w3","name":"Fibrocimento Madeira 300 mm"},{"id":"m","name":"Fibrocimento Metal 200 mm"}] if path=="/surface/" else []
+    def order(watts,phase,voltage,price=8000,variant=""):
+        return {"final_price":price,"reference":"ref-"+str(watts)+variant,"pv_kits":[{"power":round(14*watts/1000,3),"pv_kit_components":[{"component":{"id":"module-"+str(watts),"name":"Painel "+str(watts)+" Wp","family":"module","tech_data":{"stc":{"p_max":watts}}},"quantity":14},{"component":{"id":"inv-"+str(phase),"name":"Inversor "+str(phase),"family":"inverter","tech_data":{"output":{"ac_phases":[phase],"ac_nominal_voltages":[int(voltage)]}}},"quantity":1}]}]}
+    calls=[]
+    def candidates(self,power,phase,voltage,city,surface,**kw):
+        calls.append((power,phase,voltage,surface,kw.get("consume")))
+        if power is None:return [order(650,phase,voltage,7800)]
+        if surface=="w3":return [order(620,phase,voltage,7500,"-cheap"),order(715,phase,voltage,7900)]
+        if power==8.06:return [order(600,phase,voltage),order(620,phase,voltage)]
+        return [order(620,phase,voltage),order(690,phase,voltage,7600),order(735,phase,voltage,7700)]
+    monkeypatch.setattr(PartnerAPI,"pages",pages)
+    monkeypatch.setattr(PartnerAPI,"candidates",candidates)
+    body={"power":8.06,"consume":1000,"phase":3,"voltage":"380","city":"","surface":"group:fibro-madeira","system":"On-grid","comparison":True,"roofType":"Fibrocimento"}
+    def powers(kits):return {z["power"] for k in kits for z in k["components"] if z["kind"]=="Módulo"}
+    res=c.post("/api/fortlev/kits",json=body)
+    assert res.status_code==200,res.text
+    kits=res.json()
+    assert powers(kits)=={600,620,650,690,715,735}
+    assert len(kits)==6
+    assert [k["salePrice"] for k in kits]==sorted(k["salePrice"] for k in kits)
+    assert {x[3] for x in calls}=={"w2","w3"}
+    assert all(x[1:3]==(3,"380") for x in calls)
+    assert any(x[0] is None and x[4]==1000 for x in calls)
+    best620=next(k for k in kits if 620 in powers([k]))
+    assert best620["price"]==7500 and best620["resolvedSurface"]=="w3"
+    assert best620["fortlevReference"]=="ref-620-cheap"
+    selected=next(k for k in kits if 735 in powers([k]))
+    lead=record(c,"leads",{"name":"Cliente V402"})
+    quote={"leadId":lead,"kwp":8.06,"consumption":1000,"sizingMode":"kwh","commercialVersion":2,"pricingMode":"cash","phases":"Trifásico 220/380 V","systemType":"On-grid","deliveryCity":"","roofType":"Fibrocimento","fortlevSurface":body["surface"],"items":[{"equipmentId":selected["id"],"quantity":1}]}
+    res=c.post("/api/v17/quotes",json=quote)
+    assert res.status_code==201,res.text
+    saved=c.get("/api/v17/quotes/"+res.json()["id"]).json()
+    assert saved["items"][0]["fortlevResolvedSurface"]=="w2"
+    calls.clear()
+    res=c.post("/api/fortlev/kits",json={**body,"phase":1,"voltage":"220"})
+    assert res.status_code==200,res.text
+    assert powers(res.json())=={600,620,650,690}
+    assert all(x[1:3]==(1,"220") for x in calls)
+    calls.clear()
+    res=c.post("/api/fortlev/kits",json={**body,"comparison":False})
+    assert res.status_code==200,res.text
+    assert powers(res.json())=={600,620}
+    assert len(calls)==1
+
+def test_v402_partial_supplier_search_does_not_claim_full_availability(monkeypatch):
+    from helpers_v5 import test_account as account
+    from fortlev_catalog import PartnerAPI
+    from fastapi import HTTPException
+    c,oid,_=account()
+    monkeypatch.setenv("FORTLEV_ORG_ID",oid)
+    monkeypatch.setenv("FORTLEV_USERNAME","fake")
+    monkeypatch.setenv("FORTLEV_PASSWORD","fake")
+    monkeypatch.setattr(PartnerAPI,"pages",lambda *a,**kw:[])
+    def candidates(self,power,phase,voltage,city,surface,**kw):
+        if power!=8.06:raise HTTPException(502,"Consulta adicional indisponível")
+        return [{"final_price":8000,"pv_kits":[{"power":8.06,"pv_kit_components":[{"component":{"id":"mod","name":"Painel 620 Wp","family":"module"},"quantity":13},{"component":{"id":"inv","name":"Inversor","family":"inverter"},"quantity":1}]}]}]
+    monkeypatch.setattr(PartnerAPI,"candidates",candidates)
+    body={"power":8.06,"consume":1000,"phase":1,"voltage":"220","system":"On-grid","comparison":True}
+    res=c.post("/api/fortlev/kits",json=body)
+    assert res.status_code==200,res.text
+    assert len(res.json())==1 and res.json()[0]["comparisonPartial"] is True
