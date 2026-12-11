@@ -755,3 +755,38 @@ def test_v405_company_overload_config_and_manufacturer_limit(monkeypatch):
     assert "overload" in res.text
     other,_,_=account()
     assert other.get("/api/proposal-policy").json()["maxOverloadPct"]==50
+
+
+def test_v406_kit_power_must_match_module_composition():
+    from fortlev_catalog import kit_candidate
+    order={"final_price":7000,"pv_kits":[{"power":12.4,"pv_kit_components":[{"component":{"id":"m","name":"Ronma 620 Wp","family":"module","tech_data":{"stc":{"p_max":620}}},"quantity":20},{"component":{"id":"i","name":"Inversor 10 kW","family":"inverter"},"quantity":1}]}]}
+    kit=kit_candidate(order)
+    assert kit["power"]==12400 and kit["panels"]==20
+    order["pv_kits"][0]["power"]=13.02
+    assert kit_candidate(order) is None
+    order["pv_kits"][0]["power"]=12.405
+    assert kit_candidate(order)["power"]==12400
+
+
+def test_v406_all_comparison_requests_respect_target_range_and_price(monkeypatch):
+    from helpers_v5 import test_account as account
+    from fortlev_catalog import PartnerAPI
+    c,oid,_=account()
+    monkeypatch.setenv("FORTLEV_ORG_ID",oid)
+    monkeypatch.setenv("FORTLEV_USERNAME","fake")
+    monkeypatch.setenv("FORTLEV_PASSWORD","fake")
+    monkeypatch.setattr(PartnerAPI,"pages",lambda *a,**kw:[])
+    def order(w,n,inv,price):
+        return {"final_price":price,"pv_kits":[{"power":w*n/1000,"pv_kit_components":[{"component":{"id":"mod-"+str(w),"name":"Painel "+str(w)+" Wp","family":"module"},"quantity":n},{"component":{"id":"inv-"+str(inv),"name":"Inversor "+str(inv/1000)+" kW","family":"inverter","tech_data":{"output":{"nominal_power":inv,"ac_phases":[3],"ac_nominal_voltages":[380]}}},"quantity":1}]}]}
+    monkeypatch.setattr(PartnerAPI,"candidates",lambda *a,**kw:[order(620,19,10000,10000),order(650,19,10000,10500),order(620,18,10000,9000),order(620,40,25000,8000),order(620,19,3000,7000)])
+    body={"power":11.78,"consume":1500,"phase":3,"voltage":"380","system":"On-grid","comparison":True,"roofType":"Fibrocimento"}
+    r=c.post("/api/fortlev/kits",json=body)
+    assert r.status_code==200,r.text
+    kits=r.json()
+    assert {k["power"] for k in kits}=={11780,12350}
+    for k in kits:
+        assert k["dcSizingStatus"]=="ok"
+        assert abs(k["dcAcRatio"]-k["power"]/10000)<1e-9
+        preview=c.post("/api/v17/price-preview",json={"items":[{"equipmentId":k["id"],"quantity":1}],"roofType":"Fibrocimento"})
+        assert preview.status_code==200,preview.text
+        assert preview.json()["price"]==k["salePrice"]

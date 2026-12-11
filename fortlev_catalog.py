@@ -375,6 +375,12 @@ def kit_candidate(order,catalog_images=None,catalog_specs=None):
         watts=power*1000/sum(c['quantity'] for c in modules)
         if 100<=watts<=1000 and abs(watts-round(watts))<1e-6:
             for c in modules:c['power']=round(watts);c['powerSource']='kit_total'
+    # Verify the advertised kit power against the actual module composition.
+    # Allow only 10 W for rounding of the supplier's kWp field.
+    if all(component_watts(c) is not None for c in modules):
+        actual_watts=sum(component_watts(c)*c['quantity'] for c in modules)
+        if abs(actual_watts-power*1000)>10+1e-6:return None
+        power=actual_watts/1000
     photos=[]
     for kind,label in (("Inversor","Foto do inversor"),("Módulo","Foto do módulo")):
         photos.extend((x["imageUrl"],label) for x in components if x["kind"]==kind and x["imageUrl"])
@@ -712,6 +718,19 @@ def install(app,g):
                     catalog_specs[ident(component)]={**prior,**{k:v for k,v in product.items() if v not in (None,'',[],{})}}
             except HTTPException:
                 logging.getLogger("fortlev").warning("Fortlev component specs unavailable; using order metadata")
+        if body.comparison:
+            # Probe distinct minimum system powers for actual catalog modules.
+            # No invented module IDs or unsupported supplier request fields.
+            # Bound extra requests per roof to avoid overwhelming the supplier.
+            from proposal_policy import brand_category
+            extra=set()
+            for spec in catalog_specs.values():
+                if brand_category(spec)!='module' or not allowed_brand(spec,policy.excludedBrands):continue
+                w=component_watts(spec)
+                if w is None or not 100<=w<=1000:continue
+                candidate=round(math.ceil(catalog_min/w-1e-10)*w/1000,3)
+                if catalog_min-1e-6<=candidate*1000<=catalog_max+1e-6 and candidate not in targets:extra.add(candidate)
+            targets.extend(sorted(extra,key=lambda t:(abs(t-catalog_min/1000),t))[:4])
         catalog_images={cid:p['imageUrl'] for cid,p in catalog_specs.items() if p.get('imageUrl')}
         batches=[];failures=[];raw_count=0
         def query_one(target,surface):
@@ -761,7 +780,7 @@ def install(app,g):
                 if not kit_electrical_compatible(p,body.phase,body.voltage,policy.maxOverloadPct):rejected_as('electrical');continue
                 if s and not surface_module_compatible(s,p):rejected_as('structure');continue
                 if not kit_meets_consumption(p,body.consume):rejected_as('consumption');continue
-                if target==0 and not catalog_min-1e-6<=p['power']<=catalog_max+1e-6:rejected_as('catalog_size');continue
+                if body.comparison and not catalog_min-1e-6<=p['power']<=catalog_max+1e-6:rejected_as('catalog_size');continue
                 if body.power is not None and target!=body.power and p["power"]<body.power*1000 and not (body.comparison and body.consume is not None):rejected_as('power');continue
                 valid.append(order);accepted_watts.update(module_watts(p))
                 if kit_dc_screen(p,policy.maxOverloadPct)=='unknown':unknown_dc+=1
@@ -787,6 +806,11 @@ def install(app,g):
             if not kit_meets_consumption(p,body.consume):continue
             p.update(id="ftk-"+uuid.uuid4().hex,expiresAt=time.time()+900,selection=body.model_dump(),requestedPower=body.power,queryPower=effective_power,alternativePower=effective_power!=body.power,surfaceName=selected_surface["name"] if selected_surface else None,resolvedSurface=ident(selected_surface) or None,roofGroup=group)
             p['dcSizingStatus']=kit_dc_screen(p,policy.maxOverloadPct)
+            from proposal_policy import brand_category
+            inv=[c for c in p['components'] if brand_category(c) in ('inverter','micro')]
+            if inv and all(component_watts(c) is not None for c in inv):
+                nominal=sum(component_watts(c)*c['quantity'] for c in inv)
+                if nominal>0:p['dcAcRatio']=p['power']/nominal
             p['maxOverloadPct']=policy.maxOverloadPct
             if body.comparison:
                 _,sale,*_=commercial_cash_totals(cent(p['price']),p['panels'],roof,rules,commission,Decimal(0),False,0)
