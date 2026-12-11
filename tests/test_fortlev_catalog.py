@@ -440,3 +440,26 @@ def test_kit_electrical_commercial_filter():
     kit['components'][1]['name']='Módulo 620 Wp'
     assert kit_electrical_compatible(kit,1,'220')
     assert not kit_electrical_compatible(kit,3,'380')
+
+
+def test_consumption_kit_never_below_requested_generation(monkeypatch):
+    from helpers_v5 import test_account as account
+    from fortlev_catalog import PartnerAPI, kit_meets_consumption
+    c,oid,_=account()
+    monkeypatch.setenv("FORTLEV_ORG_ID",oid)
+    monkeypatch.setenv("FORTLEV_USERNAME","fake")
+    monkeypatch.setenv("FORTLEV_PASSWORD","fake")
+    def order(n):
+        return {"final_price":1000*n,"pv_kits":[{"power":round(n*.62,3),"pv_kit_components":[{"component":{"id":"mod","name":"Painel 620 Wp","family":"module"},"quantity":n},{"component":{"id":"inv","name":"Inversor","family":"inverter"},"quantity":1}]}]}
+    monkeypatch.setattr(PartnerAPI,"pages",lambda *a,**kw:[])
+    monkeypatch.setattr(PartnerAPI,"candidates",lambda *a,**kw:[order(12),order(13)])
+    body={"power":8.06,"consume":1000,"phase":1,"voltage":"220","city":"","surface":"","system":"On-grid"}
+    res=c.post("/api/fortlev/kits",json=body)
+    assert res.status_code==200,res.text
+    assert [k["panels"] for k in res.json()]==[13]
+    assert not kit_meets_consumption({"power":7440},1000)
+    assert kit_meets_consumption({"power":8060},1000)
+    assert kit_meets_consumption({"power":7440},960)
+    assert not kit_meets_consumption({"power":7440},960.01)
+    monkeypatch.setattr(PartnerAPI,"candidates",lambda *a,**kw:[order(12)])
+    assert c.post("/api/fortlev/kits",json=body).json()==[]

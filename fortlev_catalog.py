@@ -349,6 +349,11 @@ class KitRequest(BaseModel):
         if self.power is None and self.consume is None:raise ValueError("Informe potência alvo ou consumo mensal.")
         return self
 
+def kit_meets_consumption(candidate, consume):
+    # Commercial reference: 620 Wp corresponds to 80 kWh/month.
+    return consume is None or float(candidate['power']) / 620 * 80 + 1e-8 >= float(consume)
+
+
 def matches_sizing(selection,mode,power,consume):
     if mode=="kwh":return selection.get("consume") is not None and abs(selection["consume"]-consume)<1e-6 and (selection.get("power") is None or abs(selection["power"]-power)<1e-6)
     return selection.get("power") is not None and abs(selection["power"]-power)<1e-6
@@ -583,7 +588,7 @@ def install(app,g):
             sid=ident(s);count=0;status="unknown"
             try:
                 orders=query_kits(a,body.power,body.phase,body.voltage,city_id,sid,body.consume)
-                count=sum(1 for o in orders if isinstance(o,dict) and (p:=kit_candidate(o)) and surface_module_compatible(s,p))
+                count=sum(1 for o in orders if isinstance(o,dict) and (p:=kit_candidate(o)) and surface_module_compatible(s,p) and kit_meets_consumption(p,body.consume))
                 status="compatible" if count else "no_match"
             except SurfaceRejected:status="rejected"
             except HTTPException as err:
@@ -613,6 +618,9 @@ def install(app,g):
         targets=[body.power]
         if body.power is not None:
             targets.extend(t for t in sorted({round(math.ceil(body.power*2)/2,2),round(math.ceil(body.power*1.25*2)/2,2)}) if body.power<t<=min(1000,body.power*1.5))
+        elif body.consume is not None:
+            minimum=round(math.ceil(body.consume/80)*.62,3)
+            targets.extend(t for t in sorted({minimum,round(math.ceil(minimum*1.25*2)/2,2)}) if 0<t<=1000)
         for target in targets:
             for s in choices:
                 try:
@@ -625,7 +633,8 @@ def install(app,g):
                     if not isinstance(order,dict):continue
                     p=kit_candidate(order)
                     if p is None or not allowed_brand(p,policy.excludedBrands) or not kit_electrical_compatible(p,body.phase,body.voltage) or (s and not surface_module_compatible(s,p)):continue
-                    if target!=body.power and p["power"]<body.power*1000:continue
+                    if not kit_meets_consumption(p,body.consume):continue
+                    if body.power is not None and target!=body.power and p["power"]<body.power*1000:continue
                     valid.append(order)
                 if valid:
                     orders=valid;selected_surface=s;effective_power=target;break
@@ -643,6 +652,7 @@ def install(app,g):
             if len(result)>=6:break
             p=kit_candidate(order,catalog_images)
             if p is None or not allowed_brand(p,policy.excludedBrands) or not kit_electrical_compatible(p,body.phase,body.voltage) or (selected_surface and not surface_module_compatible(selected_surface,p)):continue
+            if not kit_meets_consumption(p,body.consume):continue
             p.update(id="ftk-"+uuid.uuid4().hex,expiresAt=time.time()+900,selection=body.model_dump(),requestedPower=body.power,queryPower=effective_power,alternativePower=effective_power!=body.power,surfaceName=selected_surface["name"] if selected_surface else None,resolvedSurface=ident(selected_surface) or None,roofGroup=group)
             d.add(Candidate(id=p["id"],org_id=u.org_id,body=json.dumps(p,ensure_ascii=False)));result.append(p)
         result.sort(key=lambda x:x['price'])

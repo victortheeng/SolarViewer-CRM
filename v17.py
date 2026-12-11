@@ -498,6 +498,8 @@ def install(app,g):
             watts=sum(D(i.get('power') or 0)*i['quantity'] for i in items if 'modulo' in str(i['kind']).lower() or 'módulo' in str(i['kind']).lower() or 'painel' in str(i['kind']).lower())
             if fortlev_power is not None:body.kwp=fortlev_power+float(watts/1000)
             elif watts>0:body.kwp=float(watts/1000)
+            if not service_only and body.sizingMode=='kwh' and ((fortlev_power or 0)+float(watts/1000))*80/.62+1e-8<body.consumption:
+                raise HTTPException(422,'Geração estimada abaixo do consumo solicitado. Selecione mais placas ou um kit maior.')
             if panels:body.installationArea=estimate_area(panels)
             if body.sizingMode=='kwp':body.consumption=estimate_generation(body.kwp)
             breakdown={'material':float(total),'infrastructure':float(infra),'engineering':float(engineering),'logistics':float(logistics),'tax':float(tax_value),'commission':float(commission_value),'basePrice':float(base),'netProfit':float(price-cost),'taxBase':rules.taxBase}
