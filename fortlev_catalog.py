@@ -623,28 +623,45 @@ def install(app,g):
         elif body.consume is not None:
             minimum=round(math.ceil(body.consume/80)*.62,3)
             targets.extend(t for t in sorted({minimum,round(math.ceil(minimum*1.25*2)/2,2)}) if 0<t<=1000)
+        # Comparison explores every allowed sizing/roof combination, not just
+        # the first nonempty answer. Keep the legacy single-search contract.
+        if body.comparison and body.consume is not None and None not in targets:
+            targets.append(None)
+        if body.comparison and body.power is not None:
+            intermediate=round(math.ceil(body.power*1.1*2)/2,2)
+            if body.power<intermediate<=min(1000,body.power*1.5) and intermediate not in targets:
+                targets.append(intermediate)
+        batches=[];failures=[];raw_count=0
+        def query_one(target,surface):
+            return query_kits(a,target,body.phase,body.voltage,city_id,ident(surface) or None,body.consume)
         for target in targets:
             for s in choices:
                 try:
-                    raw_orders=query_kits(a,target,body.phase,body.voltage,city_id,ident(s) or None,body.consume)
+                    raw_orders=query_one(target,s)
                 except SurfaceRejected:
                     if not group:raise
                     rejected=True;continue
+                except HTTPException as exc:
+                    if not body.comparison:raise
+                    failures.append(exc);continue
+                raw_count+=len(raw_orders)
                 valid=[]
                 for order in raw_orders:
                     if not isinstance(order,dict):continue
                     p=kit_candidate(order)
                     if p is None or not allowed_brand(p,policy.excludedBrands) or not kit_electrical_compatible(p,body.phase,body.voltage) or (s and not surface_module_compatible(s,p)):continue
                     if not kit_meets_consumption(p,body.consume):continue
-                    if body.power is not None and target!=body.power and p["power"]<body.power*1000:continue
+                    if body.power is not None and target!=body.power and p["power"]<body.power*1000 and not (body.comparison and target is None and body.consume is not None):continue
                     valid.append(order)
                 if valid:
-                    orders=valid;selected_surface=s;effective_power=target;break
-            if orders:break
-        if not orders and rejected and group:
+                    batches.extend((order,s,target) for order in valid)
+                    if not body.comparison:
+                        orders=valid;selected_surface=s;effective_power=target;break
+            if orders and not body.comparison:break
+        if body.comparison and not batches and failures:raise failures[0]
+        if not batches and rejected and group:
             logging.getLogger("fortlev").warning("Fortlev grouped roof yielded no compatible kit: group=%s",group)
-        if not isinstance(orders,list):raise HTTPException(502,"Resposta de kits inesperada.")
-        result=[]
+        result=[];unique={}
         catalog_images={}
         # Cached catalog belongs to this organization; image matching is by component ID.
         for key,entry in list(cache.items()):
@@ -655,7 +672,7 @@ def install(app,g):
         rules=g['v236_quote_rules'](d,u.org_id) if body.comparison else None
         commission=g['v23_prefs'](d,u.org_id).commissionPct if body.comparison else 0
         roof=ROOF_GROUPS[group][1] if group else body.roofType
-        for order in sorted((o for o in orders if isinstance(o,dict)),key=lambda o:numeric(o.get('final_price'),True) or float('inf')):
+        for order,selected_surface,effective_power in sorted(batches,key=lambda row:numeric(row[0].get('final_price'),True) or float('inf')):
             if not body.comparison and len(result)>=6:break
             p=kit_candidate(order,catalog_images)
             if p is None or not allowed_brand(p,policy.excludedBrands) or not kit_electrical_compatible(p,body.phase,body.voltage) or (selected_surface and not surface_module_compatible(selected_surface,p)):continue
@@ -664,9 +681,23 @@ def install(app,g):
             if body.comparison:
                 _,sale,*_=commercial_cash_totals(cent(p['price']),p['panels'],roof,rules,commission,Decimal(0),False,0)
                 p['salePrice']=float(sale)
-            d.add(Candidate(id=p["id"],org_id=u.org_id,body=json.dumps(p,ensure_ascii=False)));result.append(p)
+            if body.comparison:
+                # Identical component quantities are the same kit even when
+                # returned by multiple power requests. Retain the cheapest
+                # official order and its actual compatible roof selection.
+                quantities={}
+                for component in p['components']:
+                    cid=component['id'];quantities[cid]=quantities.get(cid,0)+component['quantity']
+                signature=(round(p['power'],3),tuple(sorted(quantities.items())))
+                previous=unique.get(signature)
+                if previous is None or p['salePrice']<previous['salePrice']:
+                    p['comparisonPartial']=bool(failures)
+                    unique[signature]=p
+            else:result.append(p)
+        if body.comparison:result=list(unique.values())
         result.sort(key=lambda x:x['salePrice'] if body.comparison else x['price'])
-        d.commit();logging.getLogger("fortlev").warning("Fortlev kit generation: returned=%d normalized=%d",len(orders),len(result));return result if g['sv351_can_cost'](u) else g['sv351_redact'](result,True)
+        for p in result:d.add(Candidate(id=p["id"],org_id=u.org_id,body=json.dumps(p,ensure_ascii=False)))
+        d.commit();logging.getLogger("fortlev").warning("Fortlev kit generation: phase=%s requests=%d returned=%d normalized=%d incomplete=%d",body.phase,len(targets)*len(choices) if body.comparison else 1,raw_count,len(result),len(failures));return result if g['sv351_can_cost'](u) else g['sv351_redact'](result,True)
     @app.post("/api/fortlev/import-catalog")
     async def import_catalog(supplier:str=Form(...),file:UploadFile=File(...),c=Depends(ctx)):
         d,u,_=c;g["write_kind"]("equipment",u);g["write_kind"]("suppliers",u)
