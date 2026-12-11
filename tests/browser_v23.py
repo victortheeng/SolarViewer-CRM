@@ -140,7 +140,18 @@ with sync_playwright() as p:
  with server.SessionLocal() as d:
   d.add(server.Record(org_id=oid,kind='tasks',body=json.dumps({'title':'Pendência do navegador','due':server.business_day(),'assignedTo':'Vendedor navegador'})));d.commit()
  page.locator('.topbar .logged [data-act=notif]').click();page.wait_for_selector('.sv354-inbox');assert page.locator('.sv354-filters').is_visible();assert 'Toda a empresa' in page.locator('.sv354-inbox-head').text_content();page.wait_for_selector('.sv354-notice:has-text("Pendência do navegador")');assert '1 pendência' in page.locator('.topbar .logged [data-sv273-notif]').text_content()
- page.locator('.sv354-notice:has-text("Pendência do navegador") [data-sv354-read]').click();page.wait_for_selector('.sv354-notice:not(.unread):has-text("Pendência do navegador")');assert '1 pendência' in page.locator('.topbar .logged [data-sv273-notif]').text_content();page.locator('#modal [data-act=close]').click()
+ # Delay the actual read request so closing the dialog races with its completion.
+ page.evaluate("""()=>{const original=window.fetch;window.fetch=(...args)=>{const url=String(args[0]?.url||args[0]);if(!url.includes('/api/notifications/read'))return original(...args);window.fetch=original;return new Promise((resolve,reject)=>{window.__svReleaseRead=()=>original(...args).then(resolve,reject)})}}""")
+ page.locator('.sv354-notice:has-text("Pendência do navegador") [data-sv354-read]').click()
+ page.wait_for_function("typeof window.__svReleaseRead==='function'")
+ page.locator('#modal [data-act=close]').click()
+ page.evaluate("window.__svReleaseRead()")
+ page.wait_for_function("()=>sv354Notices?.items.some(x=>x.title==='Pendência do navegador'&&x.read)")
+ assert page.locator('.sv354-inbox').count()==0
+ page.locator('.topbar .logged [data-act=notif]').click()
+ page.wait_for_selector('.sv354-notice:not(.unread):has-text("Pendência do navegador")')
+ assert '1 pendência' in page.locator('.topbar .logged [data-sv273-notif]').text_content()
+ page.locator('#modal [data-act=close]').click()
  assert page.locator('.sv354-inbox').count()==0
  page.evaluate("location.hash='/settings'");page.wait_for_selector('.settings-grid');assert not page.get_by_text('Testar e ativar confetes',exact=False).count()
  assert page.locator('[data-act=set-accent]').count()==0
