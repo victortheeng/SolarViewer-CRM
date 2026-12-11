@@ -746,7 +746,7 @@ def test_v405_company_overload_config_and_manufacturer_limit(monkeypatch):
     assert kits[0]["components"][1]["id"]=="flexible"
     assert kits[0]["maxOverloadPct"]==70
     lead=record(c,"leads",{"name":"Cliente overload V405"})
-    quote={"leadId":lead,"kwp":4.96,"consumption":640,"sizingMode":"kwh","commercialVersion":2,"pricingMode":"cash","phases":"Bifásico 220 V","systemType":"On-grid","deliveryCity":"","roofType":"Fibrocimento","items":[{"equipmentId":kits[0]["id"],"quantity":1}]}
+    quote={"leadId":lead,"kwp":4.96,"consumption":640,"sizingMode":"kwh","commercialVersion":2,"pricingMode":"cash","phases":"Bifásico 127/220 V","systemType":"On-grid","deliveryCity":"","roofType":"Fibrocimento","items":[{"equipmentId":kits[0]["id"],"quantity":1}]}
     res=c.post("/api/v17/quotes",json=quote)
     assert res.status_code==201,res.text
     assert c.put("/api/proposal-policy",json={"maxOverloadPct":50}).status_code==200
