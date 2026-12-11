@@ -490,4 +490,30 @@ with sync_playwright() as p:
  seller_page.close()
  assert not errors,errors
  print('Seller restricted routes: actual browser navigation OK',flush=True)
+ # Verify the actual custom logo and wordmark geometry on a fresh authenticated browser.
+ from PIL import Image,ImageDraw
+ from io import BytesIO
+ logo_buffer=BytesIO()
+ logo=Image.new('RGBA',(240,70),(0,0,0,0))
+ ImageDraw.Draw(logo).rectangle((3,3,236,66),fill=(225,170,55,255))
+ logo.save(logo_buffer,format='PNG')
+ branded=mount(browser.new_page(viewport={'width':1440,'height':900}))
+ branded.locator('#auth-form [name=email]').fill('test@example.com')
+ branded.locator('#auth-form [name=password]').fill('S3nhasupersegura2026!')
+ branded.locator('#auth-form [type=submit]').click()
+ branded.wait_for_selector('.sv-nova-hero')
+ response=branded.evaluate("""async logo=>{const r=await fetch('/api/v16/brand',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({useBrandColor:true,crmColor:'#e99b20',crmSecondaryColor:'#4c709b',crmLogo:logo})});return r.status}""",base64.b64encode(logo_buffer.getvalue()).decode())
+ assert response==200,response
+ branded.evaluate("location.hash='/settings'")
+ branded.wait_for_selector('.sv-workspace-logo-img')
+ branded.wait_for_function("document.querySelector('.sv-workspace-logo-img')?.naturalWidth>0")
+ for width,height in [(1440,900),(1366,768)]:
+  branded.set_viewport_size({'width':width,'height':height})
+  centers=branded.evaluate("""()=>{const center=el=>{const r=el.getBoundingClientRect();return r.x+r.width/2};return ['#side','.sv-workspace-logo-img','.sv-product-signature'].map(s=>center(document.querySelector(s)))}""")
+  assert max(centers)-min(centers)<=1.5,centers
+  assert branded.locator('.sv-workspace-logo-img').evaluate("el=>getComputedStyle(el).transform")=='none'
+ branded.screenshot(path=str(root/'test-previews/sidebar-v387.png'))
+ branded.close()
+ assert not errors,errors
+ print('Company logo and product signature centered at both desktop sizes',flush=True)
  browser.close()
