@@ -330,3 +330,10 @@ html .layout:is([data-texture=grid],[data-texture=lines]) :is(.panel,.metric,.mo
 .layout[data-page=settings] .settings-grid .sv-setting-actions{gap:10px!important}
 .layout[data-page=settings] .settings-grid .sv-setting-actions>.btn{border-radius:9px;min-height:38px}
 .layout[data-page=settings] .settings-grid>.sv-management-compact .sv-setting-actions{gap:6px!important}
+
+/* V384 — balanced company mark and a readable product signature. */
+.layout:not(.v17-collapsed) .side-top:has(.company-workspace-brand){height:128px;min-height:128px;flex:0 0 128px;padding:10px 14px}
+.layout:not(.v17-collapsed) .side-top .company-workspace-brand{height:108px;max-height:none;gap:6px;justify-content:center;align-items:center}
+.layout:not(.v17-collapsed) .side-top .company-workspace-brand .workspace-logo{width:80%;max-width:205px;height:72px;max-height:72px;flex:0 0 72px;margin:0 auto}
+.layout:not(.v17-collapsed) .side-top .company-workspace-brand .workspace-logo .sv-workspace-logo-img{max-height:72px!important;object-fit:contain!important;object-position:center!important}
+html .layout:not(.v17-collapsed) .side-top .company-workspace-label small,html[data-company-brand=true] .layout:not(.v17-collapsed) .side-top .company-workspace-label small{font-size:14px!important;line-height:1.4;font-weight:650;letter-spacing:.055em!important;text-align:center;color:#e3e8ee!important}
