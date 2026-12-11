@@ -583,3 +583,97 @@ def test_v402_partial_supplier_search_does_not_claim_full_availability(monkeypat
     res=c.post("/api/fortlev/kits",json=body)
     assert res.status_code==200,res.text
     assert len(res.json())==1 and res.json()[0]["comparisonPartial"] is True
+
+
+def test_v403_consumption_search_accepts_other_module_sizes_below_reference(monkeypatch):
+    from helpers_v5 import test_account as account
+    from fortlev_catalog import PartnerAPI
+    from test_v17 import record
+    c,oid,_=account()
+    monkeypatch.setenv("FORTLEV_ORG_ID",oid)
+    monkeypatch.setenv("FORTLEV_USERNAME","fake")
+    monkeypatch.setenv("FORTLEV_PASSWORD","fake")
+    monkeypatch.setattr(PartnerAPI,"pages",lambda self,path,params=None:[{"id":"wood","name":"Fibrocimento Madeira 200 mm"}] if path=="/surface/" else [])
+    calls=[]
+    def order(w,n,phase,voltage):
+        return {"final_price":5000+w,"pv_kits":[{"power":w*n/1000,"pv_kit_components":[{"component":{"id":"mod-"+str(w),"name":"Módulo "+str(w)+" Wp","family":"module","tech_data":{"stc":{"p_max":w}}},"quantity":n},{"component":{"id":"inv-"+str(phase),"name":"Inversor teste","family":"inverter","tech_data":{"output":{"ac_phases":[phase],"ac_nominal_voltages":[int(voltage)]}}},"quantity":1}]}]}
+    def candidates(self,power,phase,voltage,city,surface,**kw):
+        calls.append((power,phase,voltage,surface))
+        if power==0:return [order(735,11,phase,voltage),order(620,40,phase,voltage),order(550,10,phase,voltage)]
+        if power==7.75:return [order(710,11,phase,voltage),order(650,12,phase,voltage),order(700,11,phase,voltage)]
+        if power==8.0:return [order(720,11,phase,voltage),order(670,12,phase,voltage)]
+        if power==8.06:return [order(620,13,phase,voltage)]
+        if power==8.5:return [order(600,13,phase,voltage)]
+        return []
+    monkeypatch.setattr(PartnerAPI,"candidates",candidates)
+    body={"power":8.06,"consume":1000,"phase":3,"voltage":"380","city":"","surface":"group:fibro-madeira","system":"On-grid","comparison":True,"roofType":"Fibrocimento"}
+    res=c.post("/api/fortlev/kits",json=body)
+    assert res.status_code==200,res.text
+    kits=res.json()
+    assert {z["power"] for k in kits for z in k["components"] if z["kind"]=="Módulo"}=={600,620,650,670,710,720,735}
+    assert all(7750<=k["power"]<=12090 for k in kits)
+    assert (0,3,"380","wood") in calls
+    assert (7.75,3,"380","wood") in calls
+    assert (8.0,3,"380","wood") in calls
+    assert all(x[1:]==(3,"380","wood") for x in calls)
+    selected=next(k for k in kits if k["power"]==7810)
+    lead=record(c,"leads",{"name":"Cliente consumo V403"})
+    quote={"leadId":lead,"kwp":8.06,"consumption":1000,"sizingMode":"kwh","commercialVersion":2,"pricingMode":"cash","phases":"Trifásico 220/380 V","systemType":"On-grid","deliveryCity":"","roofType":"Fibrocimento","fortlevSurface":body["surface"],"items":[{"equipmentId":selected["id"],"quantity":1}]}
+    res=c.post("/api/v17/quotes",json=quote)
+    assert res.status_code==201,res.text
+    calls.clear()
+    res=c.post("/api/fortlev/kits",json={**body,"phase":1,"voltage":"220"})
+    assert res.status_code==200,res.text
+    assert {z["power"] for k in res.json() for z in k["components"] if z["kind"]=="Módulo"}=={600,620,650,670}
+    assert all(x[1:]==(1,"220","wood") for x in calls)
+    calls.clear()
+    res=c.post("/api/fortlev/kits",json={**body,"consume":None})
+    assert res.status_code==200,res.text
+    assert all(x[0] is not None and (x[0]==0 or x[0]>=8.06) for x in calls)
+    assert {z["power"] for k in res.json() for z in k["components"] if z["kind"]=="Módulo"}=={620,735}
+
+
+def test_v403_dc_ac_limit_applies_to_all_phases_and_microinverters():
+    from fortlev_catalog import kit_dc_screen, kit_electrical_compatible
+    for phase,voltage in ((1,'220'),(2,'220'),(3,'380')):
+        module={'kind':'Módulo','name':'Ronma 620 Wp','power':620,'quantity':8}
+        inv={'kind':'Inversor','name':'Inversor 3K','power':3000,'quantity':1,'phases':[phase],'voltages':[int(voltage)]}
+        kit={'components':[module,inv]}
+        assert kit_dc_screen(kit)=='exceeds'
+        assert not kit_electrical_compatible(kit,phase,voltage)
+        module['quantity']=7
+        assert kit_dc_screen(kit)=='ok'
+        assert kit_electrical_compatible(kit,phase,voltage)
+        inv['maxPvPower']=4200
+        assert kit_dc_screen(kit)=='exceeds'
+        inv.pop('maxPvPower')
+        module.update(power=600,quantity=8)
+        inv.update(power=3200)
+        assert kit_dc_screen(kit)=='ok'
+        inv.update(power=3199)
+        assert kit_dc_screen(kit)=='exceeds'
+        inv.update(power=3000,quantity=2)
+        assert kit_dc_screen(kit)=='ok'
+    assert kit_dc_screen({'components':[{'kind':'Módulo','name':'620 Wp','quantity':8},{'kind':'Inversor','name':'Inversor 3 kW','quantity':1}]})=='exceeds'
+    assert kit_dc_screen({'power':4960,'components':[{'kind':'Módulo','name':'Painel','quantity':8},{'kind':'Inversor','name':'Modelo sem potência','quantity':1}]})=='unknown'
+    micro={'components':[{'kind':'Módulo','power':710,'quantity':4},{'kind':'Inversor','name':'Microinversor 2 kW','power':2000,'quantity':1,'phases':[2],'voltages':[220]}]}
+    assert kit_electrical_compatible(micro,2,'220')
+    micro['components'][1]['maxPvPower']=2800
+    assert not kit_electrical_compatible(micro,2,'220')
+
+def test_v403_supplier_rejects_8_panels_on_3kw(monkeypatch):
+    from helpers_v5 import test_account as account
+    from fortlev_catalog import PartnerAPI
+    c,oid,_=account()
+    monkeypatch.setenv("FORTLEV_ORG_ID",oid)
+    monkeypatch.setenv("FORTLEV_USERNAME","fake")
+    monkeypatch.setenv("FORTLEV_PASSWORD","fake")
+    monkeypatch.setattr(PartnerAPI,"pages",lambda *a,**kw:[])
+    def order(n,inv_id,nominal,max_dc):
+        return {"final_price":5000+n*100,"pv_kits":[{"power":n*.62,"pv_kit_components":[{"component":{"id":"mod","name":"Ronma 620 Wp","family":"module","tech_data":{"stc":{"p_max":620}}},"quantity":n},{"component":{"id":inv_id,"name":"Inversor","family":"inverter","tech_data":{"output":{"nominal_power":nominal,"ac_phases":[2],"ac_nominal_voltages":[220]},"input":{"max_pv_power":max_dc}}},"quantity":1}]}]}
+    monkeypatch.setattr(PartnerAPI,"candidates",lambda *a,**kw:[order(8,"inv3",3000,4500),order(8,"inv4",4000,6000),order(8,"inv5",5000,4800),order(7,"inv3",3000,4500)])
+    res=c.post("/api/fortlev/kits",json={"power":4.34,"phase":2,"voltage":"220","system":"On-grid","comparison":True})
+    assert res.status_code==200,res.text
+    kits=res.json()
+    assert {(k["panels"],k["components"][1]["id"]) for k in kits}=={(7,"inv3"),(8,"inv4")}
+    assert all(k["dcSizingStatus"]=="ok" for k in kits)
