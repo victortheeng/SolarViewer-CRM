@@ -583,3 +583,6 @@ html[data-theme=light] .layout .sv-account-menu{background:#fff}
  .layout .topbar .sv-account-identity b,.layout .topbar .sv-account-identity small{max-width:78px}
 }
 @media(prefers-reduced-motion:reduce){.layout .topbar .sv-account-trigger,.layout .topbar .sv-account-chevron{transition:none}}
+
+/* Keep the mobile navigation drawer above the account header while open. */
+@media(max-width:1000px){.layout .side.mobile-open{z-index:120!important}}
