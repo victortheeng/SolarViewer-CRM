@@ -677,3 +677,44 @@ def test_v403_supplier_rejects_8_panels_on_3kw(monkeypatch):
     kits=res.json()
     assert {(k["panels"],k["components"][1]["id"]) for k in kits}=={(7,"inv3"),(8,"inv4")}
     assert all(k["dcSizingStatus"]=="ok" for k in kits)
+
+
+def test_v404_enriches_sparse_orders_by_component_id():
+    from fortlev_catalog import kit_candidate, kit_dc_screen, kit_electrical_compatible
+    from proposal_policy import allowed_brand
+    order={"final_price":5000,"pv_kits":[{"power":4.96,"pv_kit_components":[{"component":{"id":"module-real","name":"Painel","family":"module"},"quantity":8},{"component":{"id":"inv-real","name":"Inversor","family":"inverter"},"quantity":1}]}]}
+    specs={"module-real":{"power":620,"brand":"Ronma","model":"R620"},"inv-real":{"power":3000,"brand":"Marca X","maxPvPower":4500,"phases":[1],"voltages":[220]},"different-id":{"power":735,"brand":"Outra marca"}}
+    kit=kit_candidate(order,catalog_specs=specs)
+    assert kit['components'][0]['power']==620
+    assert kit['components'][0]['brand']=='Ronma'
+    assert kit['components'][1]['power']==3000
+    assert kit_dc_screen(kit)=='exceeds'
+    assert not kit_electrical_compatible(kit,1,'220')
+    assert not allowed_brand(kit,['module::Ronma'])
+    inferred=kit_candidate(order)
+    assert inferred['components'][0]['power']==620
+    assert inferred['components'][0]['powerSource']=='kit_total'
+    assert kit_dc_screen(inferred)=='unknown'
+
+def test_v404_comparison_uses_enriched_specs_before_filtering(monkeypatch):
+    from helpers_v5 import test_account as account
+    from fortlev_catalog import PartnerAPI
+    c,oid,_=account()
+    monkeypatch.setenv("FORTLEV_ORG_ID",oid)
+    monkeypatch.setenv("FORTLEV_USERNAME","fake")
+    monkeypatch.setenv("FORTLEV_PASSWORD","fake")
+    def pages(self,path,params=None):
+        if path=="/manufacturer/":return [{"id":"brand-id","name":"Marca oficial"}]
+        if path=="/component/all":
+            return [{"id":"m-"+str(w),"name":"Painel "+str(w),"family":"module","manufacturer":"brand-id","tech_data":{"stc":{"p_max":w}}} for w in (610,620,650,710)]+[{"id":"i-good","name":"Inversor","family":"inverter","tech_data":{"output":{"nominal_power":6000,"ac_phases":[3],"ac_nominal_voltages":[380]},"input":{"max_pv_power":9000}}},{"id":"i-bad","name":"Inversor","family":"inverter","tech_data":{"output":{"nominal_power":3000,"ac_phases":[3],"ac_nominal_voltages":[380]},"input":{"max_pv_power":4500}}}]
+        return []
+    def order(w,n,inv):
+        return {"final_price":5000+w,"pv_kits":[{"power":w*n/1000,"pv_kit_components":[{"component":{"id":"m-"+str(w),"name":"Painel","family":"module"},"quantity":n},{"component":{"id":inv,"name":"Inversor","family":"inverter"},"quantity":1}]}]}
+    monkeypatch.setattr(PartnerAPI,"pages",pages)
+    monkeypatch.setattr(PartnerAPI,"candidates",lambda *a,**kw:[order(610,13,"i-good"),order(620,13,"i-good"),order(650,12,"i-good"),order(710,11,"i-good"),order(620,13,"i-bad")])
+    res=c.post("/api/fortlev/kits",json={"power":8.06,"consume":1000,"phase":3,"voltage":"380","system":"On-grid","comparison":True})
+    assert res.status_code==200,res.text
+    kits=res.json()
+    assert {k['components'][0]['power'] for k in kits}=={610,620,650,710}
+    assert all(k['components'][0]['brand']=='Marca oficial' for k in kits)
+    assert all(k['components'][1]['id']=='i-good' and k['dcSizingStatus']=='ok' for k in kits)

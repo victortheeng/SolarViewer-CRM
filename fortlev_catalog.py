@@ -335,8 +335,9 @@ def kit_electrical_compatible(kit,phase,voltage):
         if phase!=3 and not (inverters and all(brand_category(c)=='micro' for c in inverters)):return False
     return kit_dc_screen(kit)!='exceeds'
 
-def kit_candidate(order,catalog_images=None):
+def kit_candidate(order,catalog_images=None,catalog_specs=None):
     catalog_images=catalog_images or {}
+    catalog_specs=catalog_specs or {}
     kits=order.get("pv_kits") or []
     if len(kits)!=1:return None
     k=obj(kits[0]);price=numeric(order.get("final_price"),True);power=numeric(k.get("power") or order.get("power"),True)
@@ -359,6 +360,20 @@ def kit_candidate(order,catalog_images=None):
             component['maxPvPower']=numeric(obj(tech.get('input')).get('max_pv_power'),True)
         elif component['kind']=='Módulo':
             component['power']=numeric(obj(tech.get('stc')).get('p_max'),True)
+        # The order endpoint may return only a component summary. Supplement
+        # technical metadata exclusively from the same official component ID.
+        spec=catalog_specs.get(component['id'],{})
+        for key in ('brand','model','power','maxPvPower','phases','voltages','imageUrl'):
+            if not component.get(key) and spec.get(key):component[key]=spec[key]
+        if component['kind'] in ('Módulo','Inversor') and not component.get('power'):
+            component['power']=component_watts(component)
+    modules=[c for c in components if c['kind']=='Módulo']
+    # For a homogeneous module model only, the official kit DC power and
+    # module quantity provide a cross-check/fallback when nameplate is absent.
+    if len({c['id'] for c in modules})==1 and all(not c.get('power') for c in modules):
+        watts=power*1000/sum(c['quantity'] for c in modules)
+        if 100<=watts<=1000 and abs(watts-round(watts))<1e-6:
+            for c in modules:c['power']=round(watts);c['powerSource']='kit_total'
     photos=[]
     for kind,label in (("Inversor","Foto do inversor"),("Módulo","Foto do módulo")):
         photos.extend((x["imageUrl"],label) for x in components if x["kind"]==kind and x["imageUrl"])
@@ -679,6 +694,24 @@ def install(app,g):
         if body.comparison:targets.append(0)
         catalog_min=body.consume*620/80 if body.consume is not None else body.power*1000
         catalog_max=min(1000000,(body.power*1000 if body.power is not None else catalog_min)*1.5)
+        catalog_images={};catalog_specs={}
+        for key,entry in list(cache.items()):
+            if key.startswith(u.org_id+":catalog:") and entry[0]>time.monotonic():
+                for product in entry[1]:
+                    if product.get('externalId'):catalog_specs[product['externalId']]=product
+        if body.comparison:
+            try:
+                raw=cached(u.org_id+":brand-components",lambda:a.pages("/component/all"),600)
+                try:manufacturers={ident(m):m.get('name') for m in cached(u.org_id+":manufacturers",lambda:a.pages("/manufacturer/"),3600) if isinstance(m,dict)}
+                except HTTPException:manufacturers={}
+                for component in raw:
+                    if not isinstance(component,dict) or not ident(component):continue
+                    product=normalize_component(component,None,manufacturers)
+                    prior=catalog_specs.get(ident(component),{})
+                    catalog_specs[ident(component)]={**prior,**{k:v for k,v in product.items() if v not in (None,'',[],{})}}
+            except HTTPException:
+                logging.getLogger("fortlev").warning("Fortlev component specs unavailable; using order metadata")
+        catalog_images={cid:p['imageUrl'] for cid,p in catalog_specs.items() if p.get('imageUrl')}
         batches=[];failures=[];raw_count=0
         def query_one(target,surface):
             return query_kits(a,target,body.phase,body.voltage,city_id,ident(surface) or None,body.consume)
@@ -707,17 +740,22 @@ def install(app,g):
                 if not body.comparison:raise error
                 failures.append(error);continue
             raw_count+=len(raw_orders)
-            valid=[];reasons={};raw_watts=set();accepted_watts=set()
+            valid=[];reasons={};raw_watts=set();accepted_watts=set();raw_modules=set();blocked_modules=set();blocked_rules=set();unknown_dc=0
             def rejected_as(reason):
                 reasons[reason]=reasons.get(reason,0)+1
             def module_watts(p):
                 return {round(w,3) for x in p['components'] if x['kind']=='Módulo' and (w:=numeric(x.get('power'),True)) is not None}
             for order in raw_orders:
                 if not isinstance(order,dict):rejected_as('format');continue
-                p=kit_candidate(order)
+                p=kit_candidate(order,catalog_images,catalog_specs)
                 if p is None:rejected_as('format');continue
                 raw_watts.update(module_watts(p))
-                if not allowed_brand(p,policy.excludedBrands):rejected_as('brand');continue
+                names={str(c['name'])[:120] for c in p['components'] if c['kind']=='Módulo'}
+                raw_modules.update(names)
+                if not allowed_brand(p,policy.excludedBrands):
+                    blocked_modules.update(names)
+                    blocked_rules.update(rule for rule in policy.excludedBrands if not allowed_brand(p,[rule]))
+                    rejected_as('brand');continue
                 if kit_dc_screen(p)=='exceeds':rejected_as('dc_ac_limit');continue
                 if not kit_electrical_compatible(p,body.phase,body.voltage):rejected_as('electrical');continue
                 if s and not surface_module_compatible(s,p):rejected_as('structure');continue
@@ -725,8 +763,10 @@ def install(app,g):
                 if target==0 and not catalog_min-1e-6<=p['power']<=catalog_max+1e-6:rejected_as('catalog_size');continue
                 if body.power is not None and target!=body.power and p["power"]<body.power*1000 and not (body.comparison and body.consume is not None):rejected_as('power');continue
                 valid.append(order);accepted_watts.update(module_watts(p))
+                if kit_dc_screen(p)=='unknown':unknown_dc+=1
             if body.comparison:
                 logging.getLogger("fortlev").warning("Fortlev comparison: phase=%s voltage=%s target=%s consume=%s surface=%s raw=%d accepted=%d raw_wp=%s accepted_wp=%s rejected=%s",body.phase,body.voltage,target,body.consume,ident(s) or None,len(raw_orders),len(valid),sorted(raw_watts),sorted(accepted_watts),reasons)
+                logging.getLogger("fortlev").warning("Fortlev component diagnostics: target=%s raw_modules=%s blocked_modules=%s blocked_rules=%s accepted_unknown_dc=%d",target,sorted(raw_modules)[:30],sorted(blocked_modules)[:30],sorted(blocked_rules)[:30],unknown_dc)
             if valid:
                 batches.extend((order,s,target) for order in valid)
                 if not body.comparison:break
@@ -734,11 +774,6 @@ def install(app,g):
         if not batches and rejected and group:
             logging.getLogger("fortlev").warning("Fortlev grouped roof yielded no compatible kit: group=%s",group)
         result=[];unique={}
-        catalog_images={}
-        # Cached catalog belongs to this organization; image matching is by component ID.
-        for key,entry in list(cache.items()):
-            if key.startswith(u.org_id+":catalog:"):
-                catalog_images.update({p["externalId"]:p["imageUrl"] for p in entry[1] if p.get("imageUrl")})
         from v17 import commercial_cash_totals, cent
         from decimal import Decimal
         rules=g['v236_quote_rules'](d,u.org_id) if body.comparison else None
@@ -746,7 +781,7 @@ def install(app,g):
         roof=ROOF_GROUPS[group][1] if group else body.roofType
         for order,selected_surface,effective_power in sorted(batches,key=lambda row:numeric(row[0].get('final_price'),True) or float('inf')):
             if not body.comparison and len(result)>=6:break
-            p=kit_candidate(order,catalog_images)
+            p=kit_candidate(order,catalog_images,catalog_specs)
             if p is None or not allowed_brand(p,policy.excludedBrands) or not kit_electrical_compatible(p,body.phase,body.voltage) or (selected_surface and not surface_module_compatible(selected_surface,p)):continue
             if not kit_meets_consumption(p,body.consume):continue
             p.update(id="ftk-"+uuid.uuid4().hex,expiresAt=time.time()+900,selection=body.model_dump(),requestedPower=body.power,queryPower=effective_power,alternativePower=effective_power!=body.power,surfaceName=selected_surface["name"] if selected_surface else None,resolvedSurface=ident(selected_surface) or None,roofGroup=group)
