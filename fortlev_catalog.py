@@ -616,7 +616,7 @@ def install(app,g):
             center=region_center(a,u.org_id,city_id,city_center)
             choices=group_surfaces(rows,group,center) if group else [s for s in rows if ident(s)==body.surface and surface_available(s,center)]
             if not choices:raise HTTPException(422,"Não há estrutura deste tipo disponível no centro de distribuição da Fortlev.")
-        orders=[];effective_power=body.power;rejected=False
+        rejected=False
         targets=[body.power]
         if body.power is not None:
             targets.extend(t for t in sorted({round(math.ceil(body.power*2)/2,2),round(math.ceil(body.power*1.25*2)/2,2)}) if body.power<t<=min(1000,body.power*1.5))
@@ -634,30 +634,42 @@ def install(app,g):
         batches=[];failures=[];raw_count=0
         def query_one(target,surface):
             return query_kits(a,target,body.phase,body.voltage,city_id,ident(surface) or None,body.consume)
-        for target in targets:
-            for s in choices:
-                try:
-                    raw_orders=query_one(target,s)
-                except SurfaceRejected:
-                    if not group:raise
-                    rejected=True;continue
-                except HTTPException as exc:
-                    if not body.comparison:raise
-                    failures.append(exc);continue
-                raw_count+=len(raw_orders)
-                valid=[]
-                for order in raw_orders:
-                    if not isinstance(order,dict):continue
-                    p=kit_candidate(order)
-                    if p is None or not allowed_brand(p,policy.excludedBrands) or not kit_electrical_compatible(p,body.phase,body.voltage) or (s and not surface_module_compatible(s,p)):continue
-                    if not kit_meets_consumption(p,body.consume):continue
-                    if body.power is not None and target!=body.power and p["power"]<body.power*1000 and not (body.comparison and target is None and body.consume is not None):continue
-                    valid.append(order)
-                if valid:
-                    batches.extend((order,s,target) for order in valid)
-                    if not body.comparison:
-                        orders=valid;selected_surface=s;effective_power=target;break
-            if orders and not body.comparison:break
+        def search_results():
+            combinations=[(target,surface) for target in targets for surface in choices]
+            if body.comparison:
+                # Limit concurrent supplier requests; database/session work
+                # stays in the calling thread. Preserve deterministic order.
+                from concurrent.futures import ThreadPoolExecutor
+                with ThreadPoolExecutor(max_workers=3) as pool:
+                    pending=[(target,surface,pool.submit(query_one,target,surface)) for target,surface in combinations]
+                    for target,surface,future in pending:
+                        try:yield target,surface,future.result(),None
+                        except HTTPException as exc:yield target,surface,[],exc
+            else:
+                for target,surface in combinations:
+                    try:yield target,surface,query_one(target,surface),None
+                    except HTTPException as exc:yield target,surface,[],exc
+        for target,s,raw_orders,error in search_results():
+            if isinstance(error,SurfaceRejected):
+                if not group:
+                    if not body.comparison:raise error
+                    failures.append(error)
+                rejected=True;continue
+            if error is not None:
+                if not body.comparison:raise error
+                failures.append(error);continue
+            raw_count+=len(raw_orders)
+            valid=[]
+            for order in raw_orders:
+                if not isinstance(order,dict):continue
+                p=kit_candidate(order)
+                if p is None or not allowed_brand(p,policy.excludedBrands) or not kit_electrical_compatible(p,body.phase,body.voltage) or (s and not surface_module_compatible(s,p)):continue
+                if not kit_meets_consumption(p,body.consume):continue
+                if body.power is not None and target!=body.power and p["power"]<body.power*1000 and not (body.comparison and target is None and body.consume is not None):continue
+                valid.append(order)
+            if valid:
+                batches.extend((order,s,target) for order in valid)
+                if not body.comparison:break
         if body.comparison and not batches and failures:raise failures[0]
         if not batches and rejected and group:
             logging.getLogger("fortlev").warning("Fortlev grouped roof yielded no compatible kit: group=%s",group)
