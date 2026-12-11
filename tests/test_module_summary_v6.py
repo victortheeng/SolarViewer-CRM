@@ -22,7 +22,7 @@ def test_every_module_and_paywall():
     c,_,_=account();blocked,_,_=account(active=False)
     for kind in [*server.RESOURCE_CONFIG,'pipeline','team','assistant','monitoring','settings','audit']:
         r=c.get('/api/module-summary/'+kind);assert r.status_code==200,(kind,r.text)
-        assert len(r.json()['metrics'])==(5 if kind in ('leads','proposals') else 4),kind
+        assert len(r.json()['metrics'])==(6 if kind=='proposals' else 5 if kind=='leads' else 4),kind
     assert blocked.get('/api/module-summary/leads').status_code==402
     assert c.get('/api/module-summary/fake').status_code==404
 
