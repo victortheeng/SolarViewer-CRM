@@ -624,7 +624,7 @@ def list_records(kind:str,q:str='',limit:int=500,offset:int=0,leadFilter:str='',
         else:
             rows=[serialize(r) for r in d.scalars(stmt)];rows.sort(key=lambda x:x.get('status') in ('Aprovada','Vendida','Recusada','Cancelada'))
             if proposalFilter:
-                if proposalFilter not in {'sent','viewed','expired','sold'}:raise HTTPException(422,'Filtro de propostas inválido.')
+                if proposalFilter not in {'sent','viewed','expired','sold','services'}:raise HTTPException(422,'Filtro de propostas inválido.')
                 selected=sv_proposal_filter_ids(d,u.org_id,proposalFilter);rows=[x for x in rows if x['id'] in selected]
             if not q:
                 rows=rows[offset:offset+limit];paged=True
@@ -633,7 +633,7 @@ def list_records(kind:str,q:str='',limit:int=500,offset:int=0,leadFilter:str='',
         names={}
         for i in range(0,len(ids),400):
             names.update((r.id,json.loads(r.body).get('name','')) for r in d.scalars(select(Record).where(Record.org_id==u.org_id,Record.kind=='leads',Record.id.in_(ids[i:i+400]))))
-        visible=[sv351_public_record(kind,{**x,'clientName':names.get(x.get('leadId'),'')},u) for x in rows]
+        visible=[sv351_public_record(kind,{**x,'clientName':x.get('clientName') if x.get('externalService') else names.get(x.get('leadId'),'')},u) for x in rows]
         # Search only values this user is allowed to see, including the client name.
         if q:visible=[x for x in visible if q in json.dumps(x,ensure_ascii=False).casefold()]
         return visible if paged else visible[offset:offset+limit]
