@@ -337,3 +337,44 @@ html .layout:is([data-texture=grid],[data-texture=lines]) :is(.panel,.metric,.mo
 .layout:not(.v17-collapsed) .side-top .company-workspace-brand .workspace-logo{width:80%;max-width:205px;height:72px;max-height:72px;flex:0 0 72px;margin:0 auto}
 .layout:not(.v17-collapsed) .side-top .company-workspace-brand .workspace-logo .sv-workspace-logo-img{max-height:72px!important;object-fit:contain!important;object-position:center!important}
 html .layout:not(.v17-collapsed) .side-top .company-workspace-label small,html[data-company-brand=true] .layout:not(.v17-collapsed) .side-top .company-workspace-label small{font-size:14px!important;line-height:1.4;font-weight:650;letter-spacing:.055em!important;text-align:center;color:#e3e8ee!important}
+
+/* V385 — one transparent grid tile, independent from the non-repeating gradient.
+   The former three background layers had only two sizes; the gradient tiled as squares. */
+.layout[data-texture=grid]{
+ --sv-grid-light:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 22 22'%3E%3Cpath d='M0.5 22V0.5H22' fill='none' stroke='%2377869b' stroke-opacity='.045' stroke-width='.65'/%3E%3C/svg%3E");
+ --sv-grid-dark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 22 22'%3E%3Cpath d='M0.5 22V0.5H22' fill='none' stroke='%23dce4f2' stroke-opacity='.04' stroke-width='.65'/%3E%3C/svg%3E");
+ --sv-texture-image:var(--sv-grid-light);--sv-texture-size:22px 22px
+}
+html[data-theme=dark] .layout[data-texture=grid]{--sv-texture-image:var(--sv-grid-dark)}
+html .layout[data-texture=grid] .main,html[data-company-brand=true] .layout[data-texture=grid] .main{background-image:var(--sv-texture-image)!important;background-size:22px 22px!important;background-repeat:repeat!important}
+html .layout[data-texture=grid] .side,html[data-company-brand=true] .layout[data-texture=grid] .side{
+ --sv-texture-image:var(--sv-grid-dark);
+ background-image:var(--sv-grid-dark),linear-gradient(155deg,color-mix(in srgb,var(--accent) 12%,#10151d),color-mix(in srgb,var(--brand-secondary,var(--accent)) 7%,#10151d) 100%)!important;
+ background-size:22px 22px,100% 100%!important;background-repeat:repeat,no-repeat!important;background-position:0 0,center!important;
+}
+html .layout[data-texture=grid] :is(.panel,.metric,.module-stat,.topbar,.kanban-col){background-image:var(--sv-texture-image)!important;background-size:22px 22px!important;background-repeat:repeat!important}
+.sv-texture-sample[data-sample=grid]{background-image:linear-gradient(#8291a408 .65px,transparent .65px),linear-gradient(90deg,#8291a408 .65px,transparent .65px);background-size:22px 22px}
+/* A stable navigation scroll area; artwork never covers navigation or account actions. */
+.layout:not(.v17-collapsed) .side-scroll{flex:0 1 auto;min-height:0;overflow-y:auto}
+.layout:not(.v17-collapsed) .side-bottom{flex:0 0 auto;margin-top:0}
+.layout:not(.v17-collapsed) .side>.sv-side-art{
+ display:flex!important;flex:1 0 86px;min-height:86px;max-height:none;box-sizing:border-box;
+ margin:0 12px;padding:5px 8px;align-items:center;justify-content:center;gap:2px;overflow:hidden;
+ color:var(--brand-secondary,var(--accent));opacity:.75;pointer-events:none;
+}
+.layout:not(.v17-collapsed) .side>.sv-side-art svg{width:100%;height:auto;max-width:230px;max-height:180px;flex:0 1 auto;min-height:0}
+.layout:not(.v17-collapsed) .side>.sv-side-art span{font-size:9px;line-height:1.3;letter-spacing:.055em;color:#c7d0dd;text-transform:none;white-space:nowrap;padding:0 0 3px}
+.layout:not(.v17-collapsed) .side:has(.v16-navbox[open])>.sv-side-art{flex:1 0 76px;min-height:76px}
+.layout:not(.v17-collapsed) .side:has(.v16-navbox[open])>.sv-side-art svg{max-height:120px}
+@media(max-height:650px){.layout:not(.v17-collapsed) .side>.sv-side-art,.layout:not(.v17-collapsed) .side:has(.v16-navbox[open])>.sv-side-art{flex:0 0 60px;min-height:60px}.layout:not(.v17-collapsed) .side>.sv-side-art svg{max-height:43px}}
+/* Secondary brand color is functional: navigation accents, dividers, icon surfaces,
+   focus indicators and selected states. Primary stays dominant on action buttons. */
+html[data-company-brand=true] .layout .side-top{border-bottom-color:color-mix(in srgb,var(--brand-secondary) 38%,transparent)!important}
+html[data-company-brand=true] .layout .side .v16-navbox{border-color:color-mix(in srgb,var(--brand-secondary) 28%,transparent)!important}
+html[data-company-brand=true] .layout .side .v16-navbox[open]>summary{border-bottom:1px solid color-mix(in srgb,var(--brand-secondary) 22%,transparent)}
+html[data-company-brand=true] .layout .side .nav-item:not(.selected) .nav-icon{color:color-mix(in srgb,var(--brand-secondary) 55%,#e9edf3)!important}
+html[data-company-brand=true] .layout .side .nav-item.selected{box-shadow:inset 3px 0 0 var(--brand-secondary)}
+html[data-company-brand=true] .layout .side-bottom{border-top-color:color-mix(in srgb,var(--brand-secondary) 30%,transparent)!important}
+html[data-company-brand=true] .layout :is(.metric,.module-stat) .metric-icon{background:color-mix(in srgb,var(--brand-secondary) 15%,transparent);color:color-mix(in srgb,var(--brand-secondary) 50%,var(--sv-text))}
+html[data-company-brand=true] .layout .settings-grid .sv-setting-actions>.btn:hover{border-color:var(--brand-secondary);background:color-mix(in srgb,var(--brand-secondary) 9%,var(--sv-panel))}
+html[data-company-brand=true] .layout :is(button,a,input,select,textarea):focus-visible{outline:2px solid color-mix(in srgb,var(--brand-secondary) 65%,var(--sv-text));outline-offset:2px}
