@@ -344,6 +344,7 @@ class KitRequest(BaseModel):
     city:str=Field(default="",max_length=160)
     surface:str=Field(default="",max_length=100)
     system:str=Field(pattern="^(On-grid|Híbrido|Off-grid)$")
+    comparison:bool=False
     @model_validator(mode="after")
     def validate_sizing(self):
         if self.power is None and self.consume is None:raise ValueError("Informe potência alvo ou consumo mensal.")
@@ -648,15 +649,23 @@ def install(app,g):
         for key,entry in list(cache.items()):
             if key.startswith(u.org_id+":catalog:"):
                 catalog_images.update({p["externalId"]:p["imageUrl"] for p in entry[1] if p.get("imageUrl")})
+        from v17 import commercial_cash_totals, cent
+        from decimal import Decimal
+        rules=g['v236_quote_rules'](d,u.org_id) if body.comparison else None
+        commission=g['v23_prefs'](d,u.org_id).commissionPct if body.comparison else 0
+        roof=ROOF_GROUPS[group][1] if group else ''
         for order in sorted((o for o in orders if isinstance(o,dict)),key=lambda o:numeric(o.get('final_price'),True) or float('inf')):
-            if len(result)>=6:break
+            if not body.comparison and len(result)>=6:break
             p=kit_candidate(order,catalog_images)
             if p is None or not allowed_brand(p,policy.excludedBrands) or not kit_electrical_compatible(p,body.phase,body.voltage) or (selected_surface and not surface_module_compatible(selected_surface,p)):continue
             if not kit_meets_consumption(p,body.consume):continue
             p.update(id="ftk-"+uuid.uuid4().hex,expiresAt=time.time()+900,selection=body.model_dump(),requestedPower=body.power,queryPower=effective_power,alternativePower=effective_power!=body.power,surfaceName=selected_surface["name"] if selected_surface else None,resolvedSurface=ident(selected_surface) or None,roofGroup=group)
+            if body.comparison:
+                _,sale,*_=commercial_cash_totals(cent(p['price']),p['panels'],roof,rules,commission,Decimal(0),False,0)
+                p['salePrice']=float(sale)
             d.add(Candidate(id=p["id"],org_id=u.org_id,body=json.dumps(p,ensure_ascii=False)));result.append(p)
-        result.sort(key=lambda x:x['price'])
-        d.commit();logging.getLogger("fortlev").warning("Fortlev kit generation: returned=%d normalized=%d",len(orders),len(result));return result[:6] if g['sv351_can_cost'](u) else g['sv351_redact'](result[:6],True)
+        result.sort(key=lambda x:x['salePrice'] if body.comparison else x['price'])
+        d.commit();logging.getLogger("fortlev").warning("Fortlev kit generation: returned=%d normalized=%d",len(orders),len(result));return result if g['sv351_can_cost'](u) else g['sv351_redact'](result,True)
     @app.post("/api/fortlev/import-catalog")
     async def import_catalog(supplier:str=Form(...),file:UploadFile=File(...),c=Depends(ctx)):
         d,u,_=c;g["write_kind"]("equipment",u);g["write_kind"]("suppliers",u)
