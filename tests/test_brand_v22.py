@@ -89,7 +89,8 @@ def test_external_service_document_is_independent_and_shareable():
     rows=c.get('/api/r/proposals',params={'proposalFilter':'services'}).json()
     assert any(x['id']==q['id'] and x['externalService'] and 'Carlos da Silva' in x['clientName'] for x in rows)
     metrics=c.get('/api/module-summary/proposals').json()['metrics']
-    assert any(x['label']=='Serviços avulsos' for x in metrics)
+    assert [(x['label'],x['value']) for x in metrics]==[('Total de propostas',1),('Vencidas',0),('Vendidas',0),('Concluídas',1)]
+    assert [x['id'] for x in c.get('/api/r/proposals',params={'proposalFilter':'completed'}).json()]==[q['id']]
     public=other.get(q['path'])
     assert public.status_code==200 and public.headers['content-type'].startswith('application/pdf'),public.text[:100] if public.status_code!=200 else ''
     txt=' '.join(p.extract_text() for p in PdfReader(BytesIO(public.content)).pages)
