@@ -714,6 +714,7 @@ def edit_record(kind:str,rid:str,body:DataBody,ctx=Depends(context)):
     row=get_record(d,u.org_id,kind,rid)
     if kind=='contracts' and sv273_has_case(d,u.org_id,kind,rid):raise HTTPException(409,'Use o processo administrativo para alterar o contrato vinculado.')
     old=json.loads(row.body)
+    if kind=='proposals' and old.get('externalService'):raise HTTPException(409,'Documento avulso; gere uma nova proposta para alterar o escopo.')
     incoming=clean(kind,body.data,partial=True)
     if kind=='leads' and old.get('stage') in ('Fechado','Ganho','Venda fechada') and 'stage' in incoming and incoming['stage']!=old['stage']:raise HTTPException(409,'Venda concluída; preserve o histórico financeiro.')
     if kind=='leads' and u.role=='seller' and incoming.get('stage') in ('Fechado','Ganho','Venda fechada') and incoming.get('stage')!=old.get('stage'):raise HTTPException(403,'O supervisor confirma a venda.')
