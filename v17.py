@@ -19,6 +19,13 @@ class Item(BaseModel):
 class ServiceLine(BaseModel):
     name:str=Field(min_length=1,max_length=150)
     quantity:int=Field(gt=0,le=10000)
+class ExternalServiceQuote(BaseModel):
+    name:str=Field(min_length=1,max_length=160)
+    company:str=Field(default='',max_length=160)
+    services:list[ServiceLine]=Field(min_length=1,max_length=30)
+    paymentTerms:str=Field(default='',max_length=500)
+    notes:str=Field(default='',max_length=1000)
+
 class QuickClient(BaseModel):
     name:str=Field(min_length=1,max_length=160)
     phone:str=Field(min_length=8,max_length=40)
@@ -179,10 +186,10 @@ def install(app,g):
         if existing and existing.org_id==p.org_id:return existing.content
         from branded_pdf import proposal_document
         data=json.loads(p.body);snap=snapshot(d,p.org_id,p.id)
-        client=json.loads(get(d,p.org_id,'leads',data['leadId']).body)
+        client={'name':data.get('clientName','')} if data.get('externalService') else json.loads(get(d,p.org_id,'leads',data['leadId']).body)
         org=d.get(g['Org'],p.org_id)
         a=d.get(Activity,p.id);expiry=a.expires if a else p.created+timedelta(days=10)
-        template=g['sv_default_template'](d,p.org_id) if auto_template else None
+        template=g['sv_default_template'](d,p.org_id) if auto_template and not data.get('externalService') else None
         raw=None
         if auto_template and (freeze or locked(d,p)):
             latest=d.scalar(select(Link).where(Link.org_id==p.org_id,Link.quote_id==p.id,Link.revoked==0).order_by(Link.expires.desc()).limit(1))
@@ -230,18 +237,18 @@ def install(app,g):
         return out
     def proposal_summary(d,oid):
         from module_summary import card
-        total=sent=viewed=expired=sold=0
+        total=sent=viewed=expired=sold=external=0
         now=utc()
         rows=select(Record,Activity,Handoff.id).outerjoin(Activity,(Activity.id==Record.id)&(Activity.org_id==oid)).outerjoin(Handoff,(Handoff.id==Record.id)&(Handoff.org_id==oid)).where(Record.org_id==oid,Record.kind=='proposals').execution_options(yield_per=250)
         for p,a,handoff_id in d.execute(rows):
-            status=json.loads(p.body).get('status')
-            total+=1
+            data=json.loads(p.body);status=data.get('status')
+            total+=1;external+=bool(data.get('externalService'))
             sent+=bool(a and a.delivered)
             viewed+=bool(a and a.views)
             is_sold=bool(handoff_id or status=='Vendida')
             sold+=is_sold
             expired+=not is_sold and status not in ('Aprovada','Recusada','Cancelada') and (a.expires if a else p.created+timedelta(days=10))<=now
-        return [card(k,v) for k,v in zip(('Total de propostas','Enviadas','Visualizadas','Vencidas','Vendidas'),(total,sent,viewed,expired,sold))]
+        return [card(k,v) for k,v in zip(('Total de propostas','Enviadas','Visualizadas','Vencidas','Vendidas','Serviços avulsos'),(total,sent,viewed,expired,sold,external))]
     g['v237_proposal_summary']=proposal_summary
     def proposal_filter_ids(d,oid,kind):
         now=utc()
@@ -251,7 +258,7 @@ def install(app,g):
             status=json.loads(p.body).get('status')
             sold=bool(handoff_id or status=='Vendida')
             expired=not sold and status not in ('Aprovada','Recusada','Cancelada') and (a.expires if a else p.created+timedelta(days=10))<=now
-            if {'sent':bool(a and a.delivered),'viewed':bool(a and a.views),'expired':expired,'sold':sold}.get(kind):result.add(p.id)
+            if {'sent':bool(a and a.delivered),'viewed':bool(a and a.views),'expired':expired,'sold':sold,'services':bool(json.loads(p.body).get('externalService'))}.get(kind):result.add(p.id)
         return result
     g['sv_proposal_filter_ids']=proposal_filter_ids
     def delivered_leads(d,oid):
@@ -341,6 +348,52 @@ def install(app,g):
         p=photo(d,u.org_id,rid)
         if not p:raise HTTPException(404,'Sem imagem')
         return Response(base64.b64decode(p.data),media_type='image/jpeg')
+    def external_pdf_link(d,u,p):
+        a=activity(d,p)
+        if a.expires<=utc():raise HTTPException(409,'Proposta vencida. Renove antes de gerar um link.')
+        raw=pdf_bytes(d,p,True,auto_template=False)
+        if len(raw)>16*1024*1024:raise HTTPException(422,'PDF acima de 16 MB.')
+        token=secrets.token_urlsafe(36);digest=hashlib.sha256(token.encode()).hexdigest()
+        d.add(Link(digest=digest,org_id=u.org_id,quote_id=p.id,expires=a.expires))
+        d.add(SharedPDF(digest=digest,org_id=u.org_id,quote_id=p.id,content=raw))
+        a.shared=utc()
+        return '/proposta-servico/'+token+'.pdf'
+
+    @app.post('/api/v17/service-proposals',status_code=201)
+    def create_external_service(body:ExternalServiceQuote,c=Depends(ctx)):
+        d,u,_=c;role(u,{'owner','admin','manager','seller'});g['write_kind']('proposals',u)
+        name=' '.join(body.name.split())
+        if not name:raise HTTPException(422,'Informe o nome do destinatário.')
+        services=service_lines(g['sv_proposal_policy'](d,u.org_id),body.services)
+        total=sum((cent(s['total']) for s in services),Decimal(0))
+        if total<=0 or total>Decimal('1000000000'):raise HTTPException(422,'Valor total inválido.')
+        company=' '.join(body.company.split())
+        p={'externalService':True,'proposalType':'services','recipientName':name,'recipientCompany':company,'clientName':name+(' — '+company if company else ''),'sellerName':u.name,'sellerUserId':u.id,'leadId':None,'kwp':0,'panels':0,'consumption':0,'price':float(total),'serviceTotal':float(total),'serviceCostPending':True,'status':'Rascunho','paymentTerms':body.paymentTerms.strip(),'notes':body.notes.strip()}
+        row=Record(org_id=u.org_id,kind='proposals',body=json.dumps(p,ensure_ascii=False));d.add(row);d.flush();init_validity(d,row)
+        snap={**p,'id':row.id,'items':[],'services':services,'equipmentTotal':0,'quotedAt':utc().isoformat()+'Z'}
+        d.add(Snapshot(id=row.id,org_id=u.org_id,body=json.dumps(snap,ensure_ascii=False)));d.flush()
+        path=external_pdf_link(d,u,row)
+        audit(d,u,u.org_id,'quote.external_service',{'id':row.id});d.commit()
+        return {'id':row.id,'path':path,'price':float(total)}
+
+    @app.post('/api/v17/service-proposals/{rid}/link')
+    def external_service_link(rid:str,c=Depends(ctx)):
+        d,u,_=c;role(u,{'owner','admin','manager','seller'});p,s=safe_quote(d,u,rid)
+        if not s.get('externalService'):raise HTTPException(404,'Proposta avulsa não encontrada.')
+        path=external_pdf_link(d,u,p);d.commit();return {'path':path}
+
+    @app.get('/proposta-servico/{token}.pdf')
+    def external_service_pdf(token:str,d=Depends(db)):
+        l=d.get(Link,hashlib.sha256(token.encode()).hexdigest()) if 32<=len(token)<=100 else None
+        if not l or l.revoked or l.expires<=utc() or not g['paid_access'](d,l.org_id) or not g['module_enabled'](d,l.org_id,'proposals'):raise HTTPException(404,'Link inválido ou vencido.')
+        p=get(d,l.org_id,'proposals',l.quote_id);s=snapshot(d,l.org_id,l.quote_id)
+        stored=d.get(SharedPDF,l.digest)
+        if not s or not s.get('externalService') or not stored or stored.org_id!=l.org_id or stored.quote_id!=p.id:raise HTTPException(404,'Documento indisponível.')
+        a=activity(d,p);now=utc()
+        if not a.last_view or (now-a.last_view).total_seconds()>5:a.views=(a.views or 0)+1
+        a.last_view=now;a.last_active=now;d.commit()
+        return Response(stored.content,media_type='application/pdf',headers={'Cache-Control':'private, no-store','Content-Disposition':'inline; filename="proposta-servicos.pdf"','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'})
+
     @app.post('/api/v17/quotes',status_code=201)
     def create(body:Quote,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager','seller'})
@@ -592,6 +645,7 @@ def install(app,g):
     @app.get('/api/v17/quotes/{rid}')
     def quote(rid:str,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager','seller'});p,s=safe_quote(d,u,rid);from commercial_finance import financing_offer
+        if s.get('externalService'):return g['sv351_public_record']('proposals',{**s,'activity':quote_stats(p,d.get(Activity,p.id),g['v250_proposal_timing'](d,u.org_id),d.get(ValidityWindow,p.id)),'locked':False},u)
         finance_total,finance_surcharge=financing_offer(s,g['v236_quote_rules'](d,u.org_id))
         accepted=d.scalar(select(Link).where(Link.org_id==u.org_id,Link.quote_id==rid,Link.used==1).order_by(Link.expires.desc()).limit(1));return g['sv351_public_record']('proposals',{**s,'financeOfferTotal':float(finance_total),'financeServiceSurcharge':float(finance_surcharge),'clientName':json.loads(get(d,u.org_id,'leads',s['leadId']).body).get('name',''),'activity':quote_stats(p,d.get(Activity,p.id),g['v250_proposal_timing'](d,u.org_id),d.get(ValidityWindow,p.id)),'acceptance':json.loads(accepted.accepted) if accepted and accepted.accepted else None,'status':('Vendida' if is_sold(d,p) else json.loads(p.body).get('status')),'locked':locked(d,p),'items':[{k:v for k,v in i.items() if k!='photo'} for i in s['items']]},u)
     @app.post('/api/v17/quotes/{rid}/financing',status_code=201)
@@ -599,6 +653,7 @@ def install(app,g):
         d,u,_=c;role(u,{'owner','admin','manager','seller'})
         if not g['route_module_allowed'](getattr(u,'_sv_modules',None),'financings'):raise HTTPException(403,'Módulo financeiro não habilitado.')
         p,s=safe_quote(d,u,rid)
+        if s.get('externalService'):raise HTTPException(409,'Proposta avulsa não gera financiamento.')
         data={'name':'Financiamento — '+json.loads(get(d,u.org_id,'leads',s['leadId']).body).get('name','Cliente'),'proposalId':rid,'leadId':s['leadId'],'status':'Pendente',**b.model_dump()}
         g['sv_cf_prepare_financing'](d,u,data)
         row=Record(org_id=u.org_id,kind='financings',body=json.dumps(data,ensure_ascii=False));d.add(row);d.flush()
@@ -607,6 +662,7 @@ def install(app,g):
     @app.post('/api/v17/quotes/{rid}/handoff')
     def handoff(rid:str,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager'});p,s=safe_quote(d,u,rid)
+        if s.get('externalService'):raise HTTPException(409,'Proposta avulsa não gera encaminhamento.')
         prev=d.get(Handoff,rid)
         if prev:return json.loads(prev.body)
         if json.loads(p.body).get('status')!='Aprovada':raise HTTPException(409,'Aprove a proposta antes de encaminhar.')
@@ -663,6 +719,7 @@ def install(app,g):
     @app.post('/api/v23/proposals/{rid}/sold')
     def sold(rid:str,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager'});p,s=safe_quote(d,u,rid);ensure_no_pending_discount(d,p);x=json.loads(p.body);a=activity(d,p)
+        if s.get('externalService'):raise HTTPException(409,'Proposta avulsa não gera venda no funil.')
         if is_sold(d,p):
             prev=d.get(Handoff,rid)
             if prev:return json.loads(prev.body)
@@ -673,6 +730,7 @@ def install(app,g):
     @app.post('/api/v17/quotes/{rid}/share')
     def share(rid:str,body:ShareDocument|None=None,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager','seller'});p,s=safe_quote(d,u,rid)
+        if s.get('externalService'):raise HTTPException(409,'Use o link direto da proposta avulsa.')
         ensure_no_pending_discount(d,p)
         if json.loads(p.body).get('status') not in {'Rascunho','Enviada','Pendente','Em negociação'}:raise HTTPException(409,'Proposta não disponível para compartilhamento.')
         a=activity(d,p)
