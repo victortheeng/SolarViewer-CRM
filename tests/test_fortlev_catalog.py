@@ -485,3 +485,29 @@ def test_v401_comparison_keeps_candidates_beyond_first_six(monkeypatch):
     assert len(kits)==7
     assert {z["power"] for k in kits for z in k["components"] if z["kind"]=="Módulo"}=={620,650}
     assert all(k["salePrice"]>0 for k in kits)
+    from test_v17 import record
+    from decimal import Decimal, ROUND_HALF_UP
+    rules=c.get("/api/v23/quote-rules").json()
+    rules.update(labor=100,laborMode="perPanel",infraPct=10,marginPct=20,financeServicePct=15,taxPct=0)
+    res=c.put("/api/v23/quote-rules",json=rules);assert res.status_code==200,res.text
+    response=c.post("/api/fortlev/kits",json={**body,"comparison":True,"roofType":"Fibrocimento"})
+    assert response.status_code==200,response.text
+    selected=response.json()[0];material=Decimal(str(selected["price"]))
+    items=[{"equipmentId":selected["id"],"quantity":1}]
+    common={"items":items,"roofType":"Fibrocimento"}
+    def preview(mode,months=12):
+        res=c.post("/api/v17/price-preview",json={**common,"pricingMode":mode,"cardBrand":"Visa","cardMonths":months})
+        assert res.status_code==200,res.text
+        return Decimal(str(res.json()["price"]))
+    cash=preview("cash");assert cash>material and cash==Decimal(str(selected["salePrice"]))
+    financed=preview("finance");assert financed==cash+((cash-material)*Decimal(".15")).quantize(Decimal(".01"),rounding=ROUND_HALF_UP)
+    assert preview("card",12)>preview("card",1)>cash
+    lead=record(c,"leads",{"name":"Cliente V401"})
+    quote={"leadId":lead,"kwp":8.06,"consumption":1000,"sizingMode":"kwh","commercialVersion":2,"phases":"Monofásico 220 V","systemType":"On-grid","customerPricing":True,**common}
+    for mode,expected in (("finance",financed),("card",preview("card",12))):
+        res=c.post("/api/v17/quotes",json={**quote,"pricingMode":mode,"deferredFinance":mode=="finance","cardBrand":"Visa","cardMonths":12})
+        assert res.status_code==201,res.text
+        saved=c.get("/api/v17/quotes/"+res.json()["id"]).json()
+        assert Decimal(str(saved["customerTotal"]))==expected
+        if mode=="finance":assert Decimal(str(saved["financeOfferTotal"]))==expected
+
