@@ -155,7 +155,7 @@ with sync_playwright() as p:
  assert page.locator('.settings-grid .sv-setting-actions').count()>0
  assert page.locator('.sv-side-art').count()==1
  admin_group=page.locator('details.v16-navbox').filter(has=page.locator('[data-nav=settings]'))
- assert admin_group.locator('summary').inner_text().strip().startswith('ADMINISTRAÇÃO')
+ assert admin_group.locator('summary').inner_text().strip().startswith('AJUSTES')
  assert admin_group.locator('[data-nav=settings]').is_visible()
  admin_group.locator('summary').click()
  assert not admin_group.locator('[data-nav=settings]').is_visible()
