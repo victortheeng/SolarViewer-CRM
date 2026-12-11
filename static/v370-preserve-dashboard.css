@@ -503,3 +503,8 @@ html .layout:not(.v17-collapsed) .side-scroll>.sv-side-art span{
 .layout .sv-external-service-card{border-color:color-mix(in srgb,var(--brand-secondary,var(--accent)) 48%,var(--sv-border))!important;border-left:3px solid var(--brand-secondary,var(--accent))!important}
 .sv-service-tag{display:inline-block;padding:4px 8px;margin-bottom:6px;font-size:9px;font-weight:750;letter-spacing:.06em;border-radius:5px;background:color-mix(in srgb,var(--brand-secondary,var(--accent)) 15%,transparent);color:var(--sv-text);border:1px solid color-mix(in srgb,var(--brand-secondary,var(--accent)) 42%,transparent)}
 .module-summary-proposals .module-summary-grid{grid-template-columns:repeat(auto-fit,minmax(135px,1fr))}
+
+/* V394: footer contains only the persistent logout action. */
+.layout .side-bottom{flex:0 0 auto!important;min-height:0!important;height:auto!important;display:flex!important;flex-direction:column;justify-content:center;gap:0!important;padding:10px 14px!important}
+.layout .side-bottom .logout-side{margin:0!important;width:100%;min-width:0}
+.layout.v17-collapsed .side-bottom{padding:8px!important;align-items:center}
