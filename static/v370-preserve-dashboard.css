@@ -378,3 +378,53 @@ html[data-company-brand=true] .layout .side-bottom{border-top-color:color-mix(in
 html[data-company-brand=true] .layout :is(.metric,.module-stat) .metric-icon{background:color-mix(in srgb,var(--brand-secondary) 15%,transparent);color:color-mix(in srgb,var(--brand-secondary) 50%,var(--sv-text))}
 html[data-company-brand=true] .layout .settings-grid .sv-setting-actions>.btn:hover{border-color:var(--brand-secondary);background:color-mix(in srgb,var(--brand-secondary) 9%,var(--sv-panel))}
 html[data-company-brand=true] .layout :is(button,a,input,select,textarea):focus-visible{outline:2px solid color-mix(in srgb,var(--brand-secondary) 65%,var(--sv-text));outline-offset:2px}
+
+/* V386 — restrained sidebar palette and centered, compact brand lockup. */
+html .layout[data-texture] .side,
+html[data-company-brand=true] .layout[data-texture] .side,
+html[data-company-brand=true] .layout[data-texture]:not([data-texture=grid]):not([data-texture=none]) .side{
+ background-image:var(--sv-texture-image),var(--sv-sidebar-gradient,linear-gradient(155deg,#171d2b,#10151d))!important;
+ background-size:var(--sv-texture-size),100% 100%!important;background-repeat:repeat,no-repeat!important;background-position:0 0,center!important;
+}
+html .layout[data-texture=grid] .side,html[data-company-brand=true] .layout[data-texture=grid] .side{
+ --sv-texture-image:var(--sv-grid-dark);background-image:var(--sv-grid-dark),var(--sv-sidebar-gradient,linear-gradient(155deg,#171d2b,#10151d))!important;
+ background-size:22px 22px,100% 100%!important;background-repeat:repeat,no-repeat!important
+}
+html .layout[data-texture=none] .side,html[data-company-brand=true] .layout[data-texture=none] .side{
+ background-image:var(--sv-sidebar-gradient,linear-gradient(155deg,#171d2b,#10151d))!important;background-size:100% 100%!important;background-repeat:no-repeat!important
+}
+.layout:not(.v17-collapsed) .side-top:has(.company-workspace-brand){
+ position:relative;display:grid!important;place-items:center!important;height:108px;min-height:108px;flex:0 0 108px;
+ padding:9px 12px!important;box-sizing:border-box;border-bottom:1px solid #ffffff12;
+ background:linear-gradient(115deg,#ffffff05,transparent);
+}
+.layout:not(.v17-collapsed) .side-top:has(.company-workspace-brand)::after{
+ content:"";position:absolute;bottom:0;left:20%;right:20%;height:1px;
+ background:linear-gradient(90deg,transparent,var(--brand-secondary,var(--accent)),transparent);opacity:.5;pointer-events:none
+}
+.layout:not(.v17-collapsed) .side-top .company-workspace-brand{
+ display:grid!important;grid-template-rows:56px 24px;justify-items:center;align-items:center;align-content:center;
+ gap:5px;width:100%;height:85px;max-height:none;min-width:0;margin:0!important;padding:0!important;
+}
+.layout:not(.v17-collapsed) .side-top .company-workspace-brand .workspace-logo{
+ width:min(190px,85%)!important;max-width:190px!important;height:56px!important;max-height:56px!important;
+ display:grid!important;place-items:center!important;margin:0!important;padding:0!important;justify-self:center;align-self:center
+}
+.layout:not(.v17-collapsed) .side-top .company-workspace-brand .workspace-logo .sv-workspace-logo-img{
+ width:100%!important;height:100%!important;max-width:100%!important;max-height:56px!important;object-fit:contain!important;
+ object-position:center!important;transform:none!important;display:block;margin:0!important;position:static!important
+}
+.layout:not(.v17-collapsed) .side-top .company-workspace-brand .sv-product-signature{
+ display:flex!important;align-items:center;justify-content:center;gap:7px;width:100%;height:24px;margin:0!important;padding:0!important;
+ overflow:visible;white-space:nowrap;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:normal
+}
+.sv-product-signature .sv-product-crm{display:inline-flex;align-items:center;justify-content:center;font-size:9px;font-weight:750;line-height:1;letter-spacing:.06em;color:#e2e8f0;border:1px solid color-mix(in srgb,var(--brand-secondary,var(--accent)) 40%,transparent);border-radius:4px;background:color-mix(in srgb,var(--brand-secondary,var(--accent)) 10%,transparent);padding:4px 5px}
+.sv-product-signature .sv-product-name{font-size:15px;font-weight:650;line-height:1;letter-spacing:-.035em;color:#f0f3f8}
+.sv-product-signature .sv-product-name>span{color:color-mix(in srgb,var(--brand-secondary,var(--accent)) 48%,#f0f3f8)}
+.layout .side-top:has(.company-workspace-brand) .close-mobile{position:absolute;top:8px;right:8px;z-index:2}
+.sv-sidebar-field{display:grid;gap:9px}
+.sv-sidebar-field [data-sidebar-custom][hidden]{display:none!important}
+.sv-sidebar-preview{display:flex;align-items:center;gap:9px;min-height:48px;padding:10px 14px;border-radius:8px;border:1px solid #ffffff20;color:#f0f3f8;font-size:12px}
+.sv-sidebar-preview i{width:8px;height:8px;border-radius:50%;background:var(--accent)}
+/* No embossed or repeating background behind the company logo. */
+.layout[data-texture] .side-top:has(.company-workspace-brand){background:#10151d38!important;background-image:none!important}
