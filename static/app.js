@@ -553,7 +553,7 @@ groups.splice(0,groups.length,...[
  ['GESTÃO E PRODUTIVIDADE',[['tasks','Tarefas'],['goals','Metas']]],
  ['PÓS-VENDA',[['plants','Monitoramento solar'],['maintenance','Manutenções'],['clientportal','Portal do cliente']]],
  ['INTELIGÊNCIA E CRESCIMENTO',[['prospecting','Prospecção Inteligente'],['assistant','SolarViewer AI'],['messages','Central de atendimento'],['campaigns','Marketing']]],
- ['ADMINISTRAÇÃO',[['settings','Configurações']]]
+ ['AJUSTES',[['settings','Configurações']]]
 ]);
 const svSellerRestrictedRoutes=["operations","engineering","homologations","purchases","deliveries","installations","workorders","field","plants","monitoring","alerts","maintenance","deye","clientportal","adminops","contracts","files","documents","transactions","commissions","financings","subscriptions","team","branches","settings","branding","audit","trash","webhooks","automations","customfields","campaigns","goals"];
 function svModuleAllowed(p){const a=session?.moduleAccess;return !a?.modular||(Array.isArray(a.allowedRoutes)&&a.allowedRoutes.includes(p))}
@@ -1742,6 +1742,25 @@ function svCompactSettings(){
   section.querySelectorAll(':scope > .v17-actions').forEach(el=>el.classList.add('sv-setting-actions'));
  }
 }
+/* Crop only empty transparent margins of a custom logo, without changing the saved asset. */
+const svLogoCrops=new Map();
+function svFitWorkspaceLogo(img){
+ const source=img.getAttribute('src');if(!source||img.dataset.svLogoFitted)return;
+ img.dataset.svLogoFitted='1';
+ if(svLogoCrops.has(source)){const cached=svLogoCrops.get(source);if(cached!==source)img.src=cached;return}
+ try{
+  const w=img.naturalWidth,h=img.naturalHeight;if(!w||!h||w*h>4000000)return;
+  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;const ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx)return;
+  ctx.drawImage(img,0,0);const data=ctx.getImageData(0,0,w,h).data;let left=w,top=h,right=-1,bottom=-1;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(data[(y*w+x)*4+3]>12){left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y)}
+  if(right<left||bottom<top)return;
+  const pad=Math.max(2,Math.round(Math.max(right-left+1,bottom-top+1)*.025));left=Math.max(0,left-pad);top=Math.max(0,top-pad);right=Math.min(w-1,right+pad);bottom=Math.min(h-1,bottom+pad);
+  if(left===0&&top===0&&right===w-1&&bottom===h-1){svLogoCrops.set(source,source);return}
+  const cropped=document.createElement('canvas');cropped.width=right-left+1;cropped.height=bottom-top+1;cropped.getContext('2d').drawImage(canvas,left,top,cropped.width,cropped.height,0,0,cropped.width,cropped.height);
+  const url=cropped.toDataURL('image/png');if(svLogoCrops.size>=12)svLogoCrops.clear();svLogoCrops.set(source,url);img.src=url;
+ }catch{}
+}
+document.addEventListener('load',e=>{if(e.target instanceof HTMLImageElement&&e.target.matches('.sv-workspace-logo-img,.sv-crm-logo-preview .company-logo'))svFitWorkspaceLogo(e.target)},true);
 function svSidebarArt(){return '<div class="sv-side-art" aria-hidden="true"><svg viewBox="0 0 240 132" fill="none" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="sv-art-panel" x1="0" y1="0" x2="1" y2="1"><stop stop-color="currentColor" stop-opacity=".25"/><stop offset="1" stop-color="currentColor" stop-opacity=".04"/></linearGradient></defs><g class="sv-art-sun" stroke="currentColor" stroke-width="1.2" opacity=".7"><circle cx="174" cy="30" r="15"/><path d="M174 6v8m0 32v8m-24-24h8m32 0h8m-41-17 6 6m22 22 6 6m0-34-6 6m-22 22-6 6"/></g><g stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path opacity=".3" d="M18 116h205M26 122h186M41 106h160"/><path fill="url(#sv-art-panel)" d="M59 43h102l33 54H26z"/><path opacity=".7" d="M85 43 68 97m43-54v54m24-54 17 54M48 61h124M37 79h146"/><path d="M26 97v4h168v-4M82 101l-6 14m69-14 6 14m-75 0h75"/><path class="sv-art-energy" d="M110 101v16h75l15-15h16" stroke-dasharray="4 7" opacity=".65"/></g></svg><span>ENERGIA EM MOVIMENTO</span></div>'}
 start();
 })();
