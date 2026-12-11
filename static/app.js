@@ -17,7 +17,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-v22-page]'
 
 let publicContact={},session=null,current=[],search='',dash=null,team=[],org=null,route='',staged={},viewMode='table',activeLead=null;
 // Preferências visuais ficam apenas neste navegador; dados empresariais continuam no servidor.
-let themeChoice=localStorage.getItem('sv-theme')||'dark';
+let themeChoice=localStorage.getItem('sv-theme')||'light';
 let accentChoice='purple';
 const accentNames={green:'Verde',blue:'Azul',purple:'Roxo',amber:'Âmbar'};
 function brandHex(v,fallback='#7652AC'){return /^#[0-9a-f]{6}$/i.test(v||'')?v:fallback}
@@ -722,7 +722,7 @@ const v18Families=[
 ];
 function v18Parent(p){if(p==='contracts')return 'adminops';if(p==='solarcalc')return 'proposals';if(['team','branches','audit','support','trash','branding','api-center'].includes(p))return 'settings';if(p==='calendar'||p==='appointments')return 'leads';if(groups.some(g=>g[1].some(x=>x[0]===p)))return p;return v18Families.find(g=>g.some(x=>x[0]===p))?.[0][0]||p}
 function v18Tabs(){if(route==='leads')return '';const group=v18Families.find(g=>g.some(x=>x[0]===route));if(!group)return '';return `<nav class="v18-subtabs" aria-label="Seções relacionadas">${group.filter(([k])=>v19Allowed(k)).map(([k,label])=>`<a href="#/${k}" ${k===route?'aria-current="page"':''}>${uiIcon(k,16)} ${esc(label)}</a>`).join('')}</nav>`}
-const v18QuoteSteps=['Cliente e dimensionamento','Materiais e equipamentos','Condições de pagamento'];
+const v18QuoteSteps=['Cliente e dimensionamento','Seleção do kit','Condições de pagamento'];
 
 const FT_PHASES=['Monofásico 127 V','Monofásico 220 V','Bifásico 127/220 V','Bifásico 220/380 V','Trifásico 127/220 V','Trifásico 220/380 V'];
 const FT_ROOF_GROUPS=[['group:fibro-madeira','Fibrocimento - madeira','Fibrocimento'],['group:fibro-metal','Fibrocimento - metal','Fibrocimento'],['group:laje','Laje','Laje'],['group:solo','Solo','Solo'],['group:metalico','Telhado metálico','Metálico']];
@@ -1838,8 +1838,6 @@ function svFitWorkspaceLogo(img){
 }
 document.addEventListener('load',e=>{if(e.target instanceof HTMLImageElement&&e.target.matches('.sv-workspace-logo-img,.sv-crm-logo-preview .company-logo'))svFitWorkspaceLogo(e.target)},true);
 function svSidebarArt(){return '<div class="sv-side-art" aria-hidden="true"><div class="sv-side-art-inner"><svg viewBox="0 0 240 132" fill="none" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="sv-art-panel" x1="0" y1="0" x2="1" y2="1"><stop stop-color="currentColor" stop-opacity=".25"/><stop offset="1" stop-color="currentColor" stop-opacity=".04"/></linearGradient></defs><g class="sv-art-sun" stroke="currentColor" stroke-width="1.2" opacity=".7"><circle cx="174" cy="30" r="15"/><path d="M174 6v8m0 32v8m-24-24h8m32 0h8m-41-17 6 6m22 22 6 6m0-34-6 6m-22 22-6 6"/></g><g stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path opacity=".3" d="M18 116h205M26 122h186M41 106h160"/><path fill="url(#sv-art-panel)" d="M59 43h102l33 54H26z"/><path opacity=".7" d="M85 43 68 97m43-54v54m24-54 17 54M48 61h124M37 79h146"/><path d="M26 97v4h168v-4M82 101l-6 14m69-14 6 14m-75 0h75"/><path class="sv-art-energy" d="M110 101v16h75l15-15h16" stroke-dasharray="4 7" opacity=".65"/></g></svg><span>SolarViewer · Energia inteligente</span></div></div>'}
-start();
-})();
 
 /* V400: payment shortcuts keep the existing select as the canonical form field. */
 function sv400PaymentSync(f){
@@ -1848,3 +1846,6 @@ function sv400PaymentSync(f){
  if(!bar){bar=document.createElement('div');bar.className='sv400-payment-options';bar.dataset.sv400Payment='';bar.setAttribute('role','group');bar.setAttribute('aria-label','Forma de pagamento');bar.innerHTML=[['cash','À vista'],['card','Cartão de crédito'],['finance','Financiamento']].map(([v,t])=>'<button type="button" class="btn outline" data-sv400-mode="'+v+'">'+t+'</button>').join('');sel.parentElement.insertAdjacentElement('afterend',bar);sel.parentElement.classList.add('sv400-native-payment');bar.addEventListener('click',ev=>{const b=ev.target.closest('[data-sv400-mode]');if(!b)return;sel.value=b.dataset.sv400Mode;sel.dispatchEvent(new Event('change',{bubbles:true}));v17Total()})}
  bar.querySelectorAll('button').forEach(b=>{const selected=b.dataset.sv400Mode===sel.value;b.classList.toggle('sv-selected',selected);b.setAttribute('aria-pressed',String(selected))});
 }
+
+start();
+})();
