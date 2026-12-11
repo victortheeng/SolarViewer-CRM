@@ -508,3 +508,37 @@ html .layout:not(.v17-collapsed) .side-scroll>.sv-side-art span{
 .layout .side-bottom{flex:0 0 auto!important;min-height:0!important;height:auto!important;display:flex!important;flex-direction:column;justify-content:center;gap:0!important;padding:10px 14px!important}
 .layout .side-bottom .logout-side{margin:0!important;width:100%;min-width:0}
 .layout.v17-collapsed .side-bottom{padding:8px!important;align-items:center}
+
+/* V396: account menu, compact dashboard and responsive proposal workspace. */
+.layout .side-scroll{padding-bottom:12px}
+.layout .topbar{overflow:visible;z-index:40}
+.layout .topbar .logged.sv356-user{position:relative;min-width:0}
+.layout .sv-account-avatar{cursor:pointer;border:0;font:inherit;flex-shrink:0}
+.layout .sv-account-trigger{position:relative;display:flex;flex-direction:column;align-items:flex-start;text-align:left;max-width:100%;min-width:0;padding:0 16px 0 0;background:none;border:0;color:inherit;cursor:pointer;font:inherit}
+.layout .sv-account-trigger b,.layout .sv-account-trigger small{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.layout .sv-account-chevron{position:absolute;right:0;top:2px;font-size:15px;color:var(--sv-muted)}
+.layout .sv-account-menu[hidden]{display:none!important}
+.layout .sv-account-menu{position:absolute;z-index:100;right:0;top:calc(100% + 13px);width:224px;max-width:calc(100vw - 24px);border:1px solid var(--sv-border);background:var(--sv-panel,#fff);color:var(--sv-text);border-radius:10px;padding:6px;box-shadow:0 12px 36px #0003}
+html[data-theme=dark] .layout .sv-account-menu{background:#1a202b}
+html[data-theme=light] .layout .sv-account-menu{background:#fff}
+.layout .sv-account-menu button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 9px;border:0;background:transparent;color:inherit;border-radius:6px;font:inherit;font-size:12px;cursor:pointer}
+.layout .sv-account-menu button:hover,.layout .sv-account-menu button:focus-visible{background:var(--accent-soft)}
+.layout .sv-account-menu hr{border:0;border-top:1px solid var(--sv-border);margin:4px 0}
+.layout .sv-account-menu .sv-account-exit{color:#d34b54}
+.layout[data-page=dashboard] .v18-quick>div:last-child{display:flex;flex-wrap:wrap;justify-content:flex-end;margin-left:auto;gap:8px}
+.layout[data-page=proposals] .content{container-type:inline-size;min-width:0}
+.layout[data-page=proposals] .page-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.layout[data-page=proposals] .page-head>div:first-child{flex:1 1 210px;min-width:0}
+.layout[data-page=proposals] .page-head h1{font-size:clamp(21px,2vw,28px);line-height:1.2}
+.layout[data-page=proposals] .page-head .head-actions{flex:0 1 auto;display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px;max-width:100%;min-width:0}
+.layout[data-page=proposals] .page-head .head-actions .btn,.layout[data-page=proposals] .page-head .head-actions [data-v18=new-quote]{min-width:0!important;min-height:34px!important;padding:7px 11px!important;font-size:12px!important;line-height:1.3}
+.layout[data-page=proposals] .module-summary-proposals .module-summary-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.layout[data-page=proposals] .module-summary-proposals .module-stat{min-width:0;min-height:72px!important;padding:10px!important;gap:8px}
+.layout[data-page=proposals] .module-stat>div{min-width:0}
+.layout[data-page=proposals] .module-stat small{font-size:11px;line-height:1.2;overflow-wrap:anywhere}
+.layout[data-page=proposals] .module-stat strong{font-size:21px;line-height:1.2}
+.layout[data-page=proposals] .v23-cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px}
+.layout[data-page=proposals] .v23-card{min-width:0}
+@container (max-width:800px){.layout[data-page=proposals] .page-head .head-actions{flex:1 1 100%;justify-content:flex-start}.layout[data-page=proposals] .module-summary-proposals .module-stat{padding:8px!important;gap:6px}.layout[data-page=proposals] .module-stat-icon{width:30px;height:30px;flex:0 0 30px}}
+@container (max-width:510px){.layout[data-page=proposals] .module-summary-proposals .module-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.layout[data-page=proposals] .page-head .head-actions .btn{flex:1 1 42%;white-space:normal;text-align:center}.layout[data-page=proposals] .v23-cards{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.layout .sv-account-menu{right:0;top:calc(100% + 8px)}.layout[data-page=dashboard] .v18-quick>div:last-child{display:flex;flex-wrap:wrap;margin-left:0;justify-content:flex-end}.layout[data-page=dashboard] .v18-quick [data-id=tasks]{display:flex}.layout .sv-account-trigger{align-items:flex-end}}
