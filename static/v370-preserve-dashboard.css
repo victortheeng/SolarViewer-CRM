@@ -699,3 +699,10 @@ html[data-theme=light] .layout .panel{background:var(--sv-panel);box-shadow:none
 .v236-quote .sv400-native-payment{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden;clip-path:inset(50%)}
 @media(min-width:900px){#modal .modal:has(.v236-quote){width:min(1200px,96vw);max-width:96vw}.layout .content{padding:clamp(14px,1.6vw,24px)}}
 @media(max-width:650px){.v236-quote .sv400-client-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.v236-quote .sv400-payment-options .btn{font-size:12px;padding:7px 4px}}
+
+.v236-quote .sv400-kit-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:12px;background:var(--sv-soft);border-radius:10px;align-items:end}
+.v236-quote .sv400-kit-filters>div{display:flex;flex-direction:column;gap:5px;min-width:0;align-self:center}
+.v236-quote .sv400-kit-filters small{color:var(--sv-muted);font-size:11px}
+.v236-quote .sv400-kit-filters label{min-width:0;font-size:12px}
+.v236-quote .sv400-kit-filters select{width:100%;min-width:0}
+@media(max-width:800px){.v236-quote .sv400-kit-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
