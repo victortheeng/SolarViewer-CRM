@@ -143,6 +143,17 @@ with sync_playwright() as p:
  page.locator('.sv354-notice:has-text("Pendência do navegador") [data-sv354-read]').click();page.wait_for_selector('.sv354-notice:has-text("Pendência do navegador"):has-text("Lida")');assert '1 pendência' in page.locator('.topbar .logged [data-sv273-notif]').text_content();page.locator('#modal [data-act=close]').click()
  page.evaluate("location.hash='/settings'");page.wait_for_selector('.settings-grid');assert not page.get_by_text('Testar e ativar confetes',exact=False).count()
  assert page.locator('[data-act=set-accent]').count()==0
+ assert page.locator('[data-v16=favorite],.v16-favlabel').count()==0
+ page.locator('[data-act=set-theme][data-value=dark]').click()
+ assert page.locator('html').get_attribute('data-theme')=='dark'
+ dark_sidebar=page.locator('#side').evaluate("(el)=>getComputedStyle(el).backgroundImage")
+ page.locator('[data-act=set-theme][data-value=light]').click()
+ assert page.locator('html').get_attribute('data-theme')=='light'
+ assert page.locator('#side').evaluate("(el)=>getComputedStyle(el).backgroundImage")==dark_sidebar
+ assert page.locator('#modal [data-act=close]').count()==0
+ page.locator('[data-act=set-theme][data-value=dark]').click()
+ assert page.locator('.settings-grid .sv-setting-actions').count()>0
+ assert page.locator('.sv-side-art').count()==1
  admin_group=page.locator('details.v16-navbox').filter(has=page.locator('[data-nav=settings]'))
  assert admin_group.locator('summary').inner_text().strip().startswith('ADMINISTRAÇÃO')
  assert admin_group.locator('[data-nav=settings]').is_visible()
