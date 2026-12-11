@@ -157,12 +157,12 @@ with sync_playwright() as p:
  # Artwork must not introduce additional scrolling, even with every group open.
  for width,height in [(1440,1000),(1366,768),(1366,620)]:
   page.set_viewport_size({'width':width,'height':height})
-  assert page.locator('.side-bottom .sidebar-user').count()==0
-  assert page.locator('.side-bottom > *').count()==1
-  assert page.locator('.side-bottom [data-act=logout]').is_visible()
+  assert page.locator('#side .side-bottom,#side [data-act=logout]').count()==0
   assert page.locator('.logged.sv356-user b').inner_text().strip()
-  footer=page.evaluate("""()=>{const s=document.querySelector('#side').getBoundingClientRect(),f=document.querySelector('.side-bottom').getBoundingClientRect(),b=document.querySelector('.logout-side').getBoundingClientRect();return {gap:Math.abs(s.bottom-f.bottom),visible:b.height>0&&b.top>=f.top&&b.bottom<=f.bottom+1}}""")
-  assert footer['gap']<=2 and footer['visible'],footer
+  page.locator('.sv-account-trigger').click()
+  assert page.locator('#sv-account-menu [data-act=logout]').is_visible()
+  page.keyboard.press('Escape')
+  assert not page.locator('#sv-account-menu').is_visible()
   geometry=page.evaluate("""()=>{const side=document.querySelector('#side'),nav=side.querySelector('.side-scroll'),art=side.querySelector('.sv-side-art'),groups=[...nav.querySelectorAll('details')],previous=groups.map(g=>g.open);groups.forEach(g=>g.open=true);const overflow=()=>Math.max(0,nav.scrollHeight-nav.clientHeight);const before=overflow();const availableArt=art.getBoundingClientRect().height;art.style.setProperty('display','none','important');const without=overflow();art.style.removeProperty('display');groups.forEach((g,i)=>g.open=previous[i]);return {before,without,availableArt}}""")
   assert geometry['before']<=geometry['without']+1,geometry
   if geometry['before']>1:assert geometry['availableArt']<=1,geometry
@@ -191,6 +191,13 @@ with sync_playwright() as p:
  page.locator('#modal [data-act=close]').click()
 
  page.evaluate("location.hash='/proposals'");page.wait_for_selector('.v23-cards');assert not page.locator('[data-sv270-demo]').count()
+ for width,height in [(1440,900),(1366,768),(1024,768),(768,800),(390,844)]:
+  page.set_viewport_size({'width':width,'height':height})
+  assert page.locator('.module-summary-proposals .module-stat').count()==4
+  assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+2"),width
+  assert page.locator('.page-head [data-sv-service-quote]').is_visible()
+ page.set_viewport_size({'width':1440,'height':1000})
+
  print('Personal pending indicator under user, read persistence and test controls removed OK',flush=True)
 
  # Regression: Fortlev handlers must share the CRM application scope.
