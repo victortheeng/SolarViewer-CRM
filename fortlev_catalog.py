@@ -625,8 +625,14 @@ def install(app,g):
             targets.extend(t for t in sorted({minimum,round(math.ceil(minimum*1.25*2)/2,2)}) if 0<t<=1000)
         # Comparison explores every allowed sizing/roof combination, not just
         # the first nonempty answer. Keep the legacy single-search contract.
-        if body.comparison and body.consume is not None and None not in targets:
-            targets.append(None)
+        if body.comparison and body.consume is not None:
+            # The 620 Wp reference rounds the panel count upward, but it is
+            # not a minimum DC power for every other module model.
+            minimum=math.ceil(body.consume*620/80)/1000
+            if 0<minimum<=1000:
+                for t in (minimum,round(math.ceil(minimum*2)/2,2)):
+                    if 0<t<=1000 and t not in targets:targets.append(t)
+            if None not in targets:targets.append(None)
         if body.comparison and body.power is not None:
             intermediate=round(math.ceil(body.power*1.1*2)/2,2)
             if body.power<intermediate<=min(1000,body.power*1.5) and intermediate not in targets:
@@ -659,14 +665,24 @@ def install(app,g):
                 if not body.comparison:raise error
                 failures.append(error);continue
             raw_count+=len(raw_orders)
-            valid=[]
+            valid=[];reasons={};raw_watts=set();accepted_watts=set()
+            def rejected_as(reason):
+                reasons[reason]=reasons.get(reason,0)+1
+            def module_watts(p):
+                return {round(w,3) for x in p['components'] if x['kind']=='Módulo' and (w:=numeric(x.get('power'),True)) is not None}
             for order in raw_orders:
-                if not isinstance(order,dict):continue
+                if not isinstance(order,dict):rejected_as('format');continue
                 p=kit_candidate(order)
-                if p is None or not allowed_brand(p,policy.excludedBrands) or not kit_electrical_compatible(p,body.phase,body.voltage) or (s and not surface_module_compatible(s,p)):continue
-                if not kit_meets_consumption(p,body.consume):continue
-                if body.power is not None and target!=body.power and p["power"]<body.power*1000 and not (body.comparison and target is None and body.consume is not None):continue
-                valid.append(order)
+                if p is None:rejected_as('format');continue
+                raw_watts.update(module_watts(p))
+                if not allowed_brand(p,policy.excludedBrands):rejected_as('brand');continue
+                if not kit_electrical_compatible(p,body.phase,body.voltage):rejected_as('electrical');continue
+                if s and not surface_module_compatible(s,p):rejected_as('structure');continue
+                if not kit_meets_consumption(p,body.consume):rejected_as('consumption');continue
+                if body.power is not None and target!=body.power and p["power"]<body.power*1000 and not (body.comparison and body.consume is not None):rejected_as('power');continue
+                valid.append(order);accepted_watts.update(module_watts(p))
+            if body.comparison:
+                logging.getLogger("fortlev").warning("Fortlev comparison: phase=%s voltage=%s target=%s consume=%s surface=%s raw=%d accepted=%d raw_wp=%s accepted_wp=%s rejected=%s",body.phase,body.voltage,target,body.consume,ident(s) or None,len(raw_orders),len(valid),sorted(raw_watts),sorted(accepted_watts),reasons)
             if valid:
                 batches.extend((order,s,target) for order in valid)
                 if not body.comparison:break
