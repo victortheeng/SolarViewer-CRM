@@ -718,3 +718,40 @@ def test_v404_comparison_uses_enriched_specs_before_filtering(monkeypatch):
     assert {k['components'][0]['power'] for k in kits}=={610,620,650,710}
     assert all(k['components'][0]['brand']=='Marca oficial' for k in kits)
     assert all(k['components'][1]['id']=='i-good' and k['dcSizingStatus']=='ok' for k in kits)
+
+
+def test_v405_company_overload_config_and_manufacturer_limit(monkeypatch):
+    from helpers_v5 import test_account as account
+    from fortlev_catalog import PartnerAPI
+    from test_v17 import record
+    c,oid,_=account()
+    assert c.get("/api/proposal-policy").json()["maxOverloadPct"]==50
+    monkeypatch.setenv("FORTLEV_ORG_ID",oid)
+    monkeypatch.setenv("FORTLEV_USERNAME","fake")
+    monkeypatch.setenv("FORTLEV_PASSWORD","fake")
+    monkeypatch.setattr(PartnerAPI,"pages",lambda *a,**kw:[])
+    def order(inv,limit):
+        return {"final_price":5000,"pv_kits":[{"power":4.96,"pv_kit_components":[{"component":{"id":"mod","name":"Ronma 620 Wp","family":"module","tech_data":{"stc":{"p_max":620}}},"quantity":8},{"component":{"id":inv,"name":"Inversor 3 kW","family":"inverter","tech_data":{"output":{"nominal_power":3000,"ac_phases":[2],"ac_nominal_voltages":[220]},"input":{"max_pv_power":limit}}},"quantity":1}]}]}
+    monkeypatch.setattr(PartnerAPI,"candidates",lambda *a,**kw:[order("flexible",6000),order("restricted",4500)])
+    body={"power":4.96,"consume":640,"phase":2,"voltage":"220","system":"On-grid","comparison":True,"roofType":"Fibrocimento"}
+    assert c.post("/api/fortlev/kits",json=body).json()==[]
+    for invalid in (-1,101):
+        assert c.put("/api/proposal-policy",json={"maxOverloadPct":invalid}).status_code==422
+    assert c.put("/api/proposal-policy",json={"maxOverloadPct":70}).status_code==200
+    assert c.put("/api/proposal-policy",json={"excludedBrands":[]}).json()["maxOverloadPct"]==70
+    res=c.post("/api/fortlev/kits",json=body)
+    assert res.status_code==200,res.text
+    kits=res.json()
+    assert len(kits)==1
+    assert kits[0]["components"][1]["id"]=="flexible"
+    assert kits[0]["maxOverloadPct"]==70
+    lead=record(c,"leads",{"name":"Cliente overload V405"})
+    quote={"leadId":lead,"kwp":4.96,"consumption":640,"sizingMode":"kwh","commercialVersion":2,"pricingMode":"cash","phases":"Bifásico 220 V","systemType":"On-grid","deliveryCity":"","roofType":"Fibrocimento","items":[{"equipmentId":kits[0]["id"],"quantity":1}]}
+    res=c.post("/api/v17/quotes",json=quote)
+    assert res.status_code==201,res.text
+    assert c.put("/api/proposal-policy",json={"maxOverloadPct":50}).status_code==200
+    res=c.post("/api/v17/quotes",json=quote)
+    assert res.status_code==422,res.text
+    assert "overload" in res.text
+    other,_,_=account()
+    assert other.get("/api/proposal-policy").json()["maxOverloadPct"]==50
