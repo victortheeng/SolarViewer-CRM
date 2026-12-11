@@ -21,7 +21,13 @@ PASSWORD = 'Teste-perfil-2026!'
 def test_role_labels_keep_existing_permission_keys():
     assert "manager:'Supervisor'" in APP
     assert "seller:'Vendedor'" in APP
-    assert APP.count("esc(svRoleLabel(session.user?.role))") == 1
+    shell = next(line for line in APP.splitlines() if line.startswith('function shell(content)'))
+    footer = shell.split('<div class="side-bottom">', 1)[1].split('</aside>', 1)[0]
+    assert 'sidebar-user' not in footer
+    assert 'session.user?.name' not in footer and 'session.user?.role' not in footer
+    assert footer.count('data-act="logout"') == 1
+    assert 'class="logged sv356-user"' in shell
+    assert 'esc(session.user?.name)' in shell
     assert "badge(svRoleLabel(u.role))" in APP
 
 def test_actual_user_modal_options():
