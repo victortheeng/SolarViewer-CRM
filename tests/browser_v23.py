@@ -157,6 +157,12 @@ with sync_playwright() as p:
  # Artwork must not introduce additional scrolling, even with every group open.
  for width,height in [(1440,1000),(1366,768),(1366,620)]:
   page.set_viewport_size({'width':width,'height':height})
+  assert page.locator('.side-bottom .sidebar-user').count()==0
+  assert page.locator('.side-bottom > *').count()==1
+  assert page.locator('.side-bottom [data-act=logout]').is_visible()
+  assert page.locator('.logged.sv356-user b').inner_text().strip()
+  footer=page.evaluate("""()=>{const s=document.querySelector('#side').getBoundingClientRect(),f=document.querySelector('.side-bottom').getBoundingClientRect(),b=document.querySelector('.logout-side').getBoundingClientRect();return {gap:Math.abs(s.bottom-f.bottom),visible:b.height>0&&b.top>=f.top&&b.bottom<=f.bottom+1}}""")
+  assert footer['gap']<=2 and footer['visible'],footer
   geometry=page.evaluate("""()=>{const side=document.querySelector('#side'),nav=side.querySelector('.side-scroll'),art=side.querySelector('.sv-side-art'),groups=[...nav.querySelectorAll('details')],previous=groups.map(g=>g.open);groups.forEach(g=>g.open=true);const overflow=()=>Math.max(0,nav.scrollHeight-nav.clientHeight);const before=overflow();const availableArt=art.getBoundingClientRect().height;art.style.setProperty('display','none','important');const without=overflow();art.style.removeProperty('display');groups.forEach((g,i)=>g.open=previous[i]);return {before,without,availableArt}}""")
   assert geometry['before']<=geometry['without']+1,geometry
   if geometry['before']>1:assert geometry['availableArt']<=1,geometry
