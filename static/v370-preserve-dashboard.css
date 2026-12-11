@@ -498,3 +498,8 @@ html .layout:not(.v17-collapsed) .side-scroll>.sv-side-art span{
 }
 @container (max-height:42px){.sv-side-art-inner{opacity:0}}
 @container (min-height:43px) and (max-height:80px){.sv-side-art-inner>span{display:none}.sv-side-art-inner>svg{max-height:100%!important}}
+
+/* V392 - distinguish independent service PDFs without mimicking sales stages. */
+.layout .sv-external-service-card{border-color:color-mix(in srgb,var(--brand-secondary,var(--accent)) 48%,var(--sv-border))!important;border-left:3px solid var(--brand-secondary,var(--accent))!important}
+.sv-service-tag{display:inline-block;padding:4px 8px;margin-bottom:6px;font-size:9px;font-weight:750;letter-spacing:.06em;border-radius:5px;background:color-mix(in srgb,var(--brand-secondary,var(--accent)) 15%,transparent);color:var(--sv-text);border:1px solid color-mix(in srgb,var(--brand-secondary,var(--accent)) 42%,transparent)}
+.module-summary-proposals .module-summary-grid{grid-template-columns:repeat(auto-fit,minmax(135px,1fr))}
