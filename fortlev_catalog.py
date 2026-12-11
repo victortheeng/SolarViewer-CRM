@@ -637,6 +637,12 @@ def install(app,g):
             intermediate=round(math.ceil(body.power*1.1*2)/2,2)
             if body.power<intermediate<=min(1000,body.power*1.5) and intermediate not in targets:
                 targets.append(intermediate)
+        # The Fortlev SDK documents target_power=0 as catalog retrieval.
+        # Keep it internal, scoped to the same phase, voltage, city and roof.
+        # For comparison, combine it with targeted requests, not instead of them.
+        if body.comparison:targets.append(0)
+        catalog_min=body.consume*620/80 if body.consume is not None else body.power*1000
+        catalog_max=min(1000000,(body.power*1000 if body.power is not None else catalog_min)*1.5)
         batches=[];failures=[];raw_count=0
         def query_one(target,surface):
             return query_kits(a,target,body.phase,body.voltage,city_id,ident(surface) or None,body.consume)
@@ -679,6 +685,7 @@ def install(app,g):
                 if not kit_electrical_compatible(p,body.phase,body.voltage):rejected_as('electrical');continue
                 if s and not surface_module_compatible(s,p):rejected_as('structure');continue
                 if not kit_meets_consumption(p,body.consume):rejected_as('consumption');continue
+                if target==0 and not catalog_min-1e-6<=p['power']<=catalog_max+1e-6:rejected_as('catalog_size');continue
                 if body.power is not None and target!=body.power and p["power"]<body.power*1000 and not (body.comparison and body.consume is not None):rejected_as('power');continue
                 valid.append(order);accepted_watts.update(module_watts(p))
             if body.comparison:
