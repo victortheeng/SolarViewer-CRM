@@ -237,18 +237,18 @@ def install(app,g):
         return out
     def proposal_summary(d,oid):
         from module_summary import card
-        total=sent=viewed=expired=sold=external=0
+        total=expired=sold=completed=0
         now=utc()
         rows=select(Record,Activity,Handoff.id).outerjoin(Activity,(Activity.id==Record.id)&(Activity.org_id==oid)).outerjoin(Handoff,(Handoff.id==Record.id)&(Handoff.org_id==oid)).where(Record.org_id==oid,Record.kind=='proposals').execution_options(yield_per=250)
         for p,a,handoff_id in d.execute(rows):
             data=json.loads(p.body);status=data.get('status')
-            total+=1;external+=bool(data.get('externalService'))
-            sent+=bool(a and a.delivered)
-            viewed+=bool(a and a.views)
+            total+=1
             is_sold=bool(handoff_id or status=='Vendida')
             sold+=is_sold
-            expired+=not is_sold and status not in ('Aprovada','Recusada','Cancelada') and (a.expires if a else p.created+timedelta(days=10))<=now
-        return [card(k,v) for k,v in zip(('Total de propostas','Enviadas','Visualizadas','Vencidas','Vendidas','Serviços avulsos'),(total,sent,viewed,expired,sold,external))]
+            is_expired=not is_sold and status not in ('Aprovada','Recusada','Cancelada') and (a.expires if a else p.created+timedelta(days=10))<=now
+            expired+=is_expired
+            completed+=bool(is_sold or is_expired or status in ('Aprovada','Recusada','Cancelada','Concluída','Concluído') or data.get('externalService'))
+        return [card(k,v) for k,v in zip(('Total de propostas','Vencidas','Vendidas','Concluídas'),(total,expired,sold,completed))]
     g['v237_proposal_summary']=proposal_summary
     def proposal_filter_ids(d,oid,kind):
         now=utc()
@@ -258,7 +258,7 @@ def install(app,g):
             status=json.loads(p.body).get('status')
             sold=bool(handoff_id or status=='Vendida')
             expired=not sold and status not in ('Aprovada','Recusada','Cancelada') and (a.expires if a else p.created+timedelta(days=10))<=now
-            if {'sent':bool(a and a.delivered),'viewed':bool(a and a.views),'expired':expired,'sold':sold,'services':bool(json.loads(p.body).get('externalService'))}.get(kind):result.add(p.id)
+            if {'sent':bool(a and a.delivered),'viewed':bool(a and a.views),'expired':expired,'sold':sold,'completed':bool(sold or expired or status in ('Aprovada','Recusada','Cancelada','Concluída','Concluído') or json.loads(p.body).get('externalService')),'services':bool(json.loads(p.body).get('externalService'))}.get(kind):result.add(p.id)
         return result
     g['sv_proposal_filter_ids']=proposal_filter_ids
     def delivered_leads(d,oid):
