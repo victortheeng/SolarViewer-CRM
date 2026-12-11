@@ -69,7 +69,7 @@ def proposal_document(brand,company,p,client,snapshot,rid,day,demo=False,valid_u
     if valid_until:story.append(para('Válida até '+valid_until,8,muted))
     if brand.get('intro'):gap(5);story.append(para(brand['intro'],9))
     gap(13)
-    price_content=[para('INVESTIMENTO TOTAL',9,ink(primary),True),Spacer(1,5),para(brl(p.get('price')),34,ink(primary),True)]
+    price_content=[para('INVESTIMENTO TOTAL',9,ink(primary),True),Spacer(1,5),para(brl(p.get('customerTotal',p.get('price'))),34,ink(primary),True)]
     if brand.get('showPayment',True) and p.get('paymentTerms'):price_content.extend([Spacer(1,7),para(p['paymentTerms'],10,ink(primary))])
     story.append(table([[price_content,SolarMark()]],[width-100,100],[('BACKGROUND',(0,0),(-1,-1),primary),('TOPPADDING',(0,0),(-1,-1),15),('BOTTOMPADDING',(0,0),(-1,-1),15),('LEFTPADDING',(0,0),(0,0),17),('VALIGN',(0,0),(-1,-1),'MIDDLE')],[13,13,13,13]))
     gap(10)
