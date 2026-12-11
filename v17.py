@@ -673,7 +673,6 @@ def install(app,g):
         service_total=sum((cent(x['total']) for x in services),Decimal(0))
         base,price,cost,*_=commercial_cash_totals(total,panels,b.roofType,rules,g['v23_prefs'](d,u.org_id).commissionPct,service_total,service_only,b.discountPct)
         result={'price':float(commercial_customer_price(price,total,rules,b.pricingMode,b.cardBrand,b.cardMonths))}
-        if g['sv351_can_cost'](u):result['estimatedCost']=float(cost)
         return result
     @app.get('/api/v17/quotes/{rid}')
     def quote(rid:str,c=Depends(ctx)):
@@ -720,7 +719,7 @@ def install(app,g):
             if not 0<principal<=sale:raise HTTPException(422,'Valor do crédito fora do valor da venda.')
             funding.update(saleAmount=float(sale),amount=float(principal),entry=float(sale-principal),bank=fx.get('bank') or funding['bank'],installments=fx.get('installments') or funding['installments'],rate=fx.get('rate') if fx.get('rate') is not None else funding['rate'])
         sale_value=funding['saleAmount'] if funding else s['price']
-        for kind,data in [('contracts',{'name':'Contrato — '+name,'proposalId':rid,'value':sale_value,'status':'Rascunho','terms':(s['paymentTerms'] if not funding or sale_value==s['price'] else f"Financiamento: R$ {sale_value:.2f}; entrada R$ {funding['entry']:.2f}; crédito R$ {funding['amount']:.2f}.")}),('installations',{'name':'Instalação — '+name,'kwp':s['kwp'],'status':'Pendente','progress':0,'address':lead.get('address',''),'proposalId':rid}),('engineering',{'name':'Projeto — '+name,'status':'Pendente','proposalId':rid}),('transactions',{'name':'Recebimento previsto — '+name,'type':'Entrada','amount':s['price'],'status':'Previsto','paid':False,'category':'Proposta aprovada','proposalId':rid}),('tasks',{'title':'Validar contrato e cronograma — '+name,'status':'Pendente'})]:
+        for kind,data in [('contracts',{'name':'Contrato — '+name,'proposalId':rid,'value':sale_value if funding else s.get('customerTotal',sale_value),'status':'Rascunho','terms':(s['paymentTerms'] if not funding or sale_value==s['price'] else f"Financiamento: R$ {sale_value:.2f}; entrada R$ {funding['entry']:.2f}; crédito R$ {funding['amount']:.2f}.")}),('installations',{'name':'Instalação — '+name,'kwp':s['kwp'],'status':'Pendente','progress':0,'address':lead.get('address',''),'proposalId':rid}),('engineering',{'name':'Projeto — '+name,'status':'Pendente','proposalId':rid}),('transactions',{'name':'Recebimento previsto — '+name,'type':'Entrada','amount':s['price'],'status':'Previsto','paid':False,'category':'Proposta aprovada','proposalId':rid}),('tasks',{'title':'Validar contrato e cronograma — '+name,'status':'Pendente'})]:
             if kind=='transactions' and funding:continue
             if s.get('proposalType')=='services' and kind in ('installations','engineering'):continue
             r=Record(org_id=u.org_id,kind=kind,body=json.dumps({'leadId':lid,**data},ensure_ascii=False));d.add(r);d.flush();result[kind]=r.id
