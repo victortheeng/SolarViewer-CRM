@@ -706,3 +706,12 @@ html[data-theme=light] .layout .panel{background:var(--sv-panel);box-shadow:none
 .v236-quote .sv400-kit-filters label{min-width:0;font-size:12px}
 .v236-quote .sv400-kit-filters select{width:100%;min-width:0}
 @media(max-width:800px){.v236-quote .sv400-kit-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* V401: keep proposal actions together and eliminate unnecessary card whitespace. */
+.layout[data-page=proposals] .v23-cards{align-items:start}
+.layout[data-page=proposals] .v23-card{min-height:0!important;height:auto!important}
+.layout[data-page=proposals] .v23-card-open{min-height:0!important;flex:0 1 auto!important}
+.layout[data-page=proposals] .v23-card-actions{margin-top:8px!important;gap:6px}
+.v236-quote [data-sv-pay-finance],.v236-quote [data-sv-card-result],.v236-quote #v236-payment-summary{display:none!important}
+.v236-quote #v17-cost[hidden]{display:none!important}
+.v236-quote .sv401-pricing-notice{font-size:12px;color:var(--sv-muted);margin:4px 0}
