@@ -812,6 +812,7 @@ def install(app,g):
             comp.update(id=line.id,quantity=line.quantity,unitPrice=float(cent(price)),catalogUnitPrice=catalog_price,priceSource='override' if line.overridePrice is not None else ('manual' if catalog_price is None else 'catalog'))
             if line.overridePrice is not None:comp['priceChangedBy']=u.id
             else:comp.pop('priceChangedBy',None)
+            comp.pop('price',None)
             if not allowed_brand(comp,g['sv_proposal_policy'](d,u.org_id).excludedBrands):raise HTTPException(422,"Marca não autorizada.")
             components.append(comp);total+=cent(price)*line.quantity
         modules=[p for p in components if brand_category(p)=='module']
