@@ -466,6 +466,17 @@ class KitRequest(BaseModel):
         if self.power is None and self.consume is None:raise ValueError("Informe potência alvo ou consumo mensal.")
         return self
 
+class CustomKitLine(BaseModel):
+    id:str=Field(min_length=1,max_length=150)
+    quantity:int=Field(ge=1,le=10000)
+    manualPrice:float|None=Field(default=None,gt=0,le=10000000)
+
+class CustomKitRequest(BaseModel):
+    originalId:str=Field(default='',max_length=150)
+    selection:KitRequest
+    items:list[CustomKitLine]=Field(min_length=1,max_length=150)
+    freight:float|None=Field(default=None,ge=0,le=10000000)
+
 def kit_meets_consumption(candidate, consume):
     # Commercial reference: 620 Wp corresponds to 80 kWh/month.
     return consume is None or float(candidate['power']) / 620 * 80 + 1e-8 >= float(consume)
@@ -717,6 +728,88 @@ def install(app,g):
     @app.get("/api/fortlev/candidates/{rid}")
     def candidate(rid:str,c=Depends(ctx)):
         g["req_role"](c[1],roles);item=lookup(c[0],c[1].org_id,rid);return item if g['sv351_can_cost'](c[1]) else g['sv351_redact'](item,True)
+    def custom_catalog(d,u,city):
+        a=client(d,u);remote(a.login)
+        city_id,city_center=resolve_city(a,u.org_id,city)
+        center=region_center(a,u.org_id,city_id,city_center)
+        if not city_id or not center:raise HTTPException(422,"Município ou centro de distribuição Fortlev não confirmado.")
+        def load():
+            rows=a.pages("/component/",{"distribution_center":center})
+            products=merge_catalog(rows,[],center,{})
+            commercial=a.pages("/order/single/list-products",{"distribution_center":center,"city_id":city_id})
+            return merge_single_products(products,commercial,center,{})
+        products=cached(u.org_id+":custom-catalog:"+center+":"+city_id,load,120)
+        from proposal_policy import allowed_brand
+        policy=g['sv_proposal_policy'](d,u.org_id)
+        return [p for p in products if allowed_brand(p,policy.excludedBrands)],a,center
+
+    @app.get("/api/fortlev/custom-catalog")
+    def custom_catalogue(city:str,c=Depends(ctx)):
+        d,u,_=c;g["req_role"](u,{"owner"})
+        products,_,_=custom_catalog(d,u,city)
+        return products
+
+    @app.post("/api/fortlev/custom-kit")
+    def custom_kit(body:CustomKitRequest,c=Depends(ctx)):
+        from proposal_policy import allowed_brand,brand_category
+        from decimal import Decimal
+        from v17 import cent
+        d,u,_=c;g["req_role"](u,{"owner"})
+        selection=body.selection
+        if selection.system!="On-grid":raise HTTPException(422,"Montagem personalizada disponível para sistemas on-grid.")
+        original={}
+        if body.originalId:
+            row=d.get(Candidate,body.originalId)
+            if not row or row.org_id!=u.org_id:raise HTTPException(404,"Kit original não encontrado.")
+            original=json.loads(row.body)
+        products,a,center=custom_catalog(d,u,selection.city)
+        catalog={p['externalId']:p for p in products}
+        previous={str(p['id']):p for p in original.get('components',[])}
+        seen=set();components=[];total=Decimal(0);stock_verified=True
+        for line in body.items:
+            if line.id in seen:raise HTTPException(422,"Equipamentos duplicados. Some as quantidades.")
+            seen.add(line.id)
+            old=previous.get(line.id,{})
+            p=catalog.get(line.id)
+            if p is None:raise HTTPException(422,"Equipamento não localizado no catálogo regional: "+str(old.get('name') or line.id))
+            if p.get('active') is False:raise HTTPException(422,"Equipamento inativo: "+p['name'])
+            stock=p.get('stock')
+            if stock is not None and line.quantity>stock:raise HTTPException(422,"Estoque insuficiente: "+p['name'])
+            if stock is None:
+                if line.quantity>old.get('quantity',0) or original.get('expiresAt',0)<time.time() or original.get('selection',{}).get('city')!=selection.city:raise HTTPException(422,"Estoque não confirmado para a quantidade de "+p['name'])
+                stock_verified=False
+            price=p.get('price')
+            if price is None:
+                price=line.manualPrice
+                if price is None:raise HTTPException(422,"Informe o preço unitário cotado de "+p['name'])
+            # Prefer verified catalogue values; preserve technical metadata from the same component.
+            comp={**old,**{k:v for k,v in p.items() if v not in (None,"",[],{})}}
+            comp.update(id=line.id,quantity=line.quantity,unitPrice=float(cent(price)),priceSource='manual' if p.get('price') is None else 'catalog')
+            if not allowed_brand(comp,g['sv_proposal_policy'](d,u.org_id).excludedBrands):raise HTTPException(422,"Marca não autorizada.")
+            components.append(comp);total+=cent(price)*line.quantity
+        modules=[p for p in components if brand_category(p)=='module']
+        inverters=[p for p in components if brand_category(p) in ('inverter','micro')]
+        if not modules or not inverters or any(component_watts(p) is None for p in modules+inverters):raise HTTPException(422,"Inclua módulos e inversores com potência identificada.")
+        power=sum(component_watts(p)*p['quantity'] for p in modules)
+        policy=g['sv_proposal_policy'](d,u.org_id)
+        kit={'components':components,'power':power}
+        if not kit_electrical_compatible(kit,selection.phase,selection.voltage,policy.maxOverloadPct) or kit_dc_screen(kit,policy.maxOverloadPct)!='ok':raise HTTPException(422,"Equipamentos incompatíveis com a ligação ou overload máximo.")
+        group=selection.surface if selection.surface in ROOF_GROUPS else None
+        surfaces=eligible_surfaces(a,u.org_id,center) if selection.surface else []
+        choices=group_surfaces(surfaces,group,center) if group else [x for x in surfaces if ident(x)==selection.surface]
+        if selection.surface and not any(surface_module_compatible(x,kit) for x in choices):raise HTTPException(422,"Módulos incompatíveis com a estrutura selecionada.")
+        freight=body.freight if body.freight is not None else original.get('freight')
+        if freight is None:raise HTTPException(422,"Informe o frete estimado ou zero se não houver.")
+        if power>1000000:raise HTTPException(422,"Potência acima do limite de 1.000 kWp.")
+        panels=sum(p['quantity'] for p in modules)
+        kit.update(id='ftk-'+uuid.uuid4().hex,name='Kit personalizado • '+str(round(power/1000,3))+' kWp',kind='Kit fotovoltaico',supplier='Fortlev Solar',source='fortlev-kit',customKit=True,stock=1,stockVerified=stock_verified,price=float(total+cent(freight)),freight=float(cent(freight)),panels=panels,module=', '.join(p['name'] for p in modules),inverter=', '.join(p['name'] for p in inverters),fortlevReference='',selection=selection.model_dump(),expiresAt=time.time()+900,dcSizingStatus='ok',maxOverloadPct=policy.maxOverloadPct,roofGroup=group,generationWarning=not kit_meets_consumption(kit,selection.consume))
+        from v17 import commercial_cash_totals
+        rules=g['v236_quote_rules'](d,u.org_id);commission=g['v23_prefs'](d,u.org_id).commissionPct
+        _,sale,*_=commercial_cash_totals(cent(kit['price']),panels,selection.roofType,rules,commission,Decimal(0),False,0)
+        kit['salePrice']=float(sale)
+        d.add(Candidate(id=kit['id'],org_id=u.org_id,body=json.dumps(kit,ensure_ascii=False)));d.commit()
+        return kit
+
     @app.post("/api/fortlev/kits")
     def generate(body:KitRequest,c=Depends(ctx)):
         token=KIT_DEADLINE.set(time.monotonic()+KIT_SEARCH_SECONDS)

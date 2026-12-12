@@ -828,3 +828,39 @@ def test_v413_slow_comparison_returns_finished_orders_without_waiting():
         assert any(row[2]==[{"official":True}] for row in result)
         assert any(row[3] and row[3].status_code==503 for row in result)
     finally:release.set()
+
+
+def test_custom_kit_individual_prices_and_smaller_generation(monkeypatch):
+    from helpers_v5 import test_account as account
+    from test_v17 import record
+    from fortlev_catalog import PartnerAPI
+    c,oid,_=account();other,_,_=account()
+    monkeypatch.setenv("FORTLEV_ORG_ID",oid)
+    monkeypatch.setenv("FORTLEV_USERNAME","fake")
+    monkeypatch.setenv("FORTLEV_PASSWORD","fake")
+    def login(self):
+        self.city={"id":"city","distribution_center":{"id":"center"}}
+    monkeypatch.setattr(PartnerAPI,"login",login)
+    module={"id":"mod","name":"Painel 620 Wp","family":"module","tech_data":{"stc":{"p_max":620}},"erp_infos":[{"distribution_center":"center","single_price":450,"available_to_reserve":20,"is_active":True}]}
+    inv={"id":"inv","name":"Inversor 5 kW","family":"inverter","tech_data":{"output":{"nominal_power":5000,"ac_phases":[1],"ac_nominal_voltages":[220]}},"erp_infos":[{"distribution_center":"center","single_price":1500,"available_to_reserve":5,"is_active":True}]}
+    def pages(self,path,params=None):
+        return {"/brazilian-city/":[{"id":"city","name":"Recife","state_abbreviation":"PE","distribution_center":{"id":"center"}}],"/component/":[module,inv],"/order/single/list-products":[],"/surface/":[{"id":"roof","name":"Cerâmico","is_active":True}]}.get(path,[])
+    monkeypatch.setattr(PartnerAPI,"pages",pages)
+    selection={"power":5.58,"consume":720,"phase":1,"voltage":"220","city":"Recife - PE","surface":"","system":"On-grid","roofType":"Cerâmico"}
+    lines=[{"id":"mod","quantity":8,"manualPrice":1},{"id":"inv","quantity":1}]
+    req={"selection":selection,"items":lines,"freight":100}
+    res=c.post("/api/fortlev/custom-kit",json=req);assert res.status_code==200,res.text
+    kit=res.json()
+    assert kit["customKit"] and kit["panels"]==8 and kit["power"]==4960
+    assert kit["price"]==5200 and kit["generationWarning"] and kit["fortlevReference"]==""
+    assert kit["components"][0]["unitPrice"]==450
+    assert other.get("/api/fortlev/candidates/"+kit["id"]).status_code==404
+    assert c.post("/api/fortlev/custom-kit",json={**req,"items":[{"id":"mod","quantity":21},lines[1]]}).status_code==422
+    assert c.post("/api/fortlev/custom-kit",json={**req,"items":[{"id":"mod","quantity":0},lines[1]]}).status_code==422
+    assert c.post("/api/fortlev/custom-kit",json={**req,"selection":{**selection,"phase":3,"voltage":"380"}}).status_code==422
+    lead=record(c,"leads",{"name":"Cliente"})
+    q={"leadId":lead,"kwp":5.58,"consumption":720,"items":[{"equipmentId":kit["id"],"quantity":1}],"commercialVersion":2,"pricingMode":"cash","systemType":"On-grid","sizingMode":"kwh","phases":"Monofásico 220 V","deliveryCity":"Recife - PE","roofType":"Cerâmico"}
+    res=c.post("/api/v17/quotes",json=q);assert res.status_code==201,res.text
+    saved=c.get("/api/v17/quotes/"+res.json()["id"]).json()
+    assert saved["panels"]==8 and saved["kwp"]==4.96 and saved["equipmentTotal"]==5200
+    assert saved["items"][0]["customKit"] and saved["consumption"]==720
