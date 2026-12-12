@@ -144,6 +144,16 @@ def install(app,g):
         d,u,_=c;role(u,reviewers)
         visible=None if u.role=='administrative' else set(d.scalars(select(R.id).where(R.org_id==u.org_id,R.kind=='proposals')))
         return [view(row,u,d=d) for row in d.scalars(select(Case).where(Case.org_id==u.org_id)) if visible is None or row.id in visible]
+    @app.get('/api/solar-financing/dashboard-summary')
+    def dashboard_summary(c=Depends(ctx)):
+        d,u,_=c;role(u,commercial);g['read_kind']('proposals',u)
+        proposals={r.id:r for r in d.scalars(select(R).where(R.org_id==u.org_id,R.kind=='proposals'))}
+        out=[]
+        for r in d.scalars(select(Case).where(Case.org_id==u.org_id)):
+            if r.id not in proposals:continue
+            x=json.loads(r.body)
+            out.append({'id':r.id,'status':x.get('status'),'saleCompleted':bool(g['sv_cf_is_sold'](d,proposals[r.id]))})
+        return out
     @app.get('/api/solar-financing/{pid}')
     def detail(pid:str,c=Depends(ctx)):
         d,u,_=c;role(u,commercial|reviewers)

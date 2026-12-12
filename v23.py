@@ -194,15 +194,23 @@ def install(app,g):
         if b.phase=='sent':data['leadBoard']='converted'
         return update_lead(d,u,rid,data,'pipeline.'+b.phase)
     @app.get('/api/v23/lead-map')
-    def lead_map(c=Depends(ctx)):
+    def lead_map(scope:str='leads',c=Depends(ctx)):
         from municipios_v21 import load_rows,norm as city_norm
         d,u,_=c;g['read_kind']('leads',u)
+        if scope not in ('leads','proposals'):raise HTTPException(422,'Escopo inválido.')
+        linked={}
+        if scope=='proposals':
+            g['read_kind']('proposals',u)
+            for p in d.scalars(select(R).where(R.org_id==u.org_id,R.kind=='proposals').order_by(R.created.desc())):
+                q=serial(p);lid=q.get('leadId')
+                if lid:linked.setdefault(lid,[]).append({'id':p.id,'created':q.get('created'),'status':q.get('status'),'sold':bool(g['sv_cf_is_sold'](d,p)),'price':q.get('price') or 0})
         try: cities=load_rows() or []
         except (OSError,ValueError): cities=[]
         index={(city_norm(x['city']),x['uf']):x for x in cities}
         leads=[]
         for r in d.scalars(select(R).where(R.org_id==u.org_id,R.kind=='leads').execution_options(yield_per=250)):
             x=serial(r);point=None;precision=None
+            if scope=='proposals' and r.id not in linked:continue
             try:
                 lat,lon=float(x.get('latitude')),float(x.get('longitude'))
                 if -35<=lat<=6 and -75<=lon<=-28:point=[lat,lon];precision='Coordenadas registradas'
@@ -210,7 +218,7 @@ def install(app,g):
             if point is None:
                 city=index.get((city_norm(x.get('city') or ''),str(x.get('state') or '').upper()))
                 if city:point=[city['latitude'],city['longitude']];precision='Centro do município (aproximado)'
-            leads.append({**{k:x.get(k) for k in ('id','name','address','city','state','stage','pipelineStage','leadBoard','firstMeeting','lastContactAt','created')},'point':point,'precision':precision})
+            leads.append({**{k:x.get(k) for k in ('id','name','address','city','state','stage','pipelineStage','leadBoard','firstMeeting','lastContactAt','created')},'point':point,'precision':precision,**({'proposals':linked[r.id]} if scope=='proposals' else {})})
         return {'leads':leads,'municipalitiesAvailable':bool(cities)}
     @app.post('/api/v23/finance/{rid}/settle')
     def settle_finance(rid:str,b:FinanceSettlement,c=Depends(ctx)):

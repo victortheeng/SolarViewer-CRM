@@ -60,3 +60,43 @@ def test_financing_pdf_template_configuration(monkeypatch):
     assert foreign.get('/api/solar-financing-settings').json()['template'] is None
     assert c.delete(path).status_code==200
     assert c.get('/api/solar-financing-settings').json()['template'] is None
+
+def test_v434_native_power_and_attorney_registry(monkeypatch):
+    monkeypatch.setattr(server,'FERNET',Fernet(Fernet.generate_key()))
+    c,_,_=test_account();foreign,_,_=test_account()
+    attorney={'name':'Empresa Procuradora','document':'12345678000199','address':'Rua de Teste, Recife - PE'}
+    a=c.post('/api/sv26/power-attorneys',json=attorney)
+    assert a.status_code==201,a.text
+    assert c.get('/api/sv26/powers').json()['attorneys'][0]['name']==attorney['name']
+    assert foreign.get('/api/sv26/powers').json()['attorneys']==[]
+    fields={'nome':'Cliente Teste','cpf':'52998224725','email':'cliente@example.com','telefone':'81999999999','endereco':'Rua A, 100','cidade':'Recife','estado':'PE','procurador':attorney['name'],'documento_procurador':attorney['document'],'endereco_procurador':attorney['address']}
+    body={'modelMode':'standard','fields':fields}
+    r=c.post('/api/sv26/powers',json=body)
+    assert r.status_code==201,r.text
+    rid=r.json()['id'];assert r.json()['modelMode']=='standard'
+    pdf=c.get('/api/sv26/powers/'+rid+'/pdf')
+    assert pdf.status_code==200 and pdf.content.startswith(b'%PDF')
+    with fitz.open(stream=pdf.content,filetype='pdf') as doc:
+        assert 'PROCURAÇÃO PARTICULAR' in ''.join(p.get_text() for p in doc)
+    assert c.get('/api/sv26/powers',params={'q':'52998224725'}).json()['items'][0]['id']==rid
+    assert foreign.get('/api/sv26/powers',params={'q':'52998224725'}).json()['items']==[]
+    assert c.get('/api/sv26/powers/'+rid).json()['modelMode']=='standard'
+    assert c.put('/api/sv26/powers/'+rid,json=body).status_code==200
+
+def test_v434_proposal_map_scope():
+    c,_,_=test_account()
+    lid=record(c,'leads',{'name':'Lead sem proposta','city':'Recife','state':'PE'})
+    assert any(x['id']==lid for x in c.get('/api/v23/lead-map').json()['leads'])
+    r=c.get('/api/v23/lead-map',params={'scope':'proposals'})
+    assert r.status_code==200,r.text
+    assert not any(x['id']==lid for x in r.json()['leads'])
+
+def test_v434_reference_navigation_and_layout():
+    from pathlib import Path
+    app=(Path(__file__).resolve().parents[1]/'static/app.js').read_text()
+    assert "['powers','Procurações']" in app
+    assert "route==='powers'?sv433PowersPage()" in app
+    assert "sv434-power-board" in app and "sv434-power-footer" in app
+    assert "sv434-funnel-shape" in app and "sv434-chart-value" in app
+    assert "sv434-finance-wrap" in app and "sv434-finance-ring" in app
+    assert "scope=proposals" in app and "sv434MapLayout" in app

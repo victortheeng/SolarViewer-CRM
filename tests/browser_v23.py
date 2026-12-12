@@ -146,6 +146,37 @@ with sync_playwright() as p:
  assert page.locator('.sv409-overview-tabs a[aria-current]').get_attribute('href')=='#/dashboard'
  print('Overview: expand and collapse without navigation, explicit dashboard click, reports and mobile OK',flush=True)
  page.on('dialog',lambda d:d.accept())
+ # V434: reference dashboard and independent powers route.
+ page.evaluate("location.hash='/dashboard'")
+ page.wait_for_selector('.sv434-chart')
+ page.wait_for_selector('[data-sv434-chart] svg')
+ page.locator('[data-sv434-period]').select_option('3')
+ assert page.locator('[data-sv434-period-label]').inner_text()=='3 meses'
+ assert page.locator('.sv434-funnel-step').count()==6
+ assert page.locator('.sv434-recent').count()==2
+ page.evaluate("location.hash='/adminops'")
+ page.wait_for_selector('.sv-admin-summary')
+ assert not page.locator('[data-sv433-admin-tab]').count()
+ page.evaluate("location.hash='/powers'")
+ page.wait_for_selector('.sv434-power-board')
+ assert page.locator('.sv434-power-column').count()==3
+ page.locator('[data-sv433-power=new]').click()
+ page.wait_for_selector('#sv433-power-form')
+ assert page.locator('.sv434-power-section').count()==4
+ assert page.locator('[name=modelMode]').input_value()=='standard'
+ assert page.locator('[data-power-intent=preview]').is_visible()
+ page.locator('#modal [data-act=close]').click()
+ for width in (1440,390):
+  page.set_viewport_size({'width':width,'height':900})
+  assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+2"),width
+ page.set_viewport_size({'width':1440,'height':1000})
+ page.evaluate("location.hash='/solar-financing'")
+ page.wait_for_selector('.sv434-metrics')
+ assert not page.locator('[data-sv433-finance-settings]').count()
+ page.evaluate("location.hash='/settings'")
+ page.wait_for_selector('[data-sv434-power-config]')
+ assert page.locator('[data-sv433-finance-settings]').count()==1
+ print('V434 independent powers, dashboard, central settings and responsive layout OK',flush=True)
  # Exercise the actual DOM event and API persistence, not merely the modal markup.
  with server.SessionLocal() as d:
   oid=d.query(server.Org).filter_by(slug='v16-browser').one().id
@@ -160,7 +191,7 @@ with sync_playwright() as p:
  page.locator('#sv351-assign-form [type=submit]').click()
  page.wait_for_selector('#sv351-assign-form',state='detached')
  page.wait_for_selector('tr:has-text("Vendedor navegador"):has-text("Supervisor navegador")')
- page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.dashboard-grid')
+ page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.sv434-dashboard')
  page.evaluate("location.hash='/team'");page.wait_for_selector('tr:has-text("Vendedor navegador"):has-text("Supervisor navegador")')
  row.locator('[data-sv351-assign]').click();page.wait_for_selector('#sv351-assign-form')
  assert page.locator('#sv351-assign-form [name=supervisorId]').input_value()==mid
@@ -254,7 +285,7 @@ with sync_playwright() as p:
  page.locator('.layout').evaluate("(el,value)=>el.dataset.texture=value",old_texture)
  # V400: settings are reached from the account menu, not the sidebar.
  assert page.locator('#side [data-nav=settings]').count()==0
- page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.dashboard-grid')
+ page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.sv434-dashboard')
  page.locator('.sv-account-trigger').click()
  settings_entry=page.locator('#sv-account-menu [data-sv-account-action=settings]')
  assert settings_entry.is_visible()
@@ -554,11 +585,11 @@ with sync_playwright() as p:
   page.set_viewport_size({'width':1440,'height':1000})
   page.locator('#v17-quote [type=submit]').click();page.wait_for_selector('[data-v21=revise]');assert page.locator('#modal [data-sv-qfin]').is_visible();assert 'Valores registrados' in page.locator('#modal [data-sv-qfin]').inner_text();page.locator('[data-sv299-action=share]').click();page.wait_for_selector('[data-sv299-url]');assert '/proposta/' in page.locator('[data-sv299-url]').input_value() and page.locator('[data-sv299-url]').input_value().endswith('.pdf');page.screenshot(path=str(root/'test-previews'/'v23_proposals.png'));dialogs=[];page.on('dialog',lambda d:dialogs.append(d.message));page.locator('#modal [data-v23=sold]').click();page.wait_for_selector('#modal .overlay',state='detached');assert not dialogs,dialogs;page.wait_for_function("document.body.textContent.includes('Vendida') || document.body.textContent.includes('Aprovada')");print('Proposal wizard, link and sale OK',flush=True)
  page.evaluate("location.hash='/operations'");page.wait_for_selector('.ops-card');page.locator('[data-ops=open]:has-text("Abrir obra")').first.click();page.wait_for_selector('.ops-tabs');assert 'aguardando liberação' in page.locator('#modal').text_content();page.locator('.ops-tabs [data-ops=tab][data-kind=purchases]').click();assert 'Materiais da proposta vendida' in page.locator('#modal').text_content();page.locator('#modal [data-act=close]').click();page.evaluate("location.hash='/engineering'");page.wait_for_selector('#ops-results');page.locator('[data-ops-filter=view]').select_option('board');page.wait_for_selector('.ops-kanban');assert page.locator('.ops415-kpis button').count()>=4;page.locator('[data-ops-filter=view]').select_option('table');assert 'ART / TRT' in page.locator('#ops-results').inner_text();page.evaluate("location.hash='/homologations'");page.wait_for_function("document.querySelector('[data-ops-filter=view]')?.value==='timeline'");page.evaluate("location.hash='/installations'");page.wait_for_function("document.querySelector('[data-ops-filter=view]')?.value==='agenda'");assert page.locator('.ops415-unplanned').count()==1;page.evaluate("location.hash='/files'");page.wait_for_selector('#v16-file');page.locator('#v16-file [name=file]').set_input_files({'name':'documento.txt','mimeType':'text/plain','buffer':b'arquivo de teste'});assert page.locator('#v16-file [name=name]').input_value()=='documento.txt';page.locator('#v16-file [type=submit]').click();page.locator('.ops415-file-row').filter(has_text='documento.txt').wait_for();assert page.locator('.ops415-file-row').filter(has_text='documento.txt').count()==1;print('Operations workspace, specialized screens and file upload OK',flush=True)
- page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.dashboard-grid');assert not page.locator('.v23-cards').count();assert page.locator('.sv-nova-hero').is_visible();assert not page.locator('.sv354-overview,.v17-float').count();assert page.locator('details:has(> summary:has-text("INTELIGÊNCIA E CRESCIMENTO")) [data-nav=prospecting]').count()==1;assert not page.locator('details:has(> summary:has-text("COMERCIAL")) [data-nav=prospecting]').count();assert page.locator('.topbar [data-act=notif]').is_visible();assert not errors,errors;print('Dashboard restored, navigation and discreet notifications OK',flush=True)
+ page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.sv434-dashboard');assert not page.locator('.v23-cards').count();assert page.locator('.sv-nova-hero').is_visible();assert not page.locator('.sv354-overview,.v17-float').count();assert page.locator('details:has(> summary:has-text("INTELIGÊNCIA E CRESCIMENTO")) [data-nav=prospecting]').count()==1;assert not page.locator('details:has(> summary:has-text("COMERCIAL")) [data-nav=prospecting]').count();assert page.locator('.topbar [data-act=notif]').is_visible();assert not errors,errors;print('Dashboard restored, navigation and discreet notifications OK',flush=True)
  # Responsive-only regression: existing flows, same navigation and no viewport-wide overflow.
  for width in (360,390,412,768):
   page.set_viewport_size({'width':width,'height':850})
-  for target,selector in [('dashboard','.dashboard-grid'),('pipeline','.sv-stage-switch'),('proposals','.v23-cards'),('marketplace','.v17-productgrid'),('prospecting','#svp-radar')]:
+  for target,selector in [('dashboard','.sv434-dashboard'),('pipeline','.sv-stage-switch'),('proposals','.v23-cards'),('marketplace','.v17-productgrid'),('prospecting','#svp-radar')]:
    page.evaluate("p=>location.hash='/'+p",target);page.wait_for_selector(selector)
    assert page.locator('.topbar .sv356-pending').is_visible(),(width,target)
    assert page.locator('.topbar .mobile-menu').is_visible(),(width,target)
@@ -568,7 +599,7 @@ with sync_playwright() as p:
   page.locator('#modal [data-act=close]').click()
   print('Mobile layout checked at '+str(width)+'px',flush=True)
  # Header-specific regression: all original controls must be visible and disjoint.
- page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.dashboard-grid')
+ page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.sv434-dashboard')
  for width in (320,360,390,412,540,541,650,768,900,1000):
   page.set_viewport_size({'width':width,'height':850})
   selectors=['.mobile-menu','.top-search','.br-time','.logged.sv356-user']+(['.sv359-mobile-brand'] if width<=540 else [])
@@ -621,7 +652,7 @@ with sync_playwright() as p:
  print('Finance dashboard: clean labels, no reorder arrows, values preserved',flush=True)
  print('Mobile reference dashboard and bottom navigation OK',flush=True)
  page.set_viewport_size({'width':1440,'height':1000})
- page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.dashboard-grid')
+ page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.sv434-dashboard')
  assert page.locator('.sv-nova-hero').is_visible();assert page.locator('#br-clock').is_visible();assert not page.locator('.sv359-mobile-nav').is_visible();assert not errors,errors
  # Live entitlement changes: real database settings, same authenticated browser session.
  from account_modules import CATALOG, ModuleSelection, save, allowed_routes
@@ -655,7 +686,7 @@ with sync_playwright() as p:
    assert page.locator('.finance-snap').count()==0
    assert page.locator('.metrics .metric').count()==4
    assert page.locator('.sv-nova-data span').count()==3
-   assert page.locator('.dashboard-grid [data-sv369-widget=pipeline]').is_visible()
+   assert page.locator('.sv434-funnel').is_visible()
    page.screenshot(path=str(root/'test-previews'/'dashboard-without-finance.png'))
   print('Original dashboard preserved after removing '+removed+' OK',flush=True)
  select_modules([])

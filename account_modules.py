@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 CATALOG = {
     'commercial': ('Comercial e propostas', ('leads','pipeline','contacts','proposals','solarcalc','marketplace','equipment','kits','suppliers','insights'), ()),
-    'administrative': ('Administrativo e contratos', ('adminops','contracts','files','documents','solar-financing'), ('commercial',)),
+    'administrative': ('Administrativo e contratos', ('adminops','contracts','files','documents','solar-financing','powers'), ('commercial',)),
     'operations': ('Operações e engenharia', ('operations','engineering','homologations','purchases','deliveries','installations','workorders','field','plants'), ('commercial','administrative')),
     'finance': ('Financeiro, comissões e financiamentos', ('transactions','commissions','financings','subscriptions'), ('commercial',)),
     'post_sale': ('Pós-venda e monitoramento', ('monitoring','deye','alerts','maintenance','clientportal'), ('operations',)),
