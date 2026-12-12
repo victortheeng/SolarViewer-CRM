@@ -1952,9 +1952,6 @@ document.addEventListener('click',e=>{if(e.target.closest('[data-sv407-standalon
 
 async function sv417SiteIntegration(){const x=await api('/api/v23/leads/site-integration');modal('<p class="sub">O formulário externo envia os dados ao CRM pelo servidor do site. Cada cadastro entra como lead de origem Site.</p><label>Endereço do webhook<input readonly value="'+esc(location.origin+x.path)+'"></label><p>'+ (x.configured?'Credencial configurada. Gerar outra invalida a anterior.':'Nenhuma credencial configurada.')+'</p><button type="button" class="btn primary" data-sv417-site-generate>'+ (x.configured?'Substituir credencial':'Gerar credencial')+'</button><div data-sv417-site-result></div><p class="sub">O token deve ficar somente no servidor do site. Campos JSON: externalId (identificador único do cadastro), name, phone; opcionais: email, city, state, address, consumption.</p>','Integração com o site');$('[data-sv417-site-generate]').onclick=async e=>{if(x.configured&&!confirm('Substituir a credencial atual? O site precisará ser atualizado.'))return;const btn=e.currentTarget;btn.disabled=true;try{const v=await request('/api/v23/leads/site-integration',{});const target=$('[data-sv417-site-result]');if(target){target.innerHTML='<label>Credencial de integração (exibida uma vez)<input readonly value="'+esc(v.token)+'"></label><p class="sub">Cabeçalho Authorization: Bearer + credencial.</p>';btn.hidden=true}}catch(err){toast(err.message,true)}finally{btn.disabled=false}}}
 document.addEventListener('click',e=>{if(e.target.closest('[data-sv417-site]'))sv417SiteIntegration().catch(err=>toast(err.message,true))});
-start();
-})();
-
 async function sv424LeadMunicipality(f,lead){
  const id=lead?.id,cityOf=l=>String(l?.city||l?.municipality||l?.municipio||'').trim(),stateOf=l=>String(l?.state||l?.uf||'').trim().toUpperCase();
  const apply=l=>{const city=cityOf(l),state=stateOf(l);f.elements.deliveryCity.value=city+(city&&state&&!/[-/,]\s*[A-Z]{2}$/i.test(city)?' - '+state:'');svGridFromAddress(f);ftLocalSun(f,l)};
@@ -1977,3 +1974,6 @@ document.addEventListener('click',e=>{
  $('[data-sv419-kit-message]',f).textContent='Altere os campos e busque o kit atualizado. Se a geração ficar abaixo do consumo, ajuste o dimensionamento na etapa anterior.';
  editor.scrollIntoView({block:'start',behavior:'instant'});$('[data-sv419-panels]',f).focus({preventScroll:true})
 });
+
+start();
+})();
