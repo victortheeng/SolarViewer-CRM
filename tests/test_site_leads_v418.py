@@ -3,7 +3,9 @@ from fastapi.testclient import TestClient
 from test_v17 import record
 import server
 
-def test_website_lead_ingestion_and_isolation():
+def test_website_lead_ingestion_and_isolation(monkeypatch):
+    from cryptography.fernet import Fernet
+    monkeypatch.setattr(server,'FERNET',Fernet(Fernet.generate_key()))
     c,oid,_=account();other,other_id,_=account()
     setup=c.post('/api/v23/leads/site-integration',json={});assert setup.status_code==200,setup.text
     config=setup.json();assert c.get('/api/v23/leads/site-integration').json()['configured']
