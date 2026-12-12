@@ -169,7 +169,7 @@ def commercial_cash_totals(total, panels, roof, rules, commission, service_total
 
 def commercial_customer_price(price, material, rules, mode, brand='Visa', months=12):
     if mode=='finance':
-        return price+cent(price*Decimal(str(rules.financeServicePct))/100)
+        return price+cent(max(Decimal(0),price-material)*Decimal(str(rules.financeServicePct))/100)
     if mode=='card':
         return cent(price/(1-Decimal(str(rules.cardRates[brand][months-1]))/100))
     return price
@@ -607,7 +607,9 @@ def install(app,g):
             if body.standalone and not body.pricingMode:body.paymentTerms=''
             elif body.pricingMode=='cash':body.paymentTerms=f'À vista: R$ {price:.2f} (desconto {body.discountPct:g}%).'
             elif body.pricingMode=='finance' and body.deferredFinance:
+                commercial_price=price
                 price=commercial_customer_price(price,total,rules,'finance')
+                breakdown.update(financeBasePrice=float(commercial_price),financeSurcharge=float(price-commercial_price))
                 body.bank='';body.entry=0;body.bankRate=0
                 breakdown['netProfit']=float(price-cost)
                 body.paymentTerms=f'Financiamento: R$ {price:.2f}. Sujeito à análise e aprovação da instituição financeira.'
@@ -735,7 +737,9 @@ def install(app,g):
             if mode=='cash':terms=f'À vista: R$ {price:.2f} (desconto {pct:g}%).'
             elif mode=='finance' and s.get('deferredFinance'):
                 if s.get('financeSurchargeApplied'):
-                    price=price+cent(price*Decimal(str(s.get('financeRatePct',rules.financeServicePct)))/100)
+                    commercial_price=price
+                    price=price+cent(max(Decimal(0),price-total)*Decimal(str(s.get('financeRatePct',rules.financeServicePct)))/100)
+                    breakdown.update(financeBasePrice=float(commercial_price),financeSurcharge=float(price-commercial_price))
                 elif not s.get('financePending'):price=commercial_customer_price(price,total,rules,'finance')
                 breakdown['netProfit']=float(price-cost)
                 terms=f'Financiamento: R$ {price:.2f}. Sujeito à análise e aprovação da instituição financeira.'
