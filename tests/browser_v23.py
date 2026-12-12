@@ -478,8 +478,13 @@ with sync_playwright() as p:
   assert drawer.locator('.sv427-footer [data-sv425-apply]').is_visible()
   page.wait_for_function("document.querySelector('[data-sv427-catalog-status]').textContent.includes('Catálogo regional carregado')")
   assert drawer.locator('.sv427-photo').count()>=3
+  assert page.locator('#v17-quote .sv428-info').count()==1
+  assert drawer.locator('[data-sv425-freight]').count()==0
+  assert drawer.locator('[data-sv425-status]').evaluate("el=>el.closest('.sv427-footer')!==null")
   mod=page.locator('.sv425-line:has-text("Módulo Fortlev teste")');assert mod.locator('[data-sv425-qty]').input_value()=='9'
   mod.locator('[data-sv425-qty]').fill('8')
+  assert mod.locator('[data-sv425-price]').input_value()=='300'
+  mod.locator('[data-sv425-price]').fill('280')
   page.locator('.sv425-line:has-text("Inversor Fortlev teste") [data-sv426-swap]').click()
   page.locator('[data-sv425-search]').fill('6 kW')
   page.locator('[data-sv425-product]').select_option('inv-v426-6')
@@ -490,6 +495,7 @@ with sync_playwright() as p:
   page.locator('[data-sv425-apply]').click()
   page.wait_for_selector('#v17-cart:has-text("8 módulos")')
   assert 'Inversor maior 6 kW' in page.locator('#v17-cart').inner_text()
+  assert '4.240,00' in page.locator('#v17-cart').inner_text()
   assert not page.locator('dialog.sv427-drawer[open]').count()
   page.locator('[data-sv425-start]').click()
   page.wait_for_selector('dialog.sv427-drawer[open]')

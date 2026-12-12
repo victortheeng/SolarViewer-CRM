@@ -129,3 +129,17 @@ html .layout #side .v16-navbox[data-navgroup="0"]>summary[aria-current="page"]{b
 
 #modal .sv427-drawer::backdrop{background:#0008;backdrop-filter:blur(3px)}
 #modal .sv427-drawer:not([open]){display:none}
+
+/* V428 — accessible, persistent kit validation and editable unit costs. */
+#modal .sv428-alert{display:flex;align-items:flex-start;gap:9px;padding:11px 13px;border:1px solid transparent;border-left:4px solid;border-radius:8px;font-size:12px;font-weight:600;line-height:1.45}
+#modal .sv428-alert:empty{display:none}
+#modal .sv428-info{background:rgba(var(--accent-rgb),.09);border-color:rgba(var(--accent-rgb),.35);border-left-color:var(--accent);color:var(--sv-text)}
+#modal .sv428-info svg{flex:none;color:var(--accent)}#modal .sv428-info strong,#modal .sv428-info span{display:block}#modal .sv428-info span{font-weight:500;margin-top:3px}
+#modal .sv428-warning{color:var(--sv-text);background:rgba(220,145,18,.12);border-color:#b87a1b}
+#modal .sv428-error{color:var(--sv-text);background:rgba(214,53,65,.12);border-color:#cb414e}
+#modal .sv428-warning:not(:empty)::before{content:"⚠";color:#b87a1b;font-size:15px;flex:none}
+#modal .sv428-error:not(:empty)::before{content:"!";background:#cb414e;color:#fff;font-size:12px;line-height:18px;width:18px;height:18px;text-align:center;border-radius:50%;flex:none}
+#modal .sv428-error.sv428-pending{background:var(--sv-soft);border-color:var(--sv-border)}#modal .sv428-error.sv428-pending::before{content:"…";background:var(--sv-muted)}
+#modal .sv427-footer{flex-wrap:wrap}#modal .sv427-footer .sv428-messages{flex:0 0 100%;display:grid;gap:6px}#modal .sv428-messages:not(:has(.sv428-alert:not(:empty))){display:none}
+#modal .sv428-footer-summary{flex:1;min-width:0}#modal .sv427-drawer .sv425-line{grid-template-columns:minmax(0,1fr) 62px 116px minmax(90px,auto)}
+@media(max-width:650px){#modal .sv427-drawer .sv425-line{grid-template-columns:1fr 1fr}#modal .sv428-footer-summary{flex-basis:100%}#modal .sv428-alert{padding:9px;font-size:11px}}
