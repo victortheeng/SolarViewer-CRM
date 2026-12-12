@@ -25,7 +25,7 @@ def test_v431_financing_workflow(monkeypatch):
     base={'items':items,'roofType':'Cerâmico'}
     cash=seller.post('/api/v17/price-preview',json={**base,'pricingMode':'cash'});assert cash.status_code==200,cash.text
     finance=seller.post('/api/v17/price-preview',json={**base,'pricingMode':'finance'});assert finance.status_code==200,finance.text
-    expected=float((Decimal(str(cash.json()['price']))*Decimal('1.09')).quantize(Decimal('.01'),rounding=ROUND_HALF_UP))
+    expected=float((Decimal(str(cash.json()['price']))+(Decimal(str(cash.json()['price']))-Decimal('3960'))*Decimal('.09')).quantize(Decimal('.01'),rounding=ROUND_HALF_UP))
     assert finance.json()['price']==expected
     lead=record(seller,'leads',{'name':'Cliente financiamento'})
     q=seller.post('/api/v17/quotes',json={**base,'leadId':lead,'kwp':4.96,'consumption':640,'commercialVersion':2,'pricingMode':'finance','financePending':True,'deferredFinance':True,'customerPricing':True,'systemType':'On-grid','sizingMode':'kwh','phases':'Monofásico 220 V','deliveryCity':'Recife - PE'})
@@ -35,9 +35,9 @@ def test_v431_financing_workflow(monkeypatch):
     assert owner.put('/api/v23/quote-rules',json={'financeServicePct':15}).status_code==200
     assert seller.get('/api/v17/quotes/'+pid).json()['financeOfferTotal']==expected
     url='/api/solar-financing/'+pid
-    data={'applicants':[{'name':'Pessoa Teste A','cpf':'529.982.247-25'},{'name':'Pessoa Teste B','cpf':'111.444.777-35'}]}
+    data={'applicants':[{'birthDate':'1990-02-10','cpf':'529.982.247-25'},{'birthDate':'1992-05-01','cpf':'111.444.777-35'}]}
     assert other.post(url,json=data).status_code==404
-    assert seller.post(url,json={'applicants':[{'name':'CPF inválido','cpf':'00000000000'}]}).status_code==422
+    assert seller.post(url,json={'applicants':[{'birthDate':'1990-01-01','cpf':'00000000000'}]}).status_code==422
     result=seller.post(url,json=data);assert result.status_code==201,result.text
     assert result.json()['requestedAmount']==expected
     assert seller.post(url,json=data).status_code==409
@@ -52,9 +52,9 @@ def test_v431_financing_workflow(monkeypatch):
         from sqlalchemy import select
         table=server.Base.metadata.tables['sv431_solar_financing']
         row=d.execute(select(table).where(table.c.id==pid)).mappings().one()
-        assert '52998224725' not in row['applicants'] and 'Pessoa Teste A' not in row['body']
+        assert '52998224725' not in row['applicants'] and '1990-02-10' not in row['body']
     assert admin.patch(url,json={'status':'Em análise'}).status_code==200
-    approval={'status':'Aprovado','approvedIndex':1,'bank':'Banco teste','amount':expected,'installments':60,'installmentValue':250,'graceDays':30}
+    approval={'status':'Aprovado','approvedIndex':1,'approvedName':'Pessoa Teste B','bank':'Banco teste','amount':expected,'installments':60,'installmentValue':250,'graceDays':30}
     r=admin.patch(url,json=approval);assert r.status_code==200,r.text
     assert r.json()['approvedName']=='Pessoa Teste B'
     assert admin.patch(url,json=approval).status_code==409
