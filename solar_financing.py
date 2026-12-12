@@ -1,0 +1,144 @@
+"""Solar financing intake: applicant data encrypted; no automatic bank query or credit decision."""
+import io,json,re,uuid
+from decimal import Decimal
+from xml.sax.saxutils import escape
+from fastapi import Depends,HTTPException
+from fastapi.responses import Response
+from pydantic import BaseModel,Field
+from sqlalchemy import Column,String,Text,select
+from sqlalchemy.exc import IntegrityError
+from commercial_finance import cents,financing_offer
+
+class Applicant(BaseModel):
+    name:str=Field(min_length=2,max_length=160)
+    cpf:str=Field(min_length=11,max_length=18)
+
+class Intake(BaseModel):
+    applicants:list[Applicant]=Field(min_length=1,max_length=10)
+
+class Review(BaseModel):
+    status:str=Field(pattern="^(Em análise|Aprovado|Recusado)$")
+    approvedIndex:int|None=Field(default=None,ge=0,le=9)
+    bank:str=Field(default="",max_length=100)
+    amount:float|None=Field(default=None,gt=0,le=1e9)
+    installments:int|None=Field(default=None,ge=1,le=240)
+    installmentValue:float|None=Field(default=None,gt=0,le=1e9)
+    graceDays:int=Field(default=0,ge=0,le=365)
+    notes:str=Field(default="",max_length=1500)
+
+def cpf_digits(value):
+    if not re.fullmatch(r'[0-9.\- ]+',value):raise HTTPException(422,"CPF inválido.")
+    v=re.sub(r'\D','',value)
+    if len(v)!=11 or len(set(v))==1:raise HTTPException(422,"CPF inválido.")
+    for n in (9,10):
+        digit=(sum(int(v[i])*(n+1-i) for i in range(n))*10)%11
+        if int(v[n])!=(0 if digit==10 else digit):raise HTTPException(422,"CPF inválido.")
+    return v
+
+def install(app,g):
+    Base,R,U=g['Base'],g['Record'],g['User'];ctx=g['context'];role=g['req_role']
+    commercial={'owner','admin','manager','seller'}
+    reviewers={'owner','admin','administrative'}
+    class Case(Base):
+        __tablename__='sv431_solar_financing'
+        id=Column(String,primary_key=True) # proposal ID, one application per quote
+        org_id=Column(String,nullable=False,index=True)
+        body=Column(Text,nullable=False)
+        applicants=Column(Text,nullable=False)
+    Base.metadata.create_all(g['engine'])
+    def cipher():
+        f=g.get('FERNET')
+        if not f:raise HTTPException(503,'Configure a criptografia do CRM para armazenar CPFs.')
+        return f
+    def check_case(d,u,pid,write=False):
+        stmt=select(Case).where(Case.id==pid,Case.org_id==u.org_id)
+        if write:stmt=stmt.with_for_update()
+        row=d.scalar(stmt)
+        if not row:raise HTTPException(404,'Solicitação não encontrada.')
+        # Administrative staff have explicit access to submitted applications,
+        # not general access to proposals. Every commercial role uses the
+        # existing author/team scope, including the manager.
+        if u.role!='administrative':g['get_record'](d,u.org_id,'proposals',pid)
+        return row
+    def people(row):
+        try:return json.loads(cipher().decrypt(row.applicants.encode()).decode())
+        except HTTPException:raise
+        except Exception:raise HTTPException(503,'Dados protegidos indisponíveis.') from None
+    def view(row,u,detail=False):
+        x=json.loads(row.body);out={**x,'id':row.id}
+        if detail:
+            a=people(row)
+            out['applicants']=a if u.role in reviewers else [{'name':p['name'],'cpf':'***.***.***-'+p['cpf'][-2:]} for p in a]
+        elif u.role not in reviewers:out.pop('notes',None)
+        return out
+    @app.get('/api/solar-financing')
+    def queue(c=Depends(ctx)):
+        d,u,_=c;role(u,reviewers)
+        visible=None if u.role=='administrative' else set(d.scalars(select(R.id).where(R.org_id==u.org_id,R.kind=='proposals')))
+        return [view(row,u) for row in d.scalars(select(Case).where(Case.org_id==u.org_id)) if visible is None or row.id in visible]
+    @app.get('/api/solar-financing/{pid}')
+    def detail(pid:str,c=Depends(ctx)):
+        d,u,_=c;role(u,commercial|reviewers)
+        return view(check_case(d,u,pid),u,True)
+    @app.post('/api/solar-financing/{pid}',status_code=201)
+    def submit(pid:str,b:Intake,c=Depends(ctx)):
+        d,u,_=c;role(u,commercial)
+        p=g['get_record'](d,u.org_id,'proposals',pid)
+        snap=g['v17_snapshot'](d,u.org_id,pid)
+        if not snap or snap.get('externalService') or snap.get('proposalType')=='services' or snap.get('commercialVersion')!=2:raise HTTPException(422,'Selecione uma proposta solar vinculada ao cliente.')
+        if g['sv_cf_is_sold'](d,p):raise HTTPException(409,'Venda já concluída.')
+        if d.get(Case,pid) or g['sv_cf_active_financing'](d,u.org_id,pid):raise HTTPException(409,'Já existe uma solicitação para esta proposta.')
+        f=cipher();a=[{'name':' '.join(x.name.split()),'cpf':cpf_digits(x.cpf)} for x in b.applicants]
+        if any(len(x['name'])<2 for x in a) or len({x['cpf'] for x in a})!=len(a):raise HTTPException(422,'Informe nomes válidos e CPFs distintos.')
+        lead=json.loads(g['get_record'](d,u.org_id,'leads',snap['leadId']).body)
+        total,_=financing_offer(snap,g['v236_quote_rules'](d,u.org_id))
+        x={'proposalId':pid,'leadId':snap['leadId'],'clientName':lead.get('name','Cliente'),'sellerName':u.name,'submittedBy':u.id,'requestedAmount':float(total),'applicantCount':len(a),'status':'Pendente','created':g['utc']().isoformat()+'Z','notes':''}
+        row=Case(id=pid,org_id=u.org_id,body=json.dumps(x,ensure_ascii=False),applicants=f.encrypt(json.dumps(a,ensure_ascii=False).encode()).decode());d.add(row)
+        try:d.flush()
+        except IntegrityError:d.rollback();raise HTTPException(409,'Solicitação já cadastrada.') from None
+        g['add_audit'](d,u,u.org_id,'solar_financing.submit',{'proposalId':pid});d.commit()
+        return view(row,u)
+    @app.patch('/api/solar-financing/{pid}')
+    def review(pid:str,b:Review,c=Depends(ctx)):
+        d,u,_=c;role(u,reviewers);row=check_case(d,u,pid,True);x=json.loads(row.body)
+        if x['status']=='Aprovado':raise HTTPException(409,'Aprovação registrada; preserve o histórico financeiro.')
+        p=g['get_record'](d,u.org_id,'proposals',pid)
+        if g['sv_cf_is_sold'](d,p):raise HTTPException(409,'Venda já concluída.')
+        x.update(status=b.status,notes=b.notes.strip(),reviewedBy=u.name,updated=g['utc']().isoformat()+'Z')
+        if b.status=='Aprovado':
+            a=people(row)
+            if b.approvedIndex is None or b.approvedIndex>=len(a) or not b.bank.strip() or b.amount is None or b.installments is None or b.installmentValue is None:raise HTTPException(422,'Informe titular, banco, valor aprovado e parcelas.')
+            sale=cents(x['requestedAmount']);amount=cents(b.amount)
+            if not 0<amount<=sale:raise HTTPException(422,'Crédito aprovado acima do valor solicitado.')
+            if g['sv_cf_active_financing'](d,u.org_id,pid):raise HTTPException(409,'Já existe crédito registrado para esta proposta.')
+            x.update(approvedIndex=b.approvedIndex,approvedName=a[b.approvedIndex]['name'],bank=b.bank.strip(),amount=float(amount),entry=float(sale-amount),installments=b.installments,installmentValue=float(cents(b.installmentValue)),graceDays=b.graceDays)
+            # Pre-sale credit only: financial receivables are generated by the
+            # existing sale handoff, never by the credit analysis itself.
+            fin={'name':'Financiamento — '+x['clientName'],'leadId':x['leadId'],'proposalId':pid,'saleAmount':float(sale),'amount':float(amount),'entry':float(sale-amount),'bank':x['bank'],'installments':x['installments'],'rate':None,'status':'Aprovado','notes':'Aprovação registrada pelo administrativo.'}
+            r=R(id=str(uuid.uuid4()),org_id=u.org_id,kind='financings',body=json.dumps(fin,ensure_ascii=False));d.add(r);d.flush();x['financingId']=r.id
+            g['sv_cf_sync_pipeline'](d,u,fin)
+        elif b.status=='Recusado':
+            g['sv_cf_sync_pipeline'](d,u,{'leadId':x['leadId'],'status':'Recusado'})
+        row.body=json.dumps(x,ensure_ascii=False)
+        g['add_audit'](d,u,u.org_id,'solar_financing.review',{'proposalId':pid,'status':b.status});d.commit()
+        return view(row,u,True)
+    @app.get('/api/solar-financing/{pid}/report')
+    def report(pid:str,c=Depends(ctx)):
+        d,u,_=c;role(u,reviewers);row=check_case(d,u,pid);x=json.loads(row.body)
+        if x['status']!='Aprovado':raise HTTPException(409,'Registre a aprovação para emitir o relatório.')
+        a=people(row)[x['approvedIndex']]
+        from reportlab.lib import colors
+        from reportlab.lib.pagesizes import A4
+        from reportlab.lib.styles import ParagraphStyle
+        from reportlab.platypus import SimpleDocTemplate,Paragraph,Spacer,Table,TableStyle
+        brand=g['v16_brand'](d,u.org_id);org=d.get(g['Org'],u.org_id)
+        color=brand.get('color','#4B287D');color=color if re.fullmatch(r'#[0-9a-fA-F]{6}',str(color)) else '#4B287D'
+        primary=colors.HexColor(color)
+        title=ParagraphStyle('title',fontSize=19,leading=24,textColor=primary)
+        body=ParagraphStyle('body',fontSize=10,leading=15)
+        currency=lambda v:'R$ '+f'{float(v):,.2f}'.replace(',','_').replace('.',',').replace('_','.')
+        fields=[('Cliente',x['clientName']),('Proposta',pid),('Titular aprovado',a['name']),('CPF',a['cpf']),('Banco',x['bank']),('Valor da proposta',currency(x['requestedAmount'])),('Valor financiado',currency(x['amount'])),('Entrada',currency(x['entry'])),('Parcelas',f"{x['installments']} × {currency(x['installmentValue'])}"),('Carência',str(x['graceDays'])+' dias'),('Responsável',x['reviewedBy']),('Data',x['updated'][:10]),('Observações',x['notes'] or '—')]
+        table=Table([[Paragraph(escape(k),body),Paragraph(escape(str(v)),body)] for k,v in fields],colWidths=[145,350])
+        table.setStyle(TableStyle([('ROWBACKGROUNDS',(0,0),(-1,-1),[colors.HexColor('#F3F4F6'),colors.white]),('VALIGN',(0,0),(-1,-1),'TOP'),('TOPPADDING',(0,0),(-1,-1),8),('BOTTOMPADDING',(0,0),(-1,-1),8)]))
+        buf=io.BytesIO();SimpleDocTemplate(buf,pagesize=A4,rightMargin=50,leftMargin=50,topMargin=45,bottomMargin=45).build([Paragraph(escape(brand.get('displayName') or org.name),body),Spacer(1,12),Paragraph('Relatório de financiamento solar',title),Spacer(1,18),table,Spacer(1,14),Paragraph('Registro interno das condições informadas pela instituição financeira. Não substitui o contrato bancário nem representa liberação automática de crédito.',body)])
+        return Response(buf.getvalue(),media_type='application/pdf',headers={'Content-Disposition':'attachment; filename="financiamento-solar.pdf"','Cache-Control':'no-store'})
