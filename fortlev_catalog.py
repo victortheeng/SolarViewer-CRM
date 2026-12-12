@@ -458,6 +458,8 @@ class KitRequest(BaseModel):
     system:str=Field(pattern="^(On-grid|Híbrido|Off-grid)$")
     comparison:bool=False
     panelCount:int|None=Field(default=None,ge=1,le=1000)
+    moduleQuery:str=Field(default='',max_length=200)
+    inverterQuery:str=Field(default='',max_length=200)
     roofType:str=Field(default='',pattern='^(|Fibrocimento|Cerâmico|Metálico|Laje|Solo|Outro)$')
     @model_validator(mode="after")
     def validate_sizing(self):
@@ -723,7 +725,7 @@ def install(app,g):
     def generate_impl(body,c):
         from proposal_policy import allowed_brand
         d,u,_=c;g["req_role"](u,roles)
-        if body.panelCount is not None and u.role!='owner':raise HTTPException(403,'Seleção manual de quantidade exclusiva do proprietário.')
+        if (body.panelCount is not None or body.moduleQuery or body.inverterQuery) and u.role!='owner':raise HTTPException(403,'Seleção manual de quantidade exclusiva do proprietário.')
         a=client(d,u)
         policy=g['sv_proposal_policy'](d,u.org_id)
         if body.system!="On-grid":raise HTTPException(422,"O gerador Fortlev ainda não documenta seleção de híbrido/off-grid. Não será sugerido kit incompatível.")
@@ -853,6 +855,11 @@ def install(app,g):
                 if not kit_electrical_compatible(p,body.phase,body.voltage,policy.maxOverloadPct):rejected_as('electrical');continue
                 if s and not surface_module_compatible(s,p):rejected_as('structure');continue
                 if body.panelCount and (p['panels']!=body.panelCount or kit_dc_screen(p,policy.maxOverloadPct)!='ok'):rejected_as('panel_count_or_unverified_power');continue
+                if body.moduleQuery or body.inverterQuery:
+                    from proposal_policy import norm,brand_category
+                    def matches(query,kinds):
+                        return not query.strip() or any(norm(query) in norm(' '.join(str(c.get(k) or '') for k in ('name','model','brand'))) for c in p['components'] if brand_category(c) in kinds)
+                    if not matches(body.moduleQuery,{'module'}) or not matches(body.inverterQuery,{'inverter','micro'}):rejected_as('manual_model_filter');continue
                 if not kit_meets_consumption(p,body.consume):rejected_as('consumption');continue
                 if body.comparison and not catalog_min-1e-6<=p['power']<=catalog_max+1e-6:rejected_as('catalog_size');continue
                 if body.power is not None and target!=body.power and p["power"]<body.power*1000 and not (body.comparison and body.consume is not None):rejected_as('power');continue
