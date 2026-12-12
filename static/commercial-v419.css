@@ -226,3 +226,18 @@ html .layout #side .v16-navbox[data-navgroup="0"]>summary[aria-current="page"]{b
 .sv433-map-dates label{flex:1;min-width:125px;font-size:12px}
 .sv433-map-dates input{width:100%}
 @media(max-width:520px){.sv433-choice-grid{grid-template-columns:1fr 1fr}.sv433-choice-grid .sv432-system-card{padding:12px;min-height:120px}.sv433-choice-grid .sv432-system-icon{position:static}.sv433-map-mount{padding:10px}.sv433-bars{gap:8px}}
+
+/* V433 financing, procurement and pricing */
+.sv433-finance-age{display:flex;align-items:center;gap:7px;color:var(--follow-color);font-weight:600}
+.sv433-finance-age i{width:8px;height:8px;flex:none;border-radius:50%;background:var(--follow-color)}
+.sv433-finance-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
+.sv433-finance-config{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.sv433-finance-config .panel{min-width:0}
+.sv433-finance-config input[type=color]{height:36px;width:100%;cursor:pointer}
+.sv433-power-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+.sv433-power-card .panel-head h3{margin:0;font-size:16px}
+.sv433-power-card .panel-head{align-items:flex-start}
+[data-sv433-power-results]{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}
+.sv433-pricing-choices{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:0}
+.sv433-pricing-choices .sv432-system-card{min-height:90px}
+@media(max-width:650px){.sv433-finance-config{grid-template-columns:1fr}.sv433-power-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
