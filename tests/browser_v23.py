@@ -601,7 +601,12 @@ with sync_playwright() as p:
  branded.evaluate("location.hash='/proposals'")
  branded.wait_for_selector('.page-head [data-sv407-standalone]')
  for mode in ('light','dark'):
-  branded.evaluate("(mode)=>{document.documentElement.dataset.theme=mode;document.documentElement.style.colorScheme=mode}",mode)
+  branded.evaluate("location.hash='/settings'")
+  branded.wait_for_selector('[data-act=set-theme][data-value='+mode+']')
+  branded.locator('[data-act=set-theme][data-value='+mode+']').click()
+  assert branded.locator('html').get_attribute('data-theme')==mode
+  branded.evaluate("location.hash='/proposals'")
+  branded.wait_for_selector('.page-head [data-sv407-standalone]')
   branded.locator('.page-head [data-sv407-standalone]').click()
   branded.wait_for_selector('#sv407-quote')
   assert branded.locator('#sv407-quote .sv408-total').evaluate("el=>getComputedStyle(el).backgroundColor")=='rgb(233, 155, 32)'
@@ -614,6 +619,8 @@ with sync_playwright() as p:
   branded.locator('#modal [data-act=close]').first.click()
   branded.set_viewport_size({'width':1440,'height':900})
  branded.evaluate("location.hash='/dashboard'");branded.wait_for_selector('.sv-nova-hero')
+ assert branded.locator('.layout .content .page-head>div').first.evaluate("el=>getComputedStyle(el).borderLeftWidth")=='3px'
+ branded.evaluate("location.hash='/proposals'");branded.wait_for_selector('.page-head .section-hint')
  assert branded.locator('.layout .content .page-head .section-hint').first.evaluate("el=>getComputedStyle(el).color")==branded.locator('html').evaluate("el=>getComputedStyle(el).getPropertyValue('--accent').trim()")
  branded.close()
  assert not errors,errors

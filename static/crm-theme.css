@@ -11,14 +11,14 @@ html #modal .modal-head{border-bottom:1px solid var(--sv-ui-border);background:l
 html #modal .modal-head .small-over{color:var(--accent)!important;font-weight:750}
 html #modal .modal-head .iconbtn{color:var(--accent)}
 /* Accent buttons and keyboard focus, independent of module. */
-html :is(.layout,#modal) .btn.primary{background:var(--sv-brand-fill)!important;border-color:var(--sv-brand-fill)!important;color:var(--sv-brand-fill-ink)!important}
+html :is(.layout,#modal) .btn.primary,html[data-company-brand=true] :is(.layout,#modal) .btn.primary{background:var(--sv-brand-fill)!important;border-color:var(--sv-brand-fill)!important;color:var(--sv-brand-fill-ink)!important}
 html :is(.layout,#modal) .btn.primary:hover:not(:disabled){filter:brightness(1.06)}
-html :is(.layout,#modal) .btn.outline:hover:not(:disabled){border-color:var(--accent)!important;background:var(--accent-soft)!important;color:var(--accent)!important}
+html :is(.layout,#modal) .btn.outline:hover:not(:disabled),html[data-company-brand=true] :is(.layout,#modal) .btn.outline:hover:not(:disabled){border-color:var(--accent)!important;background:var(--accent-soft)!important;color:var(--accent)!important}
 html :is(.layout,#modal) :is(button,a,input,select,textarea):focus-visible{outline:2px solid var(--accent)!important;outline-offset:2px}
 html :is(.layout,#modal) :is(input,select,textarea):focus:not([type=checkbox]):not([type=radio]){border-color:var(--accent)!important}
 html :is(.layout,#modal) :is(input[type=checkbox],input[type=radio]){accent-color:var(--accent)}
 /* KPI icons, filters and section headings share the same palette. */
-html .layout .content :is(.metric-ic,.metric-icon,.module-stat-icon){color:var(--accent)!important;background:var(--accent-soft)!important}
+html .layout .content :is(.metric-ic,.metric-icon,.module-stat-icon),html[data-company-brand=true] .layout .content :is(.metric-ic,.metric-icon,.module-stat-icon){color:var(--accent)!important;background:var(--accent-soft)!important}
 html .layout .content :is(.metric,.module-stat){border-color:var(--sv-ui-border)}
 html .layout .content :is(.module-stat[aria-pressed=true],.module-stat.active,.module-stat.selected){border-color:var(--accent)!important;background:var(--sv-ui-tint)!important}
 html .layout .content :is(.module-toolbar,.v23-search,.ops-toolbar){border-color:var(--sv-ui-border)}
