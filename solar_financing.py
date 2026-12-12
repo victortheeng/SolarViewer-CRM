@@ -1,5 +1,6 @@
 """Solar financing intake: applicant data encrypted; no automatic bank query or credit decision."""
 import io,json,re,uuid
+from datetime import date
 from decimal import Decimal
 from xml.sax.saxutils import escape
 from fastapi import Depends,HTTPException
@@ -10,8 +11,8 @@ from sqlalchemy.exc import IntegrityError
 from commercial_finance import cents,financing_offer
 
 class Applicant(BaseModel):
-    name:str=Field(min_length=2,max_length=160)
     cpf:str=Field(min_length=11,max_length=18)
+    birthDate:date
 
 class Intake(BaseModel):
     applicants:list[Applicant]=Field(min_length=1,max_length=10)
@@ -19,9 +20,11 @@ class Intake(BaseModel):
 class Review(BaseModel):
     status:str=Field(pattern="^(Em análise|Aprovado|Recusado)$")
     approvedIndex:int|None=Field(default=None,ge=0,le=9)
+    approvedName:str=Field(default='',max_length=160)
+    entryDiscount:float=Field(default=0,ge=0,le=1e9)
     bank:str=Field(default="",max_length=100)
     amount:float|None=Field(default=None,gt=0,le=1e9)
-    installments:int|None=Field(default=None,ge=1,le=240)
+    installments:int|None=Field(default=None,ge=12,le=84)
     installmentValue:float|None=Field(default=None,gt=0,le=1e9)
     graceDays:int=Field(default=0,ge=0,le=365)
     notes:str=Field(default="",max_length=1500)
@@ -68,7 +71,7 @@ def install(app,g):
         x=json.loads(row.body);out={**x,'id':row.id}
         if detail:
             a=people(row)
-            out['applicants']=a if u.role in reviewers else [{'name':p['name'],'cpf':'***.***.***-'+p['cpf'][-2:]} for p in a]
+            out['applicants']=a if u.role in reviewers else [{'cpf':'***.***.***-'+p['cpf'][-2:]} for p in a]
         elif u.role not in reviewers:out.pop('notes',None)
         return out
     @app.get('/api/solar-financing')
@@ -88,11 +91,11 @@ def install(app,g):
         if not snap or snap.get('externalService') or snap.get('proposalType')=='services' or snap.get('commercialVersion')!=2:raise HTTPException(422,'Selecione uma proposta solar vinculada ao cliente.')
         if g['sv_cf_is_sold'](d,p):raise HTTPException(409,'Venda já concluída.')
         if d.get(Case,pid) or g['sv_cf_active_financing'](d,u.org_id,pid):raise HTTPException(409,'Já existe uma solicitação para esta proposta.')
-        f=cipher();a=[{'name':' '.join(x.name.split()),'cpf':cpf_digits(x.cpf)} for x in b.applicants]
-        if any(len(x['name'])<2 for x in a) or len({x['cpf'] for x in a})!=len(a):raise HTTPException(422,'Informe nomes válidos e CPFs distintos.')
+        f=cipher();a=[{'birthDate':x.birthDate.isoformat(),'cpf':cpf_digits(x.cpf)} for x in b.applicants]
+        if any(x.birthDate>=date.today() or x.birthDate.year<1900 for x in b.applicants) or len({x['cpf'] for x in a})!=len(a):raise HTTPException(422,'Informe datas de nascimento válidas e CPFs distintos.')
         lead=json.loads(g['get_record'](d,u.org_id,'leads',snap['leadId']).body)
         total,_=financing_offer(snap,g['v236_quote_rules'](d,u.org_id))
-        x={'proposalId':pid,'leadId':snap['leadId'],'clientName':lead.get('name','Cliente'),'sellerName':u.name,'submittedBy':u.id,'requestedAmount':float(total),'applicantCount':len(a),'status':'Pendente','created':g['utc']().isoformat()+'Z','notes':''}
+        x={'proposalId':pid,'leadId':snap['leadId'],'clientName':lead.get('name','Cliente'),'sellerName':u.name,'submittedBy':u.id,'requestedAmount':float(total),'applicantCount':len(a),'status':'Em análise','created':g['utc']().isoformat()+'Z','notes':''}
         row=Case(id=pid,org_id=u.org_id,body=json.dumps(x,ensure_ascii=False),applicants=f.encrypt(json.dumps(a,ensure_ascii=False).encode()).decode());d.add(row)
         try:d.flush()
         except IntegrityError:d.rollback();raise HTTPException(409,'Solicitação já cadastrada.') from None
@@ -108,10 +111,14 @@ def install(app,g):
         if b.status=='Aprovado':
             a=people(row)
             if b.approvedIndex is None or b.approvedIndex>=len(a) or not b.bank.strip() or b.amount is None or b.installments is None or b.installmentValue is None:raise HTTPException(422,'Informe titular, banco, valor aprovado e parcelas.')
-            sale=cents(x['requestedAmount']);amount=cents(b.amount)
-            if not 0<amount<=sale:raise HTTPException(422,'Crédito aprovado acima do valor solicitado.')
+            sale=cents(x['requestedAmount']);amount=cents(b.amount);discount=cents(b.entryDiscount)
+            if not 0<amount<=sale or discount>sale-amount:raise HTTPException(422,'Confira o crédito e o desconto sobre a entrada.')
+            if b.installments not in (12,24,36,48,60,72,84):raise HTTPException(422,'Selecione um prazo de 12 a 84 parcelas.')
+            approved_name=' '.join(b.approvedName.split()) or a[b.approvedIndex].get('name','')
+            if len(approved_name)<2:raise HTTPException(422,'Informe o nome do titular confirmado pelo banco.')
+            sale-=discount
             if g['sv_cf_active_financing'](d,u.org_id,pid):raise HTTPException(409,'Já existe crédito registrado para esta proposta.')
-            x.update(approvedIndex=b.approvedIndex,approvedName=a[b.approvedIndex]['name'],bank=b.bank.strip(),amount=float(amount),entry=float(sale-amount),installments=b.installments,installmentValue=float(cents(b.installmentValue)),graceDays=b.graceDays)
+            x.update(approvedIndex=b.approvedIndex,approvedName=approved_name,entryDiscount=float(discount),approvedAt=g['utc']().isoformat()+'Z',bank=b.bank.strip(),amount=float(amount),entry=float(sale-amount),installments=b.installments,installmentValue=float(cents(b.installmentValue)),graceDays=b.graceDays)
             # Pre-sale credit only: financial receivables are generated by the
             # existing sale handoff, never by the credit analysis itself.
             fin={'name':'Financiamento — '+x['clientName'],'leadId':x['leadId'],'proposalId':pid,'saleAmount':float(sale),'amount':float(amount),'entry':float(sale-amount),'bank':x['bank'],'installments':x['installments'],'rate':None,'status':'Aprovado','notes':'Aprovação registrada pelo administrativo.'}
@@ -137,7 +144,7 @@ def install(app,g):
         title=ParagraphStyle('title',fontSize=19,leading=24,textColor=primary)
         body=ParagraphStyle('body',fontSize=10,leading=15)
         currency=lambda v:'R$ '+f'{float(v):,.2f}'.replace(',','_').replace('.',',').replace('_','.')
-        fields=[('Cliente',x['clientName']),('Proposta',pid),('Titular aprovado',a['name']),('CPF',a['cpf']),('Banco',x['bank']),('Valor da proposta',currency(x['requestedAmount'])),('Valor financiado',currency(x['amount'])),('Entrada',currency(x['entry'])),('Parcelas',f"{x['installments']} × {currency(x['installmentValue'])}"),('Carência',str(x['graceDays'])+' dias'),('Responsável',x['reviewedBy']),('Data',x['updated'][:10]),('Observações',x['notes'] or '—')]
+        fields=[('Cliente',x['clientName']),('Proposta',pid),('Titular aprovado',x['approvedName']),('CPF',a['cpf']),('Data de nascimento',a.get('birthDate','—')),('Banco',x['bank']),('Valor da proposta',currency(x['requestedAmount'])),('Valor financiado',currency(x['amount'])),('Desconto na entrada',currency(x.get('entryDiscount',0))),('Entrada',currency(x['entry'])),('Parcelas',f"{x['installments']} × {currency(x['installmentValue'])}"),('Carência',str(x['graceDays'])+' dias'),('Responsável',x['reviewedBy']),('Data',x['updated'][:10]),('Observações',x['notes'] or '—')]
         table=Table([[Paragraph(escape(k),body),Paragraph(escape(str(v)),body)] for k,v in fields],colWidths=[145,350])
         table.setStyle(TableStyle([('ROWBACKGROUNDS',(0,0),(-1,-1),[colors.HexColor('#F3F4F6'),colors.white]),('VALIGN',(0,0),(-1,-1),'TOP'),('TOPPADDING',(0,0),(-1,-1),8),('BOTTOMPADDING',(0,0),(-1,-1),8)]))
         buf=io.BytesIO();SimpleDocTemplate(buf,pagesize=A4,rightMargin=50,leftMargin=50,topMargin=45,bottomMargin=45).build([Paragraph(escape(brand.get('displayName') or org.name),body),Spacer(1,12),Paragraph('Relatório de financiamento solar',title),Spacer(1,18),table,Spacer(1,14),Paragraph('Registro interno das condições informadas pela instituição financeira. Não substitui o contrato bancário nem representa liberação automática de crédito.',body)])
