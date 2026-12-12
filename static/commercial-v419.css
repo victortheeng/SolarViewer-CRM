@@ -106,3 +106,9 @@ html .layout #side .v16-navbox[data-navgroup="0"]>summary[aria-current="false"] 
 html .layout #side .v16-navbox[data-navgroup="0"]>summary[aria-current="page"]{background:linear-gradient(100deg,rgba(var(--accent-rgb),.16),rgba(var(--accent-rgb),.045))!important;box-shadow:inset 2px 0 0 var(--accent),inset 0 0 0 1px rgba(var(--accent-rgb),.095)}
 .sv425-editor{display:grid;gap:12px;margin-top:12px}.sv425-line{display:grid;grid-template-columns:minmax(0,1fr) 75px 125px 32px;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--sv-border)}.sv425-line b,.sv425-line small{display:block;overflow-wrap:anywhere}.sv425-line label{min-width:0}.sv425-line input{width:100%;min-width:0}.sv425-editor [data-sv425-total]{padding:10px;background:var(--accent-soft);border-radius:8px}.sv425-editor [data-sv425-warning]:empty,.sv425-editor [data-sv425-status]:empty{display:none}
 @media(max-width:650px){.sv425-line{grid-template-columns:1fr 1fr 32px}.sv425-line>div{grid-column:1/-1}.sv425-line>button{align-self:end}}
+
+/* V426: same row replacement, without disturbing other quantities. */
+.sv425-line{grid-template-columns:minmax(0,1fr) 75px 125px minmax(96px,auto)}
+.sv426-row-actions{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+.sv426-picker{padding:12px;border:1px solid var(--sv-border);border-radius:8px;display:grid;gap:8px}
+@media(max-width:650px){.sv425-line{grid-template-columns:1fr 1fr}.sv425-line>div:first-child,.sv425-line>.sv426-row-actions{grid-column:1/-1}.sv426-row-actions{justify-content:flex-start}}
