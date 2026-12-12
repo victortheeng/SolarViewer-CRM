@@ -887,10 +887,14 @@ def test_custom_kit_individual_prices_and_smaller_generation(monkeypatch):
     assert res.json()["price"]==5100 and res.json()["freight"]==100
     assert res.json()["components"][0]["catalogUnitPrice"]==450 and res.json()["components"][0]["priceSource"]=="override"
     assert c.post("/api/fortlev/custom-kit",json={**edit,"items":[{"id":"mod","quantity":8,"overridePrice":-5},edit["items"][1]]}).status_code==422
+
     from fastapi.testclient import TestClient
     import server,uuid
+    own={"selection":selection,"external":True,"items":[{"id":"external-m","name":"Painel 620 Wp","kind":"Módulo","quantity":8,"manualPrice":320},{"id":"external-i","name":"Inversor 5 kW","kind":"Inversor","quantity":1,"manualPrice":1400}]}
+    prior=c.post("/api/fortlev/custom-kit",json=own);assert prior.status_code==200,prior.text
+    assert prior.json()["price"]==3960 and prior.json()["externalKit"] and prior.json()["supplier"]=="Fornecedor externo"
     for role in ("admin","seller","manager"):
-        email=uuid.uuid4().hex+"@example.com";password="V428-test-password!"
+        email=uuid.uuid4().hex+"@example.com";password="V429-test-password!"
         with server.SessionLocal() as d:
             d.add(server.User(org_id=oid,name=role,email=email,password=server.PH.hash(password),role=role));d.commit()
         actor=TestClient(server.app);login_response=actor.post("/api/auth/login",json={"email":email,"password":password});assert login_response.status_code==200,login_response.text
@@ -899,18 +903,37 @@ def test_custom_kit_individual_prices_and_smaller_generation(monkeypatch):
         if role=="admin":
             assert result.status_code==200,result.text
             assert result.json()["price"]==5100
-            assert actor.post("/api/fortlev/custom-kit",json={**edit,"originalId":""}).status_code==403
-            saved_response=actor.post("/api/v17/quotes",json={**q,"items":[{"equipmentId":result.json()["id"],"quantity":1}]})
+            assert actor.post("/api/fortlev/custom-kit",json={**edit,"originalId":""}).status_code==200
+            external=actor.post("/api/fortlev/custom-kit",json=own);assert external.status_code==200,external.text
+            assert external.json()["price"]==3960
+            saved_response=actor.post("/api/v17/quotes",json={**q,"items":[{"equipmentId":external.json()["id"],"quantity":1}]})
             assert saved_response.status_code==201,saved_response.text
+            snap=c.get("/api/v17/quotes/"+saved_response.json()["id"]).json()
+            assert snap["items"][0]["externalKit"] and snap["equipmentTotal"]==3960
         else:
             assert result.status_code==403,result.text
-            assert actor.get("/api/fortlev/custom-catalog",params={"city":"Recife - PE"}).status_code==403
+            assert actor.post("/api/fortlev/custom-kit",json=own).status_code==403
+            catalog=actor.get("/api/fortlev/custom-catalog",params={"city":"Recife - PE"})
+            assert catalog.status_code==200,catalog.text
+            assert all("price" not in p and "unitPrice" not in p and p["priced"] for p in catalog.json())
             own_lead=record(c,"leads",{"name":"Cliente da carteira "+role,"owner":role})
             assert actor.get("/api/r/leads/"+own_lead).status_code==200
-            # Reach the kit authorization check with a genuinely accessible lead.
-            forbidden=actor.post("/api/v17/quotes",json={**q,"leadId":own_lead,"items":[{"equipmentId":edited["id"],"quantity":1}]})
-            assert forbidden.status_code==403,forbidden.text
-            assert "Kit personalizado" in forbidden.json()["detail"]
+            material={"selection":selection,"originalId":edited["id"],"items":[{"id":"mod","quantity":7},{"id":"inv6","quantity":1}]}
+            changed=actor.post("/api/fortlev/custom-kit",json=material);assert changed.status_code==200,changed.text
+            kit=changed.json()
+            assert kit["panels"]==7 and kit["priced"] and "price" not in kit and "freight" not in kit
+            assert all(not any(k in line for k in ("price","unitPrice","catalogUnitPrice","priceSource","priceChangedBy")) for line in kit["components"])
+            assert c.get("/api/fortlev/candidates/"+kit["id"]).json()["price"]==5050
+            assert actor.post("/api/fortlev/custom-kit",json={**material,"freight":0}).status_code==403
+            assert actor.post("/api/fortlev/custom-kit",json={**material,"originalId":""}).status_code==403
+            saved_response=actor.post("/api/v17/quotes",json={**q,"leadId":own_lead,"items":[{"equipmentId":kit["id"],"quantity":1}]})
+            assert saved_response.status_code==201,saved_response.text
+            assert c.get("/api/v17/quotes/"+saved_response.json()["id"]).json()["equipmentTotal"]==5050
+            ext_edit={"selection":selection,"originalId":prior.json()["id"],"external":True,"items":[{"id":"external-m","quantity":7},{"id":"external-i","quantity":1}]}
+            ext=actor.post("/api/fortlev/custom-kit",json=ext_edit);assert ext.status_code==200,ext.text
+            assert ext.json()["panels"]==7 and "price" not in ext.json()
+            assert c.get("/api/fortlev/candidates/"+ext.json()["id"]).json()["price"]==3640
+            assert actor.post("/api/fortlev/custom-kit",json={**ext_edit,"items":ext_edit["items"]+[{"id":"unknown","quantity":1}]}).status_code==403
 
 
 def test_v427_catalog_falls_back_to_account_center_when_destination_unresolved(monkeypatch):
