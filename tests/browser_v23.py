@@ -199,6 +199,12 @@ with sync_playwright() as p:
  page.locator('[data-act=set-theme][data-value=dark]').click()
  assert page.locator('.settings-grid .sv-setting-actions').count()>0
  assert page.locator('.sv-side-art').count()==1
+ assert page.locator('#side .sv-product-signature').count()==1
+ assert page.locator('#side .sv-product-name').inner_text()=='SolarViewer'
+ assert page.locator('#side .sv-product-crm').inner_text()=='CRM'
+ assert page.locator('#side .sv412-energy-copy').count()==1
+ assert page.locator('#side .sv-product-crm').evaluate('el=>parseFloat(getComputedStyle(el).fontSize)')>=11
+ page.screenshot(path=str(root/'test-previews/sidebar-v412-default.png'))
  assert page.locator('#side .v16-navbox>summary .sv410-group-icon').count()==page.locator('#side .v16-navbox').count()
  assert page.locator('#side .v16-navbox').first.evaluate('el=>getComputedStyle(el).borderTopWidth')=='0px'
  assert page.locator('#side .v16-navbox>summary .sv410-group-label').first.inner_text()=='VISÃO GERAL'
@@ -635,6 +641,9 @@ with sync_playwright() as p:
  assert branded.locator('#sv-crm-brand-form [name=crmLogo]').is_visible()
  branded.locator('#sv-crm-brand-form button[type=submit]').click()
  branded.wait_for_function("(()=>{const img=document.querySelector('.sv-workspace-logo-img');return img?.naturalWidth>0 && img.naturalWidth/img.naturalHeight>3})()")
+ assert branded.locator('#side .sv412-company .sv-product-name').inner_text()=='SolarViewer'
+ assert branded.locator('#side .sv412-company .sv-product-crm').evaluate('el=>parseFloat(getComputedStyle(el).fontSize)')>=11
+ assert branded.locator('#side .sv412-energy-scene svg').count()==1
  branded.screenshot(path=str(root/'test-previews/sidebar-v387.png'))
  for width,height in ((1440,900),(390,844)):
   branded.set_viewport_size({'width':width,'height':height})
@@ -643,7 +652,7 @@ with sync_playwright() as p:
   assert branded.locator('#side .sv410-group-icon').first.is_visible()
   assert branded.locator('#side .v16-navbox').first.evaluate('el=>getComputedStyle(el).borderTopWidth')=='0px'
   assert branded.locator('#side').evaluate('el=>el.scrollWidth<=el.clientWidth+2')
-  branded.screenshot(path=str(root/'test-previews'/('sidebar-v410-'+str(width)+'.png')))
+  branded.screenshot(path=str(root/'test-previews'/('sidebar-v412-company-'+str(width)+'.png')))
   if width==390:
    branded.locator('#side .close-mobile').click()
  branded.set_viewport_size({'width':1440,'height':900})

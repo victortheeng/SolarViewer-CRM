@@ -1,0 +1,83 @@
+
+/* V412: shared product signature and adaptive solar artwork, no new navigation or data. */
+html .layout:not(.v17-collapsed) #side .side-top:has(.sv412-company){
+ height:132px;min-height:132px;flex-basis:132px;
+}
+html .layout:not(.v17-collapsed) #side .side-top .sv412-company{
+ grid-template-rows:65px 36px;gap:7px;
+}
+html .layout:not(.v17-collapsed) #side .side-top:has(.sv412-default){
+ height:104px;min-height:104px;flex-basis:104px;
+}
+html .layout:not(.v17-collapsed) #side .side-top .sv412-default{
+ grid-template-rows:48px;gap:0;
+}
+html .layout:not(.v17-collapsed) #side .side-top .sv-workspace-lockup .sv-product-signature{
+ height:36px;gap:8px;max-width:calc(100% - 22px)!important;
+}
+html .layout:not(.v17-collapsed) #side .sv412-default .sv-product-signature{height:48px}
+html .layout:not(.v17-collapsed) #side .sv-workspace-lockup .sv-product-symbol{
+ display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;
+ color:var(--accent);background:linear-gradient(145deg,rgba(var(--accent-rgb),.14),rgba(var(--accent-rgb),.035));
+ border:1px solid rgba(var(--accent-rgb),.23);border-radius:10px;
+}
+html .layout:not(.v17-collapsed) #side .sv412-default .sv-product-symbol{width:42px;height:42px;flex-basis:42px}
+html .layout #side .sv-workspace-lockup .sv-product-symbol svg{width:25px;height:25px}
+html .layout #side .sv412-default .sv-product-symbol svg{width:31px;height:31px}
+html .layout #side .sv-product-wordmark{align-items:center;gap:6px;min-width:0}
+html .layout #side .sv-product-name{font-size:19px;font-weight:800;letter-spacing:-.045em;color:#f1f4f8;white-space:nowrap}
+html .layout #side .sv-product-crm{font-size:11px;font-weight:800;letter-spacing:.025em;line-height:1;color:var(--accent);padding:4px 6px;border:1px solid rgba(var(--accent-rgb),.25);background:rgba(var(--accent-rgb),.09);border-radius:5px}
+html .layout #side .sv412-default .sv-product-name{font-size:21px}
+html .layout.v17-collapsed #side .sv412-default .sv-product-signature{display:flex!important;justify-content:center;align-items:center;width:100%;height:100%;margin:0}
+html .layout.v17-collapsed #side .sv412-default .sv-product-symbol{display:grid;place-items:center;flex:none;color:var(--accent);width:38px;height:38px}
+html .layout.v17-collapsed #side .sv412-default .sv-product-wordmark{display:none!important}
+/* Refine disclosure and selected state without boxing all groups. */
+html .layout:not(.v17-collapsed) #side .v16-navbox>summary{
+ position:relative;min-height:44px;gap:9px;letter-spacing:.025em;
+}
+html .layout:not(.v17-collapsed) #side .sv410-group-icon{
+ border-radius:7px;background:rgba(var(--accent-rgb),.055);
+}
+html .layout:not(.v17-collapsed) #side .v16-navbox[open]>summary,
+html .layout:not(.v17-collapsed) #side .v16-navbox:has(.nav-item.selected)>summary{
+ background:linear-gradient(100deg,rgba(var(--accent-rgb),.16),rgba(var(--accent-rgb),.045))!important;
+ box-shadow:inset 2px 0 0 var(--accent),inset 0 0 0 1px rgba(var(--accent-rgb),.095);
+}
+html .layout:not(.v17-collapsed) #side .v16-navbox[open]>summary .sv410-group-icon{
+ background:rgba(var(--accent-rgb),.13)
+}
+html .layout:not(.v17-collapsed) #side .v16-navbox[open]>.v16-navlinks{
+ background:linear-gradient(90deg,rgba(var(--accent-rgb),.04),transparent);border-radius:0 0 8px 0;
+ margin-top:5px;margin-bottom:7px;
+}
+html .layout:not(.v17-collapsed) #side .v16-navbox .nav-item.selected{
+ background:linear-gradient(100deg,rgba(var(--accent-rgb),.21),rgba(var(--accent-rgb),.08))!important;
+}
+/* Occupy only the unused viewport. When groups expand, artwork shrinks to zero. */
+html .layout:not(.v17-collapsed) #side .side-scroll>.sv-side-art{
+ opacity:1;color:var(--accent);isolation:isolate;
+}
+html .layout:not(.v17-collapsed) #side .side-scroll>.sv-side-art .sv-side-art-inner{
+ inset:0 0 0;justify-content:center;gap:0;padding:0 4px;overflow:hidden;
+}
+html .layout:not(.v17-collapsed) #side .sv412-energy-scene{
+ width:100%;max-width:240px;min-height:0;flex:0 1 auto;display:grid;place-items:center;
+}
+html .layout:not(.v17-collapsed) #side .side-scroll>.sv-side-art svg{
+ display:block;width:100%;height:auto;max-width:230px;max-height:100%;min-height:0;
+}
+html .layout:not(.v17-collapsed) #side .sv412-energy-copy{
+ display:grid;justify-items:center;gap:6px;text-align:center;flex:0 0 auto;padding:4px 0 12px;
+}
+html .layout:not(.v17-collapsed) #side .sv412-energy-copy i{width:32px;height:2px;border-radius:5px;background:var(--accent);opacity:.65}
+html .layout:not(.v17-collapsed) #side .sv412-energy-copy strong{font-size:12px;font-weight:700;letter-spacing:-.015em;color:#dce3ec}
+html .layout:not(.v17-collapsed) #side .sv412-energy-copy small{font-size:10px;color:#9ba9bb}
+@container (max-height:135px){.sv412-energy-copy{display:none!important}.sv412-energy-scene{height:100%;max-height:100%}.sv412-energy-scene svg{max-height:100%!important}}
+@container (max-height:48px){.sv412-energy-scene{display:none!important}}
+@media(max-height:650px){
+ html .layout:not(.v17-collapsed) #side .side-top:has(.sv412-company){height:112px;min-height:112px;flex-basis:112px}
+ html .layout:not(.v17-collapsed) #side .side-top .sv412-company{grid-template-rows:57px 34px;gap:4px}
+ html .layout:not(.v17-collapsed) #side .side-top .sv412-company .workspace-logo{height:57px!important;max-height:57px!important}
+ html .layout:not(.v17-collapsed) #side .side-top:has(.sv412-default){height:86px;min-height:86px;flex-basis:86px}
+ html .layout:not(.v17-collapsed) #side .v16-navbox>summary{min-height:38px}
+}
