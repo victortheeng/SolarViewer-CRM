@@ -6,7 +6,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session, with_loader_criteria
 
 SCOPED={'leads','proposals','contacts','notes','appointments','tasks','messages','commissions','financings','contracts','documents','transactions','installations','purchases','deliveries','engineering','homologations','workorders','plants','maintenance','subscriptions'}
-COST_KEYS={'financeServiceSurcharge','financeServicePct','laborMode','laborSmallMax','laborSmallRate','laborSmallBelow','laborSmallPct','laborBelowRate','roofLaborPct','cost','unitPrice','equipmentTotal','labor','expenses','marginPct','costBreakdown','netProfit','pricePerUnit','unitCost','freight','material','infrastructure','engineeringCost','logisticsCost','taxPct','commissionPct','infraPct','extraDiscount','estimatedCost','stockCost','costPrice','netProfitPct','unit_price','single_price','final_price'}
+COST_KEYS={'financeServiceSurcharge','financeServicePct','laborMode','laborSmallMax','laborSmallRate','laborSmallBelow','laborSmallPct','laborBelowRate','roofLaborPct','cost','unitPrice','equipmentTotal','labor','expenses','marginPct','margin','marginPercent','effectiveMargin','profit','profitPct','estimatedProfit','grossProfit','grossMargin','netMargin','costBreakdown','netProfit','pricePerUnit','unitCost','freight','material','infrastructure','engineeringCost','logisticsCost','taxPct','commissionPct','infraPct','extraDiscount','estimatedCost','stockCost','costPrice','netProfitPct','unit_price','single_price','final_price'}
 def can_cost(u):return u.role in {'owner','admin'}
 def redact(value, catalog=False):
     if isinstance(value,list):return [redact(x,catalog) for x in value]
