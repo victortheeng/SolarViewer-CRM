@@ -113,6 +113,30 @@ with sync_playwright() as p:
  assert not errors,errors
  print('Public landing: CTA contrast, custom plan, contact route and mobile OK',flush=True)
  page=mount(browser.new_page(viewport={'width':1440,'height':1000}));page.locator('#auth-form [name=email]').fill('test@example.com');page.locator('#auth-form [name=password]').fill('S3nhasupersegura2026!');page.locator('#auth-form [type=submit]').click();page.wait_for_selector('.layout .content h1')
+ page.wait_for_selector('.sv409-overview-tabs')
+ assert page.locator('#side details[data-navgroup="0"] [data-nav]').evaluate_all("(els)=>els.map(e=>e.dataset.nav)")==['dashboard']
+ assert page.locator('.sv409-overview-tabs a').all_inner_texts()==['Dashboard','Relatórios']
+ assert page.locator('.sv409-overview-tabs a[aria-current]').get_attribute('href')=='#/dashboard'
+ page.locator('.sv409-overview-tabs a[href="#/insights"]').click()
+ page.wait_for_selector('#v21-report')
+ assert page.locator('#side [data-nav=dashboard]').get_attribute('aria-current')=='page'
+ assert page.locator('.sv409-overview-tabs a[aria-current]').get_attribute('href')=='#/insights'
+ assert page.locator('.sv409-overview-tabs').evaluate("el=>!!(el.compareDocumentPosition(document.querySelector('#v21-period'))&Node.DOCUMENT_POSITION_FOLLOWING)")
+ for width in (1440,390):
+  page.set_viewport_size({'width':width,'height':900})
+  assert page.locator('.sv409-overview-tabs a[href="#/dashboard"]').is_visible()
+  assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+2")
+ page.set_viewport_size({'width':1440,'height':1000})
+ page.locator('.sv409-overview-tabs a[href="#/dashboard"]').click()
+ page.wait_for_selector('.sv-nova-hero')
+ assert page.locator('.sv409-overview-tabs a[aria-current]').get_attribute('href')=='#/dashboard'
+ page.evaluate("location.hash='/proposals'");page.wait_for_selector('.v23-cards')
+ overview=page.locator('#side details[data-navgroup="0"]')
+ if overview.evaluate('el=>el.open'):overview.locator('summary').click()
+ overview.locator('summary').click()
+ page.wait_for_selector('.sv-nova-hero')
+ assert page.locator('.sv409-overview-tabs a[aria-current]').get_attribute('href')=='#/dashboard'
+ print('Overview: dashboard default, report tab, mobile, legacy route and sidebar selection OK',flush=True)
  page.on('dialog',lambda d:d.accept())
  # Exercise the actual DOM event and API persistence, not merely the modal markup.
  with server.SessionLocal() as d:
