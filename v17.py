@@ -638,8 +638,10 @@ def install(app,g):
         if claim:claim.quote_id=r.id
         if not body.standalone and body.leadId:
             lead=get(d,u.org_id,'leads',body.leadId);ld=json.loads(lead.body)
-            if g['sv_traffic'](ld) and ld.get('stage') not in ('Perdido','Fechado','Ganho','Venda fechada'):
-                ld['leadBoard']='converted';ld.setdefault('pipelinePhase','initial')
+            if ld.get('stage') not in ('Perdido','Fechado','Ganho','Venda fechada'):
+                ld['leadBoard']='converted'
+                if ld.get('pipelinePhase') not in ('finance-approved','finance-rejected'):
+                    ld.update(stage='Proposta',pipelinePhase='sent')
                 lead.body=json.dumps(ld,ensure_ascii=False);lead.updated=utc()
         audit(d,u,u.org_id,'quote.build',{'id':r.id});d.commit();return g['sv351_public_record']('proposals',{**p,'id':r.id},u)
     def discount_json(x):

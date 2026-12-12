@@ -188,13 +188,21 @@ with sync_playwright() as p:
  assert page.locator('[data-act=set-accent]').count()==0
  assert page.locator('[data-v16=favorite],.v16-favlabel').count()==0
  page.locator('[data-act=set-theme][data-value=dark]').click()
+ page.locator('[data-act=set-sidebar-theme][data-value=dark]').click()
  assert page.locator('html').get_attribute('data-theme')=='dark'
+ assert page.locator('html').get_attribute('data-sidebar-theme')=='dark'
  dark_sidebar=page.locator('#side').evaluate("(el)=>getComputedStyle(el).backgroundImage")
  page.locator('[data-act=set-theme][data-value=light]').click()
  assert page.locator('html').get_attribute('data-theme')=='light'
+ assert page.locator('html').get_attribute('data-sidebar-theme')=='dark'
+ assert page.locator('#side').evaluate("(el)=>getComputedStyle(el).backgroundImage")==dark_sidebar
+ page.locator('[data-act=set-sidebar-theme][data-value=light]').click()
+ assert page.locator('html').get_attribute('data-sidebar-theme')=='light'
  assert page.locator('#side').evaluate("(el)=>getComputedStyle(el).backgroundImage")!=dark_sidebar
  assert page.locator('#modal [data-act=close]').count()==0
  page.locator('[data-act=set-theme][data-value=dark]').click()
+ assert page.locator('html').get_attribute('data-sidebar-theme')=='light'
+ page.locator('[data-act=set-sidebar-theme][data-value=dark]').click()
  assert page.locator('.settings-grid .sv-setting-actions').count()>0
  assert page.locator('.sv-side-art').count()==1
  assert page.locator('#side .sv-product-signature').count()==1
@@ -248,17 +256,8 @@ with sync_playwright() as p:
   page.set_viewport_size({'width':width,'height':height})
   assert page.locator('.module-summary-proposals .module-stat').count()==4
   assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+2"),width
-  assert page.locator('.page-head [data-sv407-standalone]').is_visible()
- page.locator('.page-head [data-sv407-standalone]').click();page.wait_for_selector('#sv407-quote')
- assert page.locator('#sv407-quote [name=name]').is_visible()
- assert page.locator('#sv407-quote [name=phone]').is_visible()
- assert page.locator('#sv407-quote [name=leadId]').count()==0
- assert page.locator('#sv407-quote [data-sv407-import]').is_visible()
- assert page.locator('#sv407-quote [data-sv407-service]').count()==0
- assert page.locator('#sv407-quote .sv408-section-title').count()==5
- assert page.locator('#sv407-quote .sv408-total').is_visible()
- assert page.locator('#sv407-quote [name=pricingMode]').input_value()==''
- page.locator('#modal [data-act=close]').first.click()
+  assert page.locator('.page-head [data-sv407-standalone]').count()==0
+  assert page.locator('.page-head [data-sv-service-quote]').is_visible()
  page.locator('.page-head [data-sv-service-quote]').click();page.wait_for_selector('#sv-service-quote');assert page.locator('#sv-service-quote [name=name]').is_visible();assert not page.locator('#sv-service-quote [name=kwp]').count();page.locator('#modal [data-act=close]').click()
  page.set_viewport_size({'width':1440,'height':1000})
 
@@ -659,23 +658,18 @@ with sync_playwright() as p:
    branded.locator('#side .close-mobile').click()
  branded.set_viewport_size({'width':1440,'height':900})
  branded.evaluate("location.hash='/proposals'")
- branded.wait_for_selector('.page-head [data-sv407-standalone]')
+ branded.wait_for_selector('.page-head [data-sv-service-quote]')
  for mode in ('light','dark'):
   branded.evaluate("location.hash='/settings'")
   branded.wait_for_selector('[data-act=set-theme][data-value='+mode+']')
   branded.locator('[data-act=set-theme][data-value='+mode+']').click()
   assert branded.locator('html').get_attribute('data-theme')==mode
   branded.evaluate("location.hash='/proposals'")
-  branded.wait_for_selector('.page-head [data-sv407-standalone]')
-  branded.locator('.page-head [data-sv407-standalone]').click()
-  branded.wait_for_selector('#sv407-quote')
-  assert branded.locator('#sv407-quote .sv408-total').evaluate("el=>getComputedStyle(el).backgroundColor")=='rgb(233, 155, 32)'
-  assert branded.locator('#sv407-quote [type=submit]').evaluate("el=>getComputedStyle(el).backgroundColor")=='rgb(233, 155, 32)'
-  assert branded.locator('#sv407-quote .sv408-section-title>span').first.evaluate("el=>getComputedStyle(el).color") == branded.locator('html').evaluate("el=>{const p=document.createElement('span');p.style.color='var(--accent)';el.appendChild(p);const color=getComputedStyle(p).color;p.remove();return color}")
+  branded.wait_for_selector('.page-head [data-sv-service-quote]')
+  branded.locator('.page-head [data-sv-service-quote]').click();branded.wait_for_selector('#sv-service-quote')
   for width in (1440,390):
    branded.set_viewport_size({'width':width,'height':844})
-   assert branded.locator('#sv407-quote').evaluate('el=>el.scrollWidth<=el.clientWidth+2')
-   branded.screenshot(path=str(root/'test-previews'/('standalone-v408-'+mode+'-'+str(width)+'.png')))
+   assert branded.locator('#sv-service-quote').evaluate('el=>el.scrollWidth<=el.clientWidth+2')
   branded.locator('#modal [data-act=close]').first.click()
   branded.set_viewport_size({'width':1440,'height':900})
  branded.evaluate("location.hash='/dashboard'");branded.wait_for_selector('.sv-nova-hero')

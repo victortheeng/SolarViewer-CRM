@@ -677,6 +677,13 @@ def test_v403_supplier_rejects_8_panels_on_3kw(monkeypatch):
     kits=res.json()
     assert {(k["panels"],k["components"][1]["id"]) for k in kits}=={(7,"inv3"),(8,"inv4")}
     assert all(k["dcSizingStatus"]=="ok" for k in kits)
+    body={"power":4.96,"consume":600,"phase":2,"voltage":"220","system":"On-grid","comparison":True}
+    seven=c.post("/api/fortlev/kits",json={**body,"panelCount":7})
+    assert seven.status_code==200,seven.text
+    assert seven.json()==[]
+    eight=c.post("/api/fortlev/kits",json={**body,"panelCount":8})
+    assert eight.status_code==200,eight.text
+    assert {(k["panels"],k["components"][1]["id"]) for k in eight.json()}=={(8,"inv4")}
 
 
 def test_v404_enriches_sparse_orders_by_component_id():

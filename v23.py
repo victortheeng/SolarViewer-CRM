@@ -154,26 +154,29 @@ def install(app,g):
     def reactivate(rid:str,c=Depends(ctx)):
         d,u,_=c;role(u,commercial);r=get(d,u.org_id,'leads',rid)
         if json.loads(r.body).get('stage')!='Perdido':raise HTTPException(409,'Somente leads arquivados podem ser reativados.')
-        return update_lead(d,u,rid,{'stage':'Novo lead','pipelinePhase':'initial','lossReason':'','lostAt':'','leadBoard':'active','situation':'Lead reativado; contato ainda não registrado.'},'leads.reactivate')
+        has_quote=rid in quoted_leads(d,u.org_id)
+        return update_lead(d,u,rid,{'stage':'Proposta' if has_quote else 'Novo lead','pipelinePhase':'sent' if has_quote else 'initial','lossReason':'','lostAt':'','leadBoard':'converted' if has_quote else 'active','situation':'Lead reativado; contato ainda não registrado.'},'leads.reactivate')
     # Preserve the legacy stage used by the approved dashboard and other modules.
-    def phase(x,delivered):
+    def quoted_leads(d,oid):
+        return {x.get('leadId') for r in d.scalars(select(R).where(R.org_id==oid,R.kind=='proposals')) if (x:=serial(r)).get('leadId') and not x.get('externalService')}
+    def phase(x,quoted):
         if x.get('stage') in ('Fechado','Ganho','Venda fechada'):return 'sold'
         if x.get('stage')=='Perdido':return 'lost'
-        return x.get('pipelinePhase') if x.get('pipelinePhase') in ('initial','sent','finance-approved','finance-rejected') else 'sent' if x['id'] in delivered else 'initial'
+        return x.get('pipelinePhase') if x.get('pipelinePhase') in ('finance-approved','finance-rejected') else 'sent' if x['id'] in quoted or x.get('pipelinePhase')=='sent' else 'initial'
     @app.get('/api/v23/pipeline')
     def pipeline(offset:int=0,c=Depends(ctx)):
         d,u,_=c;g['read_kind']('leads',u);offset=max(0,offset)
-        delivered=g['v235_delivered_leads'](d,u.org_id)
+        quoted=quoted_leads(d,u.org_id)|g['v235_delivered_leads'](d,u.org_id)
         stmt=select(R).where(R.org_id==u.org_id,R.kind=='leads').order_by(R.updated.desc(),R.id.desc())
         rows=[];skipped=0
         for r in d.scalars(stmt.execution_options(yield_per=250)):
             x=serial(r)
-            if g['sv_traffic'](x) and x.get('leadBoard')!='converted' and x['id'] not in delivered and x.get('pipelinePhase') not in ('sent','finance-approved','finance-rejected') and x.get('stage') not in ('Fechado','Ganho','Venda fechada'):continue
+            if g['sv_traffic'](x) and x.get('leadBoard')!='converted' and x['id'] not in quoted and x.get('pipelinePhase') not in ('sent','finance-approved','finance-rejected') and x.get('stage') not in ('Fechado','Ganho','Venda fechada'):continue
             if skipped<offset:skipped+=1;continue
             rows.append(x)
             if len(rows)>=501:break
         flags=g['sv272_pipeline_flags'](d,u.org_id) if u.role in commercial and g['module_enabled'](d,u.org_id,'adminops') else {}
-        result={'rows':[{**x,'pipelineStage':phase(x,delivered),'adminUrgent':bool(flags.get(x['id'])),'adminPendingCount':int(flags.get(x['id'],0))} for x in rows[:500]],'more':len(rows)>500};d.commit();return result
+        result={'rows':[{**x,'pipelineStage':phase(x,quoted),'adminUrgent':bool(flags.get(x['id'])),'adminPendingCount':int(flags.get(x['id'],0))} for x in rows[:500]],'more':len(rows)>500};d.commit();return result
     @app.get('/api/v23/pipeline/{rid}/proposals')
     def pipeline_proposals(rid:str,c=Depends(ctx)):
         d,u,_=c;role(u,commercial);get(d,u.org_id,'leads',rid)
@@ -182,7 +185,9 @@ def install(app,g):
     def pipeline_move(rid:str,b:PipelineMove,c=Depends(ctx)):
         d,u,_=c;role(u,commercial);r=get(d,u.org_id,'leads',rid);old=serial(r)
         if old.get('stage') in ('Fechado','Ganho','Venda fechada'):raise HTTPException(409,'Venda concluída; preserve o histórico financeiro.')
-        if b.phase=='sent' and rid not in g['v235_delivered_leads'](d,u.org_id):raise HTTPException(409,'Confirme o envio de uma proposta vinculada primeiro.')
+        has_quote=rid in quoted_leads(d,u.org_id)
+        if b.phase=='sent' and not has_quote:raise HTTPException(409,'Crie uma proposta vinculada primeiro.')
+        if b.phase=='initial' and has_quote:raise HTTPException(409,'Este cliente já possui proposta. Continue pelo funil comercial.')
         stage={'initial':'Novo lead','sent':'Proposta','finance-approved':'Negociação','finance-rejected':'Negociação'}[b.phase]
         data={'stage':stage,'pipelinePhase':b.phase,'lossReason':'','lostAt':''}
         if old.get('stage')=='Perdido':data['leadBoard']='active' if b.phase=='initial' else (old.get('leadBoard') or 'active')

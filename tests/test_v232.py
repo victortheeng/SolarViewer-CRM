@@ -11,7 +11,7 @@ def test_free_address_archive_conversion_and_map():
     # Creating a proposal converts the lead, but does not confirm delivery.
     assert c.get('/api/r/leads',params={'leadFilter':'won'}).json()[0]['id']==lid
     assert c.get('/api/r/leads',params={'leadFilter':'active'}).json()==[]
-    assert next(x for x in c.get('/api/v23/pipeline').json()['rows'] if x['id']==lid)['pipelineStage']=='initial'
+    assert next(x for x in c.get('/api/v23/pipeline').json()['rows'] if x['id']==lid)['pipelineStage']=='sent'
     assert c.post('/api/v23/proposals/'+quote.json()['id']+'/delivered',json={}).status_code==200
     assert c.get('/api/r/leads',params={'leadFilter':'won'}).json()[0]['id']==lid
     assert c.get('/api/r/leads/'+lid).json()['stage']!='Fechado'
@@ -21,4 +21,4 @@ def test_free_address_archive_conversion_and_map():
     assert c.get('/api/v23/lead-map').json()['leads'][0]['id']==lid
     assert other.get('/api/v23/lead-map').json()['leads']==[]
     assert c.post('/api/v23/leads/'+lid+'/reactivate',json={}).status_code==200
-    assert c.get('/api/r/leads',params={'leadFilter':'active'}).json()[0]['id']==lid
+    assert c.get('/api/r/leads',params={'leadFilter':'won'}).json()[0]['id']==lid
