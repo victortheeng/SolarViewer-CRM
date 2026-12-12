@@ -823,8 +823,9 @@ def install(app,g):
 
 
     # Procurações have their own documents and signing jobs; they never change contracts.
-    power_fields={'nome','cpf','rg','rg_issuer','rg_issue_date','email','telefone','endereco','cidade','estado','cep','empresa','cnpj','procurador','cpf_procurador','rg_procurador','endereco_procurador','concessionaria','codigo_cliente','unidade_consumidora','data'}
+    power_fields={'nome','cpf','rg','rg_issuer','rg_issue_date','email','telefone','endereco','cidade','estado','cep','empresa','cnpj','procurador','cpf_procurador','rg_procurador','endereco_procurador','concessionaria','codigo_cliente','unidade_consumidora','data','apelido_unidade','numero_instalacao','documento_procurador'}
     class PowerInput(BaseModel):
+        modelMode:str=Field(default='custom',pattern='^(standard|custom)$')
         leadId:str=Field(default='',max_length=100)
         fields:dict[str,str]=Field(default_factory=dict,max_length=30)
     def power_role(u):role(u,managers)
@@ -849,7 +850,7 @@ def install(app,g):
         d,u,_=c;power_role(u)
         visible=g['sv351_visible_lead_ids'](d,u.org_id) if u.role!='administrative' else None
         rows=d.scalars(select(PowerDocument).where(PowerDocument.org_id==u.org_id).order_by(PowerDocument.updated.desc()).limit(1000))
-        return {'items':[power_view(x) for x in rows if visible is None or not x.lead_id or x.lead_id in visible],'template':power_model(d,u.org_id),'signatureConfigured':bool(click_config(d,u.org_id).get('token'))}
+        return {'items':[power_view(x) for x in rows if visible is None or not x.lead_id or x.lead_id in visible],'template':power_model(d,u.org_id),'signatureConfigured':bool(click_config(d,u.org_id).get('token')),'companyName':click_config(d,u.org_id).get('company_legal_name','')}
     @app.get('/api/sv26/power-leads')
     def power_leads(q:str='',c=Depends(ctx)):
         d,u,_=c;power_role(u);needle=q.strip().casefold()[:100]
@@ -875,7 +876,7 @@ def install(app,g):
         audit(d,u,u.org_id,'power.template',{});d.commit();return power_model(d,u.org_id)
     def power_prepare(d,u,b):
         model=d.get(PowerTemplate,u.org_id)
-        if not model:raise HTTPException(409,'Importe o modelo autorizado de procuração antes de gerar.')
+        if b.modelMode=='custom' and not model:raise HTTPException(409,'Importe um modelo nas configurações ou utilize o padrão.')
         if b.leadId:g['get_record'](d,u.org_id,'leads',b.leadId)
         if set(b.fields)-power_fields or any(len(v)>500 for v in b.fields.values()):raise HTTPException(422,'Confira os campos da procuração.')
         vals={k:v.strip() for k,v in b.fields.items()}
@@ -885,6 +886,24 @@ def install(app,g):
         vals['telefone']=clicksign_company_phone(vals.get('telefone'))
         vals['data']=vals.get('data') or utc().strftime('%d/%m/%Y')
         vals['empresa']=vals.get('empresa') or (click_config(d,u.org_id).get('company_legal_name') or '')
+        if b.modelMode=='standard':
+            from xml.sax.saxutils import escape
+            from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+            from reportlab.lib.styles import getSampleStyleSheet
+            from reportlab.lib.pagesizes import A4
+            keys=['endereco','cidade','estado','procurador','documento_procurador','endereco_procurador']
+            missing=[k for k in keys if not vals.get(k)]
+            if missing:raise HTTPException(422,'Preencha: '+', '.join(missing))
+            buf=io.BytesIO();styles=getSampleStyleSheet()
+            val=lambda k:escape(vals.get(k,''))
+            story=[Paragraph('PROCURAÇÃO PARTICULAR',styles['Title']),Spacer(1,18),
+                Paragraph('<b>OUTORGANTE:</b> '+val('nome')+', CPF '+val('cpf')+', residente em '+val('endereco')+', '+val('cidade')+'/'+val('estado')+'.',styles['BodyText']),Spacer(1,12),
+                Paragraph('<b>OUTORGADO:</b> '+val('procurador')+', CPF/CNPJ '+val('documento_procurador')+', endereço '+val('endereco_procurador')+'.',styles['BodyText']),Spacer(1,12),
+                Paragraph('<b>PODERES:</b> Representar o outorgante perante a distribuidora de energia elétrica exclusivamente para solicitar informações, protocolar documentos e acompanhar a solicitação de conexão de micro ou minigeração distribuída referente à unidade informada abaixo. Não autoriza movimentação financeira, contratação de dívidas, alteração de titularidade ou substabelecimento.',styles['BodyText']),Spacer(1,12),
+                Paragraph('Concessionária: '+val('concessionaria')+' | Código do cliente: '+val('codigo_cliente')+' | Unidade consumidora: '+val('unidade_consumidora')+' | Instalação: '+val('numero_instalacao'),styles['BodyText']),Spacer(1,20),
+                Paragraph(val('cidade')+'/'+val('estado')+', '+val('data')+'.',styles['BodyText']),Spacer(1,40),Paragraph('______________________________________',styles['Normal']),Paragraph(val('nome')+' — Outorgante',styles['Normal'])]
+            SimpleDocTemplate(buf,pagesize=A4,title='Procuração particular').build(story)
+            return vals,buf.getvalue()
         keys=json.loads(model.variables);missing=[k for k in keys if not vals.get(k)]
         if missing:raise HTTPException(422,'Preencha: '+', '.join(missing))
         try:pdf=contract_pdf(model,{k:vals[k] for k in keys})
