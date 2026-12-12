@@ -502,7 +502,8 @@ with sync_playwright() as p:
  page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.dashboard-grid')
  for width in (320,360,390,412,540,541,650,768,900,1000):
   page.set_viewport_size({'width':width,'height':850})
-  selectors=['.mobile-menu','.top-search','.br-time','.logged.sv356-user']+(['.sv359-mobile-brand'] if width<=540 else ['.br-flag'])
+  selectors=['.mobile-menu','.top-search','.br-time','.logged.sv356-user']+(['.sv359-mobile-brand'] if width<=540 else [])
+  assert page.locator('.topbar .br-flag').count()==0
   for selector in selectors:
    assert page.locator('.topbar '+selector).is_visible(),(width,selector)
   assert page.locator('.topbar .sv-account-trigger .sv-account-avatar').is_visible(),width
@@ -674,6 +675,15 @@ with sync_playwright() as p:
   branded.wait_for_selector('[data-act=set-theme][data-value='+mode+']')
   branded.locator('[data-act=set-theme][data-value='+mode+']').click()
   assert branded.locator('html').get_attribute('data-theme')==mode
+  branded.locator('[data-act=set-sidebar-theme][data-value='+mode+']').click()
+  assert branded.locator('html').get_attribute('data-sidebar-theme')==mode
+  assert branded.locator('#toast.show.bad').count()==0
+  assert branded.locator('[data-act=set-sidebar-theme].is-active').count()==1
+  assert branded.locator('#side .side-top').evaluate("el=>getComputedStyle(el).backgroundImage")=='none'
+  assert branded.locator('#side .side-scroll').evaluate("el=>getComputedStyle(el).backgroundColor")=='rgba(0, 0, 0, 0)'
+  assert branded.locator('#side .v16-navlinks').first.evaluate("el=>getComputedStyle(el).backgroundImage")=='none'
+  assert branded.locator('.topbar .br-flag').count()==0
+  assert branded.locator('.topbar .sv-account-trigger').evaluate("el=>getComputedStyle(el).borderTopColor!==getComputedStyle(el).backgroundColor")
   branded.evaluate("location.hash='/proposals'")
   branded.wait_for_selector('.page-head [data-sv-service-quote]')
   branded.locator('.page-head [data-sv-service-quote]').click();branded.wait_for_selector('#sv-service-quote')

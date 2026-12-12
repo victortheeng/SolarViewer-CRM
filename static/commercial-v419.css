@@ -20,3 +20,30 @@ html[data-sidebar-theme=light] .layout[data-texture=grid] #side,html[data-sideba
 
 /* V420: make the chosen sidebar surface win over branded texture rules. */
 html[data-sidebar-theme=dark][data-company-brand=true] .layout[data-texture]:not([data-texture=grid]):not([data-texture=none]) #side{background-color:#10151d!important;background-image:linear-gradient(155deg,#161e29,#10151d)!important;color:#e7edf6!important}
+
+/* V421: a continuous sidebar surface, with restrained brand accents. */
+html[data-sidebar-theme] .layout[data-texture] #side{--sv421-side-base:#151d29;--sv421-side-text:#dce4ef;--sv421-side-muted:#9ba9bb;--sv421-side-highlight:rgba(var(--accent-rgb),.09);--sv421-side-selected:rgba(var(--accent-rgb),.16)}
+html[data-sidebar-theme=light] .layout[data-texture] #side{--sv421-side-base:#f8fafc;--sv421-side-text:#243247;--sv421-side-muted:#536175;--sv421-side-highlight:rgba(var(--accent-rgb),.07);--sv421-side-selected:rgba(var(--accent-rgb),.12)}
+html[data-sidebar-theme] .layout[data-texture]:not([data-texture=grid]) #side,
+html[data-sidebar-theme][data-company-brand=true] .layout[data-texture]:not([data-texture=grid]) #side{background:linear-gradient(var(--sv421-side-base),var(--sv421-side-base)) var(--sv421-side-base)!important}
+html[data-sidebar-theme] .layout[data-texture=grid] #side,
+html[data-sidebar-theme][data-company-brand=true] .layout[data-texture=grid] #side{background-color:var(--sv421-side-base)!important;background-image:var(--sv-grid-dark),linear-gradient(var(--sv421-side-base),var(--sv421-side-base))!important;background-size:22px 22px,100% 100%!important;background-repeat:repeat,no-repeat!important}
+html[data-sidebar-theme=light] .layout[data-texture=grid] #side,
+html[data-sidebar-theme=light][data-company-brand=true] .layout[data-texture=grid] #side{background-image:var(--sv-grid-light),linear-gradient(var(--sv421-side-base),var(--sv421-side-base))!important}
+html[data-sidebar-theme] .layout[data-texture] #side :is(.side-top,.side-scroll,.sv-workspace-lockup,.sv-side-art,.sv-side-art-inner,.v16-navbox,.v16-navlinks){background:transparent!important;box-shadow:none!important}
+html[data-sidebar-theme] .layout:not(.v17-collapsed) #side .v16-navbox>summary{background:transparent!important;box-shadow:none!important;color:var(--sv421-side-text)!important}
+html[data-sidebar-theme] .layout:not(.v17-collapsed) #side .v16-navbox[open]>summary,
+html[data-sidebar-theme] .layout:not(.v17-collapsed) #side .v16-navbox>summary:hover{background:var(--sv421-side-highlight)!important;box-shadow:none!important}
+html[data-sidebar-theme] .layout:not(.v17-collapsed) #side .v16-navbox:has(.nav-item.selected)>summary{background:var(--sv421-side-highlight)!important;box-shadow:inset 2px 0 0 var(--accent)!important}
+html[data-sidebar-theme] .layout:not(.v17-collapsed) #side .v16-navbox .nav-item.selected{background:var(--sv421-side-selected)!important;box-shadow:inset 2px 0 0 var(--accent)!important}
+html[data-sidebar-theme] .layout #side .sv410-group-icon{background:transparent!important;box-shadow:none!important}
+html[data-sidebar-theme] .layout #side .sv412-energy-copy strong{color:var(--sv421-side-text)!important}
+html[data-sidebar-theme] .layout #side .sv412-energy-copy small{color:var(--sv421-side-muted)!important}
+/* Header: separate, aligned controls with a brand-colored account outline. */
+html .layout .topbar .sv-account-trigger{border:1px solid color-mix(in srgb,var(--accent) 62%,var(--sv-border))!important;background:color-mix(in srgb,var(--sv-panel) 96%,var(--accent) 4%)!important;border-radius:999px!important}
+html .layout .topbar .sv-account-trigger:hover,html .layout .topbar .sv-account-trigger[aria-expanded=true]{border-color:var(--accent)!important;background:color-mix(in srgb,var(--sv-panel) 90%,var(--accent) 10%)!important}
+html .layout .topbar .sv-account-avatar{color:var(--accent)!important;background:var(--accent-soft)!important}
+html .layout .topbar .sv356-pending{opacity:1;color:var(--sv-muted);font-weight:600}
+html .layout .topbar .sv356-pending.has-pending,html .layout .topbar .sv356-pending.has-unread{color:var(--accent)!important;border-color:color-mix(in srgb,var(--accent) 35%,var(--sv-border))}
+html .layout .topbar .br-time{font-variant-numeric:tabular-nums}
+@media(min-width:1001px){html .layout .topbar .top-right,html .layout .topbar .logged.sv356-user{gap:9px}html .layout .topbar .br-time,html .layout .topbar .sv356-pending{display:inline-flex;align-items:center;justify-content:center;height:36px;box-sizing:border-box;padding:0 10px;border-radius:9px;border:1px solid var(--sv-border);background:var(--sv-panel);font-size:11px;line-height:1.2}html .layout .topbar .br-time{gap:5px}html .layout .topbar .sv-account-trigger{height:38px;min-height:38px;min-width:140px;max-width:210px}html .layout .topbar .sv356-pending svg{width:15px;height:15px;flex:0 0 15px}}
