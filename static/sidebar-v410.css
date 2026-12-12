@@ -1,0 +1,63 @@
+
+/* V410: flat, icon-led navigation. Scoped to the authenticated sidebar. */
+html .layout:not(.v17-collapsed) #side .side-scroll{
+ padding:12px 12px 10px!important;gap:3px!important;
+}
+html .layout:not(.v17-collapsed) #side .v16-navbox{
+ margin:0!important;padding:0!important;border:0!important;border-radius:9px!important;background:none!important;box-shadow:none!important;overflow:hidden;
+}
+html .layout:not(.v17-collapsed) #side .v16-navbox>summary{
+ display:flex!important;align-items:center;justify-content:flex-start;gap:11px;min-height:43px;padding:9px 11px!important;
+ font-size:12px;font-weight:650;letter-spacing:.005em;text-transform:none;border:0!important;border-radius:9px;
+ color:#e0e6ee!important;background:transparent!important;cursor:pointer;
+}
+html .layout:not(.v17-collapsed) #side .v16-navbox>summary>span{
+ transform:none!important;line-height:1.3;font-size:inherit;color:inherit!important;
+}
+html .layout:not(.v17-collapsed) #side .sv410-group-icon{
+ display:grid;place-items:center;width:24px;height:24px;flex:0 0 24px;color:var(--accent)!important;
+}
+html .layout:not(.v17-collapsed) #side .sv410-group-label{
+ flex:1;min-width:0;white-space:normal;overflow-wrap:normal;text-align:left;
+}
+html .layout:not(.v17-collapsed) #side .sv410-group-chevron{
+ display:grid;place-items:center;flex:0 0 16px;margin-left:auto;opacity:.65;
+}
+html .layout:not(.v17-collapsed) #side .v16-navbox[open]>summary>.sv410-group-chevron{transform:rotate(90deg)!important;opacity:1}
+html .layout:not(.v17-collapsed) #side .v16-navbox>summary:hover{background:rgba(var(--accent-rgb),.09)!important}
+html .layout:not(.v17-collapsed) #side .v16-navbox[open]>summary{
+ color:var(--accent)!important;background:rgba(var(--accent-rgb),.095)!important;
+}
+html .layout:not(.v17-collapsed) #side .v16-navbox:has(.nav-item.selected)>summary{
+ color:var(--accent)!important;background:rgba(var(--accent-rgb),.13)!important;
+}
+html .layout:not(.v17-collapsed) #side .v16-navlinks{
+ margin:3px 0 4px 22px;padding:1px 0 1px 9px!important;border-inline-start:1px solid rgba(var(--accent-rgb),.25);
+}
+html .layout:not(.v17-collapsed) #side .v16-navbox .nav-item{
+ min-height:35px;margin:1px 0!important;padding:7px 8px!important;gap:8px;
+ font-size:12px;font-weight:500;border-radius:7px;white-space:normal;
+}
+html .layout:not(.v17-collapsed) #side .v16-navbox .nav-item:not(.selected){background:transparent!important;color:#cbd5e1!important}
+html .layout:not(.v17-collapsed) #side .v16-navbox .nav-item:not(.selected):hover{
+ background:rgba(var(--accent-rgb),.08)!important;color:#f4f7fb!important;
+}
+html .layout:not(.v17-collapsed) #side .v16-navbox .nav-item.selected{
+ background:rgba(var(--accent-rgb),.17)!important;color:var(--accent)!important;box-shadow:inset 2px 0 0 var(--accent)!important;font-weight:700;
+}
+html .layout:not(.v17-collapsed) #side .v16-navbox .nav-item.selected .nav-icon{
+ background:none!important;color:var(--accent)!important;
+}
+html .layout:not(.v17-collapsed) #side .v16-navbox .nav-item .nav-icon{flex:0 0 18px}
+html .layout:not(.v17-collapsed) #side .side-top:has(.sv-workspace-lockup){
+ height:122px;min-height:122px;flex-basis:122px;border-bottom:1px solid rgba(var(--accent-rgb),.13)!important;
+}
+html .layout:not(.v17-collapsed) #side .side-top:has(.sv-workspace-lockup)::after{display:none}
+html .layout:not(.v17-collapsed) #side .side-top .sv-workspace-lockup{grid-template-rows:64px 24px;gap:8px}
+html .layout:not(.v17-collapsed) #side .side-top .sv-workspace-lockup .workspace-logo{height:64px!important;max-height:64px!important}
+html .layout:not(.v17-collapsed) #side .sv-product-symbol{border:0;background:none;color:var(--accent);width:23px;height:23px;flex-basis:23px}
+html .layout:not(.v17-collapsed) #side .side-scroll>.sv-side-art{opacity:.45;color:var(--accent)}
+html .layout:not(.v17-collapsed) #side .side-scroll>.sv-side-art .sv-side-art-inner{justify-content:flex-end;padding-bottom:min(18px,4cqh)}
+html .layout:not(.v17-collapsed) #side .side-scroll>.sv-side-art svg{max-width:174px;max-height:min(105px,calc(100% - 18px))}
+html .layout:not(.v17-collapsed) #side .side-scroll>.sv-side-art span{font-size:9px;letter-spacing:.015em;color:#aab7c7}
+@media(max-height:650px){html .layout:not(.v17-collapsed) #side .side-top:has(.sv-workspace-lockup){height:106px;min-height:106px;flex-basis:106px}html .layout:not(.v17-collapsed) #side .v16-navbox>summary{min-height:38px;padding-block:6px!important}}

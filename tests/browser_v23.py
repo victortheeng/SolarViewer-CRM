@@ -191,6 +191,9 @@ with sync_playwright() as p:
  page.locator('[data-act=set-theme][data-value=dark]').click()
  assert page.locator('.settings-grid .sv-setting-actions').count()>0
  assert page.locator('.sv-side-art').count()==1
+ assert page.locator('#side .v16-navbox>summary .sv410-group-icon').count()==page.locator('#side .v16-navbox').count()
+ assert page.locator('#side .v16-navbox').first.evaluate('el=>getComputedStyle(el).borderTopWidth')=='0px'
+ assert page.locator('#side .v16-navbox>summary .sv410-group-label').first.inner_text()=='VISÃO GERAL'
  # Artwork must not introduce additional scrolling, even with every group open.
  for width,height in [(1440,1000),(1366,768),(1366,620)]:
   page.set_viewport_size({'width':width,'height':height})
@@ -622,6 +625,17 @@ with sync_playwright() as p:
  branded.locator('#sv-crm-brand-form button[type=submit]').click()
  branded.wait_for_function("(()=>{const img=document.querySelector('.sv-workspace-logo-img');return img?.naturalWidth>0 && img.naturalWidth/img.naturalHeight>3})()")
  branded.screenshot(path=str(root/'test-previews/sidebar-v387.png'))
+ for width,height in ((1440,900),(390,844)):
+  branded.set_viewport_size({'width':width,'height':height})
+  if width==390:
+   branded.locator('.mobile-menu').click()
+  assert branded.locator('#side .sv410-group-icon').first.is_visible()
+  assert branded.locator('#side .v16-navbox').first.evaluate('el=>getComputedStyle(el).borderTopWidth')=='0px'
+  assert branded.locator('#side').evaluate('el=>el.scrollWidth<=el.clientWidth+2')
+  branded.screenshot(path=str(root/'test-previews'/('sidebar-v410-'+str(width)+'.png')))
+  if width==390:
+   branded.locator('#side .close-mobile').click()
+ branded.set_viewport_size({'width':1440,'height':900})
  branded.evaluate("location.hash='/proposals'")
  branded.wait_for_selector('.page-head [data-sv407-standalone]')
  for mode in ('light','dark'):
