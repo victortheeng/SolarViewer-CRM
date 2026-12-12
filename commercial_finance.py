@@ -13,9 +13,8 @@ def cents(value):
 
 def financing_offer(snapshot, rules):
     price=cents(snapshot['price'])
-    if snapshot.get('pricingMode')=='finance' and not snapshot.get('financePending'):return price,Decimal(0)
-    service=max(Decimal(0),price-cents(snapshot.get('equipmentTotal')))
-    surcharge=cents(service*Decimal(str(rules.financeServicePct))/100)
+    if snapshot.get('financeSurchargeApplied') or (snapshot.get('pricingMode')=='finance' and not snapshot.get('financePending')):return price,Decimal(0)
+    surcharge=cents(price*Decimal(str(rules.financeServicePct))/100)
     return price+surcharge,surcharge
 
 def financing_parts(snapshot, rules):
