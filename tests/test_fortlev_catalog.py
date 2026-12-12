@@ -790,3 +790,34 @@ def test_v406_all_comparison_requests_respect_target_range_and_price(monkeypatch
         preview=c.post("/api/v17/price-preview",json={"items":[{"equipmentId":k["id"],"quantity":1}],"roofType":"Fibrocimento"})
         assert preview.status_code==200,preview.text
         assert preview.json()["price"]==k["salePrice"]
+
+
+def test_v413_transient_gateway_retries_identical_payload(monkeypatch):
+    import httpx,json
+    from fortlev_catalog import PartnerAPI,query_kits
+    calls=[]
+    def handler(req):
+        if req.url.path.endswith("/login"):return httpx.Response(200,json={"access_token":"test"})
+        calls.append(json.loads(req.content))
+        return httpx.Response(502) if len(calls)==1 else httpx.Response(200,json=[])
+    a=PartnerAPI("test","test",httpx.MockTransport(handler))
+    monkeypatch.setattr("fortlev_catalog.time.sleep",lambda _:None)
+    assert query_kits(a,8.06,1,"220","city","roof")==[]
+    assert len(calls)==2 and calls[0]==calls[1]
+
+def test_v413_slow_comparison_returns_finished_orders_without_waiting():
+    from fortlev_catalog import bounded_comparison
+    from threading import Event
+    import time
+    release=Event()
+    def query(target,surface):
+        if target==1:return [{"official":True}]
+        release.wait(3)
+        return []
+    started=time.monotonic()
+    try:
+        result=list(bounded_comparison([(1,None),(2,None),(3,None)],query,started+.15))
+        assert time.monotonic()-started<1
+        assert any(row[2]==[{"official":True}] for row in result)
+        assert any(row[3] and row[3].status_code==503 for row in result)
+    finally:release.set()

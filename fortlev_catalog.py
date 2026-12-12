@@ -1,6 +1,8 @@
 """Fortlev Partner API: read-only catalogue and non-persistent kit generation."""
 import io, json, math, os, re, time, unicodedata, uuid, zipfile
 from threading import Lock
+from contextvars import ContextVar
+from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 from urllib.parse import urlsplit, urljoin
 import logging
 from hashlib import sha256
@@ -154,6 +156,51 @@ def parse_catalog(raw):
     except Exception as exc:
         raise HTTPException(422,str(exc)[:200] if isinstance(exc,ValueError) else "Planilha inválida. Use um XLSX com valores numéricos.") from None
 
+# A single kit lookup must finish well before the reverse-proxy deadline.
+KIT_SEARCH_SECONDS=22.0
+KIT_PROBE_SECONDS=6.0
+KIT_DEADLINE=ContextVar("fortlev_kit_deadline",default=None)
+
+def remaining_kit_time():
+    deadline=KIT_DEADLINE.get()
+    return float("inf") if deadline is None else max(0,deadline-time.monotonic())
+
+def kit_request_timeout(maximum=20):
+    remaining=remaining_kit_time()
+    if remaining<=0:raise httpx.ReadTimeout("Kit search deadline exceeded")
+    return min(maximum,remaining)
+
+def bounded_comparison(combinations,query,deadline):
+    # Never wait for a slow secondary supplier query before returning finished
+    # official orders. Pending jobs are cancelled; running I/O has its own
+    # remaining deadline and does not touch the database.
+    pool=ThreadPoolExecutor(max_workers=3)
+    pending={};todo=iter(combinations);exhausted=False
+    def invoke(target,surface):
+        token=KIT_DEADLINE.set(deadline)
+        try:return query(target,surface)
+        finally:KIT_DEADLINE.reset(token)
+    def fill():
+        nonlocal exhausted
+        while len(pending)<3 and not exhausted and time.monotonic()<deadline:
+            try:target,surface=next(todo)
+            except StopIteration:exhausted=True;break
+            pending[pool.submit(invoke,target,surface)]=(target,surface)
+    try:
+        fill()
+        while pending:
+            done,_=wait(tuple(pending),timeout=max(0,deadline-time.monotonic()),return_when=FIRST_COMPLETED)
+            if not done:break
+            for future in done:
+                target,surface=pending.pop(future)
+                try:yield target,surface,future.result(),None
+                except HTTPException as exc:yield target,surface,[],exc
+            fill()
+        if pending or not exhausted:
+            yield None,None,[],HTTPException(503,"Tempo limite da consulta Fortlev. Tente novamente para ampliar a busca.")
+    finally:
+        pool.shutdown(wait=False,cancel_futures=True)
+
 class PartnerAPI:
     def __init__(self,username,password,transport=None):
         self.username=username;self.password=password;self.token=None;self.expires=0;self.city={};self.lock=Lock()
@@ -161,14 +208,14 @@ class PartnerAPI:
     def login(self):
         with self.lock:
             if self.token and time.monotonic()<self.expires:return
-            r=self.client.post("/user/login",data={"username":self.username,"password":self.password})
+            r=self.client.post("/user/login",data={"username":self.username,"password":self.password},timeout=kit_request_timeout())
             r.raise_for_status();j=r.json()
             if not j.get("access_token"):raise ValueError("Token ausente")
             self.token=j["access_token"];self.city=obj(j.get("brazilian_city"));self.expires=time.monotonic()+59*3600
     def call(self,method,path,**kwargs):
         for attempt in range(2):
             self.login()
-            r=self.client.request(method,path,headers={"Authorization":"Bearer "+self.token},**kwargs)
+            r=self.client.request(method,path,headers={"Authorization":"Bearer "+self.token},timeout=kit_request_timeout(KIT_PROBE_SECONDS if path=="/order/" else 20),**kwargs)
             if r.status_code==401 and not attempt:
                 with self.lock:self.expires=0
                 continue
@@ -200,7 +247,14 @@ def query_kits(a,power,phase,voltage,city,surface,consume=None):
     """Never change electrical configuration to obtain a result."""
     logger=logging.getLogger("fortlev")
     def invoke(city_id):
-        return a.candidates(power,phase,voltage,city_id,surface) if power is not None else a.candidates(None,phase,voltage,city_id,surface,consume=consume)
+        for attempt in range(2):
+            try:
+                return a.candidates(power,phase,voltage,city_id,surface) if power is not None else a.candidates(None,phase,voltage,city_id,surface,consume=consume)
+            except httpx.HTTPStatusError as exc:
+                if attempt or exc.response.status_code not in (502,503,504) or remaining_kit_time()<1:raise
+            except (httpx.ConnectError,httpx.ReadError,httpx.RemoteProtocolError,httpx.TimeoutException):
+                if attempt or remaining_kit_time()<1:raise
+            time.sleep(.2)
     try:
         orders=invoke(city)
     except httpx.HTTPStatusError as first:
@@ -587,7 +641,8 @@ def install(app,g):
                     if not u or not configured(d,u):return
                     products=catalogue(refresh=True,c=(d,u,None))
                     logging.getLogger("fortlev").warning("Fortlev live warmup completed: products=%d prices=%d stocks=%d photos=%d",len(products),sum(p["price"] is not None for p in products),sum(p["stock"] is not None for p in products),sum(p["hasPhoto"] for p in products))
-                    # Read-only provider probe, exactly the reported failing configuration.
+                    # Expensive diagnostic matrix is opt-in; never compete with sales searches on every restart.
+                    if os.getenv("FORTLEV_KIT_DIAGNOSTICS","0")!="1":return
                     try:
                         a=client(d,u)
                         probe_surfaces=remote(lambda:a.pages("/surface/"))
@@ -661,6 +716,10 @@ def install(app,g):
         g["req_role"](c[1],roles);item=lookup(c[0],c[1].org_id,rid);return item if g['sv351_can_cost'](c[1]) else g['sv351_redact'](item,True)
     @app.post("/api/fortlev/kits")
     def generate(body:KitRequest,c=Depends(ctx)):
+        token=KIT_DEADLINE.set(time.monotonic()+KIT_SEARCH_SECONDS)
+        try:return generate_impl(body,c)
+        finally:KIT_DEADLINE.reset(token)
+    def generate_impl(body,c):
         from proposal_policy import allowed_brand
         d,u,_=c;g["req_role"](u,roles);a=client(d,u)
         policy=g['sv_proposal_policy'](d,u.org_id)
@@ -707,6 +766,9 @@ def install(app,g):
                 for product in entry[1]:
                     if product.get('externalId'):catalog_specs[product['externalId']]=product
         if body.comparison:
+            # Component enrichment is useful but must not consume the entire
+            # interactive search budget when the supplier catalog is slow.
+            enrich_token=KIT_DEADLINE.set(min(KIT_DEADLINE.get(),time.monotonic()+4))
             try:
                 raw=cached(u.org_id+":brand-components",lambda:a.pages("/component/all"),600)
                 try:manufacturers={ident(m):m.get('name') for m in cached(u.org_id+":manufacturers",lambda:a.pages("/manufacturer/"),3600) if isinstance(m,dict)}
@@ -718,6 +780,7 @@ def install(app,g):
                     catalog_specs[ident(component)]={**prior,**{k:v for k,v in product.items() if v not in (None,'',[],{})}}
             except HTTPException:
                 logging.getLogger("fortlev").warning("Fortlev component specs unavailable; using order metadata")
+            finally:KIT_DEADLINE.reset(enrich_token)
         if body.comparison:
             # Probe distinct minimum system powers for actual catalog modules.
             # No invented module IDs or unsupported supplier request fields.
@@ -740,14 +803,12 @@ def install(app,g):
             if body.comparison:
                 # Limit concurrent supplier requests; database/session work
                 # stays in the calling thread. Preserve deterministic order.
-                from concurrent.futures import ThreadPoolExecutor
-                with ThreadPoolExecutor(max_workers=3) as pool:
-                    pending=[(target,surface,pool.submit(query_one,target,surface)) for target,surface in combinations]
-                    for target,surface,future in pending:
-                        try:yield target,surface,future.result(),None
-                        except HTTPException as exc:yield target,surface,[],exc
+                yield from bounded_comparison(combinations,query_one,KIT_DEADLINE.get())
             else:
                 for target,surface in combinations:
+                    if remaining_kit_time()<=0:
+                        yield target,surface,[],HTTPException(503,"Tempo limite da consulta Fortlev. Tente novamente.")
+                        return
                     try:yield target,surface,query_one(target,surface),None
                     except HTTPException as exc:yield target,surface,[],exc
         for target,s,raw_orders,error in search_results():
