@@ -7,7 +7,7 @@ def test_locked_proposal_and_public_pdf():
     c,_,_=account(); other,_,_=account(); lead=record(c,'leads',{'name':'Cliente original'}); eq=record(c,'equipment',{'name':'Módulo','price':500,'stock':20})
     payload={'leadId':lead,'kwp':5.5,'items':[{'equipmentId':eq,'quantity':10}],'pricingMode':'cash','phases':'Monofásico 220 V','deliveryCity':'Recife - PE','roofType':'Cerâmico'}
     r=c.post('/api/v17/quotes',json=payload);assert r.status_code==201,r.text;rid=r.json()['id'];url='/api/v17/quotes/'+rid;generic='/api/r/proposals/'+rid
-    path=c.post(url+'/share',json={}).json()['path'];headers={'x-quote-token':path.split('#')[1]};public='/api/v17/public/quote/pdf'
+    path=c.post(url+'/share',json={}).json()['path'];headers={'x-quote-token':path.rsplit('/',1)[1].removesuffix('.pdf')};public='/api/v17/public/quote/pdf'
     assert other.get(public).status_code==401
     pdf=c.get(public,headers=headers);assert pdf.status_code==200 and pdf.content==c.get('/api/proposals/'+rid+'/pdf').content
     text=' '.join(p.extract_text() for p in PdfReader(BytesIO(pdf.content)).pages);assert 'Monofásico 220 V' in text and 'Válida até' in text

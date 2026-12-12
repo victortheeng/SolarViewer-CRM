@@ -57,6 +57,6 @@ def test_automatic_company_template_for_download_and_share():
     assert pdf.status_code==200,pdf.text
     assert 'Cliente Automático' in PdfReader(BytesIO(pdf.content)).pages[0].extract_text()
     link=c.post('/api/v17/quotes/'+rid+'/share',json={});assert link.status_code==200,link.text
-    shared=c.get('/api/v17/public/quote/pdf',headers={'X-Quote-Token':link.json()['path'].split('#')[1]})
+    shared=c.get('/api/v17/public/quote/pdf',headers={'X-Quote-Token':link.json()['path'].rsplit('/',1)[1].removesuffix('.pdf')})
     assert shared.status_code==200
     assert 'Cliente Automático' in PdfReader(BytesIO(shared.content)).pages[0].extract_text()

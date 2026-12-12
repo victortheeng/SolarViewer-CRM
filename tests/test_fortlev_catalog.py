@@ -386,7 +386,7 @@ def test_surface_checks_and_complete_proposal_flow(monkeypatch):
     assert c.get("/api/proposals/"+rid+"/pdf").content.startswith(b"%PDF")
     share=c.post("/api/v17/quotes/"+rid+"/share",json={})
     assert share.status_code==200,share.text
-    token=share.json()["path"].split("#")[1]
+    token=share.json()["path"].rsplit('/',1)[1].removesuffix('.pdf')
     assert c.get("/api/v17/public/quote",headers={"x-quote-token":token}).status_code==200
     assert c.get("/api/v17/public/quote/pdf",headers={"x-quote-token":token}).content.startswith(b"%PDF")
 

@@ -20,7 +20,7 @@ def test_quote_activity_sale_and_expiration():
     c,_,_=account();other,_,_=account();lead=record(c,'leads',{'name':'Cliente'});eq=record(c,'equipment',{'name':'Módulo','price':500,'stock':20})
     q=c.post('/api/v17/quotes',json={'leadId':lead,'kwp':3,'items':[{'equipmentId':eq,'quantity':4}]}).json();rid=q['id']
     assert other.post('/api/v23/proposals/'+rid+'/renew',json={}).status_code==404
-    link=c.post('/api/v17/quotes/'+rid+'/share',json={}).json()['path'];headers={'x-quote-token':link.split('#')[1]}
+    link=c.post('/api/v17/quotes/'+rid+'/share',json={}).json()['path'];headers={'x-quote-token':link.rsplit('/',1)[1].removesuffix('.pdf')}
     assert c.post('/api/v23/public/quote/activity?first=true',headers=headers).status_code==200
     x=c.get('/api/v23/proposal-activity').json()[0];assert x['views']==1 and x['active'] and x['sharedAt'] and not x['deliveredAt']
     assert c.post('/api/v23/proposals/'+rid+'/delivered',json={}).json()['deliveredAt']
