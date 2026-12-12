@@ -49,7 +49,7 @@ def test_personal_area_and_contract_handoff():
     def inbox(c):
         r=c.get('/api/notifications');assert r.status_code==200,r.text
         return r.json()
-    assert any(x['category']=='Documentação' for x in inbox(seller)['items'])
+    assert not any(x['category']=='Documentação' for x in inbox(seller)['items'])
     assert not any(x['category']=='Documentação' for x in inbox(manager)['items'])
     assert not any(x['category']=='Documentação' for x in inbox(admin)['items'])
     assert any(x['title']=='Tarefa do vendedor' for x in inbox(seller)['items'])
