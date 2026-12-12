@@ -23,9 +23,16 @@ errors=[]
 def mount(page,admin=False):
  client=TestClient(server.app,base_url='http://testserver');page.set_default_timeout(6000);page.on('pageerror',lambda e:errors.append(str(e)))
  def bridge(path,method,headers,body):
-  r=client.request(method,path,headers=headers,content=body);return {'status':r.status_code,'body':r.text,'type':r.headers.get('content-type','application/json')}
+  if isinstance(body,dict) and body.get('__multipart__'):
+   entries=body['__multipart__'];fields={};files={}
+   for entry in entries:
+    if entry['file']:files[entry['key']]=(entry['name'],base64.b64decode(entry['data']),entry['mime'])
+    else:fields[entry['key']]=entry['value']
+   r=client.request(method,path,headers=headers,data=fields,files=files)
+  else:r=client.request(method,path,headers=headers,content=body)
+  return {'status':r.status_code,'body':r.text,'type':r.headers.get('content-type','application/json')}
  page.expose_function('svTestBridge',bridge)
- page.evaluate("""()=>{const store={};Object.defineProperty(window,'localStorage',{value:{getItem:k=>store[k]??null,setItem:(k,v)=>store[k]=String(v),removeItem:k=>delete store[k]}});window.fetch=async(path,opts={})=>{const r=await window.svTestBridge(String(path),opts.method||'GET',opts.headers||{},opts.body||null);return new Response(r.body,{status:r.status,headers:{'Content-Type':r.type}})}}""")
+ page.evaluate("""()=>{const store={};Object.defineProperty(window,'localStorage',{value:{getItem:k=>store[k]??null,setItem:(k,v)=>store[k]=String(v),removeItem:k=>delete store[k]}});window.fetch=async(path,opts={})=>{let body=opts.body||null;if(body instanceof FormData){const entries=[];for(const [key,value] of body.entries()){if(value instanceof File){const bytes=new Uint8Array(await value.arrayBuffer());let binary='';for(const byte of bytes)binary+=String.fromCharCode(byte);entries.push({key,file:true,name:value.name,mime:value.type||'application/octet-stream',data:btoa(binary)})}else entries.push({key,file:false,value})}body={__multipart__:entries}}const r=await window.svTestBridge(String(path),opts.method||'GET',opts.headers||{},body);return new Response(r.body,{status:r.status,headers:{'Content-Type':r.type}})}}""")
  if not admin:page.evaluate("location.hash='/entrar'")
  from bs4 import BeautifulSoup
  soup=BeautifulSoup((root/'static'/('admin.html' if admin else 'index.html')).read_text(),'html.parser')
