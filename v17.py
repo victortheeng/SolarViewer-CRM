@@ -538,23 +538,27 @@ def install(app,g):
             if old['leadId']!=body.leadId:raise HTTPException(422,'Uma revisão deve manter o cliente original.')
         quantities={}
         for it in body.items:quantities[it.equipmentId]=quantities.get(it.equipmentId,0)+it.quantity
-        total=Decimal(0);items=[];panels=0;models=[];inverters=[];fortlev_power=None;fortlev_reference='';selected_components=[]
+        total=Decimal(0);items=[];panels=0;models=[];inverters=[];fortlev_power=None;fortlev_reference='';selected_components=[];custom_kit=False
         for rid,q in quantities.items():
             if rid.startswith('ftk-'):
                 if q!=1 or fortlev_power is not None:raise HTTPException(422,'Selecione apenas um kit Fortlev por proposta.')
                 x=g['fortlev_quote_item'](d,u.org_id,rid)
+                if x.get('customKit'):
+                    if u.role!='owner' or body.standalone:raise HTTPException(403,'Kit personalizado exclusivo do proprietário.')
+                    if len(quantities)!=1:raise HTTPException(422,'Edite os componentes no kit personalizado.')
+                    custom_kit=True
                 if not allowed_brand(x,policy.excludedBrands):raise HTTPException(422,'O kit contém marca não autorizada pela empresa.')
                 selected=x['selection'];fortlev_reference=str(x.get('fortlevReference') or '');selected_components.extend(x['components'])
                 groups=__import__('fortlev_catalog').ROOF_GROUPS
                 if selected.get('surface') in groups and body.roofType!=groups[selected['surface']][1]:raise HTTPException(422,'Tipo de telhado alterado. Gere novamente o kit Fortlev.')
                 phase={'Monofásico':1,'Bifásico':2,'Trifásico':3}.get(body.phases.split(' ')[0])
                 voltage=body.phases.split(' ')[-2].split('/')[-1] if ' V' in body.phases else ''
-                if selected['phase']!=phase or selected['voltage']!=voltage or selected['system']!=body.systemType or selected['city']!=body.deliveryCity.strip() or (selected.get('surface') or '')!=(body.fortlevSurface or '') or not __import__('fortlev_catalog').matches_sizing(selected,body.sizingMode,body.kwp,body.consumption):
+                if selected['phase']!=phase or selected['voltage']!=voltage or selected['system']!=body.systemType or selected['city']!=body.deliveryCity.strip() or (selected.get('surface') or '')!=(body.fortlevSurface or '') or (not custom_kit and not __import__('fortlev_catalog').matches_sizing(selected,body.sizingMode,body.kwp,body.consumption)):
                     raise HTTPException(422,'Dimensionamento alterado. Gere novamente o kit Fortlev.')
                 if __import__('fortlev_catalog').kit_dc_screen(x,policy.maxOverloadPct)=='exceeds':raise HTTPException(422,'Potência dos módulos excede o overload máximo configurado sobre a potência nominal do inversor ou o limite fotovoltaico do fabricante.')
                 if not __import__('fortlev_catalog').kit_electrical_compatible(x,phase,voltage,policy.maxOverloadPct):raise HTTPException(422,'Módulos de 700 Wp ou mais exigem inversor trifásico ou microinversor compatível.')
                 fortlev_power=x['power']/1000;total+=cent(x['price']);panels+=x['panels'];models.extend(short_equipment(z) for z in x['components'] if z['kind']=='Módulo');inverters.extend(short_equipment(z) for z in x['components'] if z['kind']=='Inversor')
-                items.append({'equipmentId':rid,'name':x['name']+' • '+x['module']+' • '+x['inverter'],'quantity':1,'unitPrice':x['price'],'supplier':'Fortlev Solar','photo':None,'brand':'','model':'','power':x['power'],'kind':x['kind'],'kitComponents':[{**c,'shortName':short_equipment(c)} for c in x['components']],'fortlevSelection':selected,'fortlevResolvedSurface':x.get('resolvedSurface'),'fortlevSurfaceName':x.get('surfaceName'),'fortlevRoofGroup':x.get('roofGroup')})
+                items.append({'equipmentId':rid,'name':x['name']+' • '+x['module']+' • '+x['inverter'],'quantity':1,'unitPrice':x['price'],'supplier':'Fortlev Solar','photo':None,'brand':'','model':'','power':x['power'],'kind':x['kind'],'kitComponents':[{**c,'shortName':short_equipment(c)} for c in x['components']],'fortlevSelection':selected,'fortlevResolvedSurface':x.get('resolvedSurface'),'fortlevSurfaceName':x.get('surfaceName'),'fortlevRoofGroup':x.get('roofGroup'),'customKit':bool(x.get('customKit'))})
                 continue
             imported=rid.startswith('xls-')
             x=g['sv272_excel_item'](d,u.org_id,rid) if imported else serial(get(d,u.org_id,'equipment',rid))
@@ -578,7 +582,7 @@ def install(app,g):
             if not (body.phases.startswith('Trifásico') or (inv and all(brand_category(x)=='micro' for x in inv))):raise HTTPException(422,'Módulos de 700 Wp ou mais exigem inversor trifásico ou microinversor compatível.')
         from fortlev_catalog import kit_dc_screen
         if kit_dc_screen({'components':selected_components},policy.maxOverloadPct)=='exceeds':raise HTTPException(422,'Potência dos módulos excede o overload máximo configurado sobre a potência nominal dos inversores ou o limite fotovoltaico do fabricante.')
-        if fortlev_power is not None:
+        if fortlev_power is not None and not custom_kit:
             body.fortlevReference=fortlev_reference or body.fortlevReference.strip()
             if (body.discountPct or body.discount or body.extraDiscount) and not body.fortlevReference:raise HTTPException(422,'Informe a referência do kit Fortlev para aplicar desconto.')
         else:body.fortlevReference=''
@@ -595,7 +599,7 @@ def install(app,g):
             watts=sum(D(i.get('power') or 0)*i['quantity'] for i in items if 'modulo' in str(i['kind']).lower() or 'módulo' in str(i['kind']).lower() or 'painel' in str(i['kind']).lower())
             if fortlev_power is not None:body.kwp=fortlev_power+float(watts/1000)
             elif watts>0:body.kwp=float(watts/1000)
-            if not service_only and body.sizingMode=='kwh' and ((fortlev_power or 0)+float(watts/1000))*80/.62+1e-8<body.consumption:
+            if not service_only and not custom_kit and body.sizingMode=='kwh' and ((fortlev_power or 0)+float(watts/1000))*80/.62+1e-8<body.consumption:
                 raise HTTPException(422,'Geração estimada abaixo do consumo solicitado. Selecione mais placas ou um kit maior.')
             if panels:body.installationArea=estimate_area(panels)
             if body.sizingMode=='kwp':body.consumption=estimate_generation(body.kwp)
@@ -751,7 +755,9 @@ def install(app,g):
         total=Decimal(0);quantities={};panels=0
         for i in b.items:quantities[i.equipmentId]=quantities.get(i.equipmentId,0)+i.quantity
         for rid,q in quantities.items():
-            if rid.startswith('ftk-'):item=g['fortlev_quote_item'](d,u.org_id,rid)
+            if rid.startswith('ftk-'):
+                item=g['fortlev_quote_item'](d,u.org_id,rid)
+                if item.get('customKit') and u.role!='owner':raise HTTPException(403,'Kit personalizado exclusivo do proprietário.')
             elif rid.startswith('xls-'):item=g['sv272_excel_item'](d,u.org_id,rid)
             else:item=serial(get(d,u.org_id,'equipment',rid))
             if not g['sv_catalog_allowed'](d,u.org_id,item):raise HTTPException(422,'Equipamento de marca não autorizada pela empresa.')
