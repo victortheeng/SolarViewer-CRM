@@ -881,6 +881,32 @@ def test_custom_kit_individual_prices_and_smaller_generation(monkeypatch):
     saved=c.get("/api/v17/quotes/"+res.json()["id"]).json()
     assert saved["panels"]==8 and saved["kwp"]==4.96 and saved["equipmentTotal"]==5500
 
+    # Authorized custom unit costs override a real catalog price; freight is retained.
+    edit={"selection":selection,"originalId":edited["id"],"items":[{"id":"mod","quantity":8,"overridePrice":400},{"id":"inv6","quantity":1}]}
+    res=c.post("/api/fortlev/custom-kit",json=edit);assert res.status_code==200,res.text
+    assert res.json()["price"]==5100 and res.json()["freight"]==100
+    assert res.json()["components"][0]["catalogUnitPrice"]==450 and res.json()["components"][0]["priceSource"]=="override"
+    assert c.post("/api/fortlev/custom-kit",json={**edit,"items":[{"id":"mod","quantity":8,"overridePrice":-5},edit["items"][1]]}).status_code==422
+    from fastapi.testclient import TestClient
+    import server,uuid
+    for role in ("admin","seller","manager"):
+        email=uuid.uuid4().hex+"@example.com";password="V428-test-password!"
+        with server.SessionLocal() as d:
+            d.add(server.User(org_id=oid,name=role,email=email,password=server.PH.hash(password),role=role));d.commit()
+        actor=TestClient(server.app);login_response=actor.post("/api/auth/login",json={"email":email,"password":password});assert login_response.status_code==200,login_response.text
+        actor.headers["x-csrf-token"]=login_response.json()["csrf"]
+        result=actor.post("/api/fortlev/custom-kit",json=edit)
+        if role=="admin":
+            assert result.status_code==200,result.text
+            assert result.json()["price"]==5100
+            assert actor.post("/api/fortlev/custom-kit",json={**edit,"originalId":""}).status_code==403
+            saved_response=actor.post("/api/v17/quotes",json={**q,"items":[{"equipmentId":result.json()["id"],"quantity":1}]})
+            assert saved_response.status_code==201,saved_response.text
+        else:
+            assert result.status_code==403,result.text
+            assert actor.get("/api/fortlev/custom-catalog",params={"city":"Recife - PE"}).status_code==403
+            assert actor.post("/api/v17/quotes",json={**q,"items":[{"equipmentId":edited["id"],"quantity":1}]}).status_code==403
+
 
 def test_v427_catalog_falls_back_to_account_center_when_destination_unresolved(monkeypatch):
     from helpers_v5 import test_account as account
