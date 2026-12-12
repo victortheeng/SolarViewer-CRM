@@ -906,7 +906,8 @@ def test_custom_kit_individual_prices_and_smaller_generation(monkeypatch):
             assert actor.post("/api/fortlev/custom-kit",json={**edit,"originalId":""}).status_code==200
             external=actor.post("/api/fortlev/custom-kit",json=own);assert external.status_code==200,external.text
             assert external.json()["price"]==3960
-            saved_response=actor.post("/api/v17/quotes",json={**q,"items":[{"equipmentId":external.json()["id"],"quantity":1}]})
+            admin_lead=record(actor,"leads",{"name":"Cliente do gerente"})
+            saved_response=actor.post("/api/v17/quotes",json={**q,"leadId":admin_lead,"items":[{"equipmentId":external.json()["id"],"quantity":1}]})
             assert saved_response.status_code==201,saved_response.text
             snap=c.get("/api/v17/quotes/"+saved_response.json()["id"]).json()
             assert snap["items"][0]["externalKit"] and snap["equipmentTotal"]==3960
