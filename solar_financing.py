@@ -3,10 +3,10 @@ import io,json,re,uuid
 from datetime import date
 from decimal import Decimal
 from xml.sax.saxutils import escape
-from fastapi import Depends,HTTPException
+from fastapi import Depends,HTTPException,UploadFile,File
 from fastapi.responses import Response
 from pydantic import BaseModel,Field
-from sqlalchemy import Column,String,Text,select
+from sqlalchemy import Column,String,Text,LargeBinary,select
 from sqlalchemy.exc import IntegrityError
 from commercial_finance import cents,financing_offer
 
@@ -29,6 +29,13 @@ class Review(BaseModel):
     graceDays:int=Field(default=0,ge=0,le=365)
     notes:str=Field(default="",max_length=1500)
 
+class FollowUp(BaseModel):
+    yellow:int=Field(default=2,ge=1,le=90)
+    red:int=Field(default=5,ge=2,le=180)
+    greenColor:str=Field(default='#42ba8c',pattern=r'^#[0-9a-fA-F]{6}$')
+    yellowColor:str=Field(default='#eab54d',pattern=r'^#[0-9a-fA-F]{6}$')
+    redColor:str=Field(default='#ef6464',pattern=r'^#[0-9a-fA-F]{6}$')
+
 def cpf_digits(value):
     if not re.fullmatch(r'[0-9.\- ]+',value):raise HTTPException(422,"CPF inválido.")
     v=re.sub(r'\D','',value)
@@ -48,6 +55,16 @@ def install(app,g):
         org_id=Column(String,nullable=False,index=True)
         body=Column(Text,nullable=False)
         applicants=Column(Text,nullable=False)
+    class Settings(Base):
+        __tablename__='sv433_financing_settings'
+        org_id=Column(String,primary_key=True)
+        body=Column(Text,nullable=False)
+    class Template(Base):
+        __tablename__='sv433_financing_template'
+        org_id=Column(String,primary_key=True)
+        name=Column(String,nullable=False)
+        data=Column(LargeBinary,nullable=False)
+        variables=Column(Text,nullable=False)
     Base.metadata.create_all(g['engine'])
     def cipher():
         f=g.get('FERNET')
@@ -67,8 +84,13 @@ def install(app,g):
         try:return json.loads(cipher().decrypt(row.applicants.encode()).decode())
         except HTTPException:raise
         except Exception:raise HTTPException(503,'Dados protegidos indisponíveis.') from None
-    def view(row,u,detail=False):
+    def view(row,u,detail=False,d=None):
         x=json.loads(row.body);out={**x,'id':row.id}
+        if d is not None and x.get('status')=='Aprovado':
+            prop=d.scalar(select(R).where(R.org_id==u.org_id,R.kind=='proposals',R.id==row.id))
+            lead=d.scalar(select(R).where(R.org_id==u.org_id,R.kind=='leads',R.id==x.get('leadId')))
+            out['saleCompleted']=bool(prop and g['sv_cf_is_sold'](d,prop))
+            if lead:out['contactPhone']=g['serialize'](lead).get('phone','')
         if detail:
             a=people(row)
             out['applicants']=a if u.role in reviewers else [{'cpf':'***.***.***-'+p['cpf'][-2:]} for p in a]
@@ -82,15 +104,50 @@ def install(app,g):
         a=people(row)[x['approvedIndex']]
         return {'cpf':a['cpf'],'birthDate':a.get('birthDate','')}
     g['sv432_contract_prefill']=contract_prefill
+    def setting_view(d,oid):
+        row=d.get(Settings,oid)
+        prefs=FollowUp.model_validate_json(row.body) if row else FollowUp()
+        template=d.get(Template,oid)
+        return {**prefs.model_dump(),'template':{'name':template.name,'variables':json.loads(template.variables)} if template else None}
+    @app.get('/api/solar-financing-settings')
+    def settings(c=Depends(ctx)):
+        d,u,_=c;role(u,commercial|reviewers)
+        return setting_view(d,u.org_id)
+    @app.put('/api/solar-financing-settings')
+    def save_settings(b:FollowUp,c=Depends(ctx)):
+        d,u,_=c;role(u,{'owner','admin'})
+        if b.yellow>=b.red:raise HTTPException(422,'O prazo crítico deve ser maior que o prazo de atenção.')
+        d.merge(Settings(org_id=u.org_id,body=b.model_dump_json()));g['add_audit'](d,u,u.org_id,'solar_financing.settings',{});d.commit()
+        return setting_view(d,u.org_id)
+    @app.post('/api/solar-financing-settings/template')
+    async def upload_template(file:UploadFile=File(...),c=Depends(ctx)):
+        from contract_docx_v287 import TemplateError,template_keys
+        from contract_pdf_v290 import pdf_template_keys
+        d,u,_=c;role(u,{'owner','admin'})
+        name=(file.filename or '').replace(chr(92),'/').split('/')[-1][:180]
+        if not name.lower().endswith(('.pdf','.docx')):raise HTTPException(422,'Selecione um PDF preenchível ou DOCX com variáveis.')
+        raw=await file.read(5*1024*1024+1)
+        if len(raw)>5*1024*1024:raise HTTPException(413,'O modelo deve ter até 5 MB.')
+        try:keys=pdf_template_keys(raw) if name.lower().endswith('.pdf') else template_keys(raw)
+        except TemplateError as e:raise HTTPException(422,str(e)) from None
+        allowed={'empresa','cliente','proposta','titular','cpf','data_nascimento','banco','valor_proposta','valor_financiado','desconto_entrada','entrada','parcelas','valor_parcela','carencia','responsavel','data','observacoes'}
+        if not keys or set(keys)-allowed:raise HTTPException(422,'Variáveis desconhecidas: '+', '.join(sorted(set(keys)-allowed)[:10]))
+        d.merge(Template(org_id=u.org_id,name=name,data=cipher().encrypt(raw),variables=json.dumps(keys,ensure_ascii=False)))
+        g['add_audit'](d,u,u.org_id,'solar_financing.template',{});d.commit();return setting_view(d,u.org_id)
+    @app.delete('/api/solar-financing-settings/template')
+    def remove_template(c=Depends(ctx)):
+        d,u,_=c;role(u,{'owner','admin'});row=d.get(Template,u.org_id)
+        if row:d.delete(row);g['add_audit'](d,u,u.org_id,'solar_financing.template_removed',{});d.commit()
+        return setting_view(d,u.org_id)
     @app.get('/api/solar-financing')
     def queue(c=Depends(ctx)):
         d,u,_=c;role(u,reviewers)
         visible=None if u.role=='administrative' else set(d.scalars(select(R.id).where(R.org_id==u.org_id,R.kind=='proposals')))
-        return [view(row,u) for row in d.scalars(select(Case).where(Case.org_id==u.org_id)) if visible is None or row.id in visible]
+        return [view(row,u,d=d) for row in d.scalars(select(Case).where(Case.org_id==u.org_id)) if visible is None or row.id in visible]
     @app.get('/api/solar-financing/{pid}')
     def detail(pid:str,c=Depends(ctx)):
         d,u,_=c;role(u,commercial|reviewers)
-        return view(check_case(d,u,pid),u,True)
+        return view(check_case(d,u,pid),u,True,d)
     @app.post('/api/solar-financing/{pid}',status_code=201)
     def submit(pid:str,b:Intake,c=Depends(ctx)):
         d,u,_=c;role(u,commercial)
@@ -136,7 +193,7 @@ def install(app,g):
             g['sv_cf_sync_pipeline'](d,u,{'leadId':x['leadId'],'status':'Recusado'})
         row.body=json.dumps(x,ensure_ascii=False)
         g['add_audit'](d,u,u.org_id,'solar_financing.review',{'proposalId':pid,'status':b.status});d.commit()
-        return view(row,u,True)
+        return view(row,u,True,d)
     @app.get('/api/solar-financing/{pid}/report')
     def report(pid:str,c=Depends(ctx)):
         d,u,_=c;role(u,reviewers);row=check_case(d,u,pid);x=json.loads(row.body)
@@ -152,8 +209,18 @@ def install(app,g):
         title=ParagraphStyle('title',fontSize=19,leading=24,textColor=primary)
         body=ParagraphStyle('body',fontSize=10,leading=15)
         currency=lambda v:'R$ '+f'{float(v):,.2f}'.replace(',','_').replace('.',',').replace('_','.')
+        model=d.get(Template,u.org_id)
+        if model:
+            from contract_docx_v287 import TemplateError,make_pdf
+            from contract_pdf_v290 import fill_pdf
+            vals={'empresa':brand.get('displayName') or org.name,'cliente':x['clientName'],'proposta':pid,'titular':x['approvedName'],'cpf':a['cpf'],'data_nascimento':a.get('birthDate',''),'banco':x['bank'],'valor_proposta':currency(x['requestedAmount']),'valor_financiado':currency(x['amount']),'desconto_entrada':currency(x.get('entryDiscount',0)),'entrada':currency(x['entry']),'parcelas':str(x['installments']),'valor_parcela':currency(x['installmentValue']),'carencia':str(x['graceDays']),'responsavel':x['reviewedBy'],'data':x['updated'][:10],'observacoes':x['notes']}
+            try:
+                raw=cipher().decrypt(model.data);values={k:str(vals[k] or '') for k in json.loads(model.variables)}
+                pdf=fill_pdf(raw,values) if model.name.lower().endswith('.pdf') else make_pdf(raw,values)
+            except TemplateError as e:raise HTTPException(422,str(e)) from None
+            return Response(pdf,media_type='application/pdf',headers={'Content-Disposition':'inline; filename="financiamento-solar.pdf"','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
         fields=[('Cliente',x['clientName']),('Proposta',pid),('Titular aprovado',x['approvedName']),('CPF',a['cpf']),('Data de nascimento',a.get('birthDate','—')),('Banco',x['bank']),('Valor da proposta',currency(x['requestedAmount'])),('Valor financiado',currency(x['amount'])),('Desconto na entrada',currency(x.get('entryDiscount',0))),('Entrada',currency(x['entry'])),('Parcelas',f"{x['installments']} × {currency(x['installmentValue'])}"),('Carência',str(x['graceDays'])+' dias'),('Responsável',x['reviewedBy']),('Data',x['updated'][:10]),('Observações',x['notes'] or '—')]
         table=Table([[Paragraph(escape(k),body),Paragraph(escape(str(v)),body)] for k,v in fields],colWidths=[145,350])
         table.setStyle(TableStyle([('ROWBACKGROUNDS',(0,0),(-1,-1),[colors.HexColor('#F3F4F6'),colors.white]),('VALIGN',(0,0),(-1,-1),'TOP'),('TOPPADDING',(0,0),(-1,-1),8),('BOTTOMPADDING',(0,0),(-1,-1),8)]))
         buf=io.BytesIO();SimpleDocTemplate(buf,pagesize=A4,rightMargin=50,leftMargin=50,topMargin=45,bottomMargin=45).build([Paragraph(escape(brand.get('displayName') or org.name),body),Spacer(1,12),Paragraph('Relatório de financiamento solar',title),Spacer(1,18),table,Spacer(1,14),Paragraph('Registro interno das condições informadas pela instituição financeira. Não substitui o contrato bancário nem representa liberação automática de crédito.',body)])
-        return Response(buf.getvalue(),media_type='application/pdf',headers={'Content-Disposition':'attachment; filename="financiamento-solar.pdf"','Cache-Control':'no-store'})
+        return Response(buf.getvalue(),media_type='application/pdf',headers={'Content-Disposition':'inline; filename="financiamento-solar.pdf"','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
