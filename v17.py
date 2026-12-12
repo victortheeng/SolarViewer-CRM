@@ -499,7 +499,7 @@ def install(app,g):
             g['write_kind']('proposals',u)
             if not body.quickClient or body.leadId or body.revisesId or body.commercialVersion!=2 or body.services or len(body.items)!=1 or not body.items[0].equipmentId.startswith('ftk-') or body.items[0].quantity!=1:
                 raise HTTPException(422,'Proposta solar avulsa requer destinatário e um kit oficial, sem vínculo com lead.')
-        if u.role!='owner' and any(not i.equipmentId.startswith('ftk-') for i in body.items):raise HTTPException(403,'Montagem manual de kits exclusiva do proprietário.')
+        if u.role not in ('owner','admin') and any(not i.equipmentId.startswith('ftk-') for i in body.items):raise HTTPException(403,'Montagem manual de kits exclusiva do proprietário e administrador.')
         services=service_lines(policy,body.services);service_only=not body.items and bool(services)
         if not body.items and not services:raise HTTPException(422,'Selecione equipamentos ou serviços.')
         if not service_only and body.kwp<=0:raise HTTPException(422,'Informe a potência do sistema.')
@@ -544,7 +544,7 @@ def install(app,g):
                 if q!=1 or fortlev_power is not None:raise HTTPException(422,'Selecione apenas um kit Fortlev por proposta.')
                 x=g['fortlev_quote_item'](d,u.org_id,rid)
                 if x.get('customKit'):
-                    if u.role not in ('owner','admin') or body.standalone:raise HTTPException(403,'Kit personalizado exclusivo do proprietário e administrador.')
+                    if body.standalone:raise HTTPException(403,'Proposta avulsa exige kit oficial.')
                     if len(quantities)!=1:raise HTTPException(422,'Edite os componentes no kit personalizado.')
                     custom_kit=True
                 if not allowed_brand(x,policy.excludedBrands):raise HTTPException(422,'O kit contém marca não autorizada pela empresa.')
@@ -558,7 +558,7 @@ def install(app,g):
                 if __import__('fortlev_catalog').kit_dc_screen(x,policy.maxOverloadPct)=='exceeds':raise HTTPException(422,'Potência dos módulos excede o overload máximo configurado sobre a potência nominal do inversor ou o limite fotovoltaico do fabricante.')
                 if not __import__('fortlev_catalog').kit_electrical_compatible(x,phase,voltage,policy.maxOverloadPct):raise HTTPException(422,'Módulos de 700 Wp ou mais exigem inversor trifásico ou microinversor compatível.')
                 fortlev_power=x['power']/1000;total+=cent(x['price']);panels+=x['panels'];models.extend(short_equipment(z) for z in x['components'] if z['kind']=='Módulo');inverters.extend(short_equipment(z) for z in x['components'] if z['kind']=='Inversor')
-                items.append({'equipmentId':rid,'name':x['name']+' • '+x['module']+' • '+x['inverter'],'quantity':1,'unitPrice':x['price'],'supplier':'Fortlev Solar','photo':None,'brand':'','model':'','power':x['power'],'kind':x['kind'],'kitComponents':[{**c,'shortName':short_equipment(c)} for c in x['components']],'fortlevSelection':selected,'fortlevResolvedSurface':x.get('resolvedSurface'),'fortlevSurfaceName':x.get('surfaceName'),'fortlevRoofGroup':x.get('roofGroup'),'customKit':bool(x.get('customKit'))})
+                items.append({'equipmentId':rid,'name':x['name']+' • '+x['module']+' • '+x['inverter'],'quantity':1,'unitPrice':x['price'],'supplier':x.get('supplier') or 'Fortlev Solar','photo':None,'brand':'','model':'','power':x['power'],'kind':x['kind'],'kitComponents':[{**c,'shortName':short_equipment(c)} for c in x['components']],'fortlevSelection':selected,'fortlevResolvedSurface':x.get('resolvedSurface'),'fortlevSurfaceName':x.get('surfaceName'),'fortlevRoofGroup':x.get('roofGroup'),'customKit':bool(x.get('customKit')),'externalKit':bool(x.get('externalKit'))})
                 continue
             imported=rid.startswith('xls-')
             x=g['sv272_excel_item'](d,u.org_id,rid) if imported else serial(get(d,u.org_id,'equipment',rid))
@@ -749,7 +749,7 @@ def install(app,g):
     def price_preview(b:PricePreview,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager','seller'})
         if b.discountPct and not g['sv351_can_cost'](u):raise HTTPException(403,'Desconto depende de aprovação.')
-        if u.role!='owner' and any(not i.equipmentId.startswith('ftk-') for i in b.items):raise HTTPException(403,'Montagem manual de kits exclusiva do proprietário.')
+        if u.role not in ('owner','admin') and any(not i.equipmentId.startswith('ftk-') for i in b.items):raise HTTPException(403,'Montagem manual de kits exclusiva do proprietário e administrador.')
         services=service_lines(g['sv_proposal_policy'](d,u.org_id),b.services);service_only=not b.items and bool(services)
         if not b.items and not services:raise HTTPException(422,'Selecione equipamentos ou serviços.')
         total=Decimal(0);quantities={};panels=0
@@ -757,7 +757,7 @@ def install(app,g):
         for rid,q in quantities.items():
             if rid.startswith('ftk-'):
                 item=g['fortlev_quote_item'](d,u.org_id,rid)
-                if item.get('customKit') and u.role not in ('owner','admin'):raise HTTPException(403,'Kit personalizado exclusivo do proprietário e administrador.')
+                if item.get('customKit') and not item.get('components'):raise HTTPException(422,'Kit sem materiais.')
             elif rid.startswith('xls-'):item=g['sv272_excel_item'](d,u.org_id,rid)
             else:item=serial(get(d,u.org_id,'equipment',rid))
             if not g['sv_catalog_allowed'](d,u.org_id,item):raise HTTPException(422,'Equipamento de marca não autorizada pela empresa.')
