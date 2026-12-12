@@ -803,6 +803,10 @@ def install(app,g):
         if power>1000000:raise HTTPException(422,"Potência acima do limite de 1.000 kWp.")
         panels=sum(p['quantity'] for p in modules)
         kit.update(id='ftk-'+uuid.uuid4().hex,name='Kit personalizado • '+str(round(power/1000,3))+' kWp',kind='Kit fotovoltaico',supplier='Fortlev Solar',source='fortlev-kit',customKit=True,stock=1,stockVerified=stock_verified,price=float(total+cent(freight)),freight=float(cent(freight)),panels=panels,module=', '.join(p['name'] for p in modules),inverter=', '.join(p['name'] for p in inverters),fortlevReference='',selection=selection.model_dump(),expiresAt=time.time()+900,dcSizingStatus='ok',maxOverloadPct=policy.maxOverloadPct,roofGroup=group,generationWarning=not kit_meets_consumption(kit,selection.consume))
+        from v17 import commercial_cash_totals
+        rules=g['v236_quote_rules'](d,u.org_id);commission=g['v23_prefs'](d,u.org_id).commissionPct
+        _,sale,*_=commercial_cash_totals(cent(kit['price']),panels,selection.roofType,rules,commission,Decimal(0),False,0)
+        kit['salePrice']=float(sale)
         d.add(Candidate(id=kit['id'],org_id=u.org_id,body=json.dumps(kit,ensure_ascii=False)));d.commit()
         return kit
 
