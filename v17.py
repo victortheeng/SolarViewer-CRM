@@ -169,7 +169,7 @@ def commercial_cash_totals(total, panels, roof, rules, commission, service_total
 
 def commercial_customer_price(price, material, rules, mode, brand='Visa', months=12):
     if mode=='finance':
-        return price+cent(max(Decimal(0),price-material)*Decimal(str(rules.financeServicePct))/100)
+        return price+cent(price*Decimal(str(rules.financeServicePct))/100)
     if mode=='card':
         return cent(price/(1-Decimal(str(rules.cardRates[brand][months-1]))/100))
     return price
@@ -607,7 +607,7 @@ def install(app,g):
             if body.standalone and not body.pricingMode:body.paymentTerms=''
             elif body.pricingMode=='cash':body.paymentTerms=f'À vista: R$ {price:.2f} (desconto {body.discountPct:g}%).'
             elif body.pricingMode=='finance' and body.deferredFinance:
-                if not body.financePending:price=commercial_customer_price(price,total,rules,'finance')
+                price=commercial_customer_price(price,total,rules,'finance')
                 body.bank='';body.entry=0;body.bankRate=0
                 breakdown['netProfit']=float(price-cost)
                 body.paymentTerms=f'Financiamento: R$ {price:.2f}. Sujeito à análise e aprovação da instituição financeira.'
@@ -649,7 +649,7 @@ def install(app,g):
         if body.commercialVersion==2:
             p['estimatedGeneration']=estimate_generation(body.kwp)
             if body.customerPricing:p['customerTotal']=float(breakdown.get('cardGross',price))
-            if body.deferredFinance and body.pricingMode=='finance':p['deferredFinance']=True
+            if body.deferredFinance and body.pricingMode=='finance':p.update(deferredFinance=True,financeSurchargeApplied=True,financeRatePct=float(rules.financeServicePct))
         if body.standalone:p.update(externalService=True,standaloneSolar=True,proposalType='solar',recipientName=name,recipientPhone=phone,clientName=name)
         if body.financePending and body.pricingMode=='finance' and body.deferredFinance:p['financePending']=True
         if services:p.update(proposalType='services' if service_only else 'combined',serviceTotal=float(service_total),serviceCostPending=True)
@@ -734,7 +734,9 @@ def install(app,g):
             mode=s.get('pricingMode')
             if mode=='cash':terms=f'À vista: R$ {price:.2f} (desconto {pct:g}%).'
             elif mode=='finance' and s.get('deferredFinance'):
-                if not s.get('financePending'):price=commercial_customer_price(price,total,rules,'finance')
+                if s.get('financeSurchargeApplied'):
+                    price=price+cent(price*Decimal(str(s.get('financeRatePct',rules.financeServicePct)))/100)
+                elif not s.get('financePending'):price=commercial_customer_price(price,total,rules,'finance')
                 breakdown['netProfit']=float(price-cost)
                 terms=f'Financiamento: R$ {price:.2f}. Sujeito à análise e aprovação da instituição financeira.'
             elif mode=='finance':
