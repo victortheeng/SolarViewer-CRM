@@ -153,6 +153,18 @@ with sync_playwright() as p:
  page.locator('[data-sv434-period]').select_option('3')
  assert page.locator('[data-sv434-period-label]').inner_text()=='3 meses'
  assert page.locator('.sv434-funnel-step').count()==6
+ assert page.locator('.sv435-funnel-bg path').count()==6
+ assert page.locator('.sv435-period').count()==2
+ assert page.locator('.sv435-stat-icon').count()==2
+ for width in (1440,390):
+  page.set_viewport_size({'width':width,'height':900})
+  for header in page.locator('.sv434-chart>header,.sv434-funnel>header').all():
+   assert header.evaluate("e=>{const a=e.querySelector('h3').getBoundingClientRect(),b=e.querySelector('.sv435-head-actions').getBoundingClientRect();return a.right<=b.left+1||a.bottom<=b.top+1}")
+   assert header.evaluate('e=>e.scrollWidth<=e.clientWidth+2')
+ page.set_viewport_size({'width':1440,'height':1000})
+ page.locator('#side').evaluate("e=>document.documentElement.dataset.sidebarTheme='dark'")
+ assert page.locator('#side').evaluate("e=>getComputedStyle(e).backgroundImage.includes('rgb(71, 39, 106)')")
+
  assert page.locator('.sv434-recent').count()==2
  page.evaluate("location.hash='/adminops'")
  page.wait_for_selector('.sv-admin-summary')
