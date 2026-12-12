@@ -642,7 +642,7 @@ with sync_playwright() as p:
  branded.locator('#sv-crm-brand-form button[type=submit]').click()
  branded.wait_for_function("(()=>{const img=document.querySelector('.sv-workspace-logo-img');return img?.naturalWidth>0 && img.naturalWidth/img.naturalHeight>3})()")
  assert branded.locator('#side .sv412-company .sv-product-name').inner_text()=='SolarViewer'
- assert branded.locator('#side .sv412-company .sv-product-crm').evaluate('el=>parseFloat(getComputedStyle(el).fontSize)')>=11
+ assert branded.locator('#side .sv412-company .sv-product-crm').evaluate('el=>parseFloat(getComputedStyle(el).fontSize)')>=11, branded.locator('#side .sv412-company .sv-product-crm').evaluate('el=>({font:getComputedStyle(el).fontSize,style:el.getAttribute("style")})')
  assert branded.locator('#side .sv412-energy-scene svg').count()==1
  branded.screenshot(path=str(root/'test-previews/sidebar-v387.png'))
  for width,height in ((1440,900),(390,844)):
