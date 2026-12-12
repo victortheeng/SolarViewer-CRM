@@ -237,7 +237,7 @@ def install(app,g):
         if existing and existing.org_id==p.org_id:return existing.content
         from branded_pdf import proposal_document
         data=json.loads(p.body);snap=snapshot(d,p.org_id,p.id)
-        client={'name':data.get('clientName',''),'phone':data.get('recipientPhone','')} if data.get('externalService') else json.loads(get(d,p.org_id,'leads',data['leadId']).body)
+        client={'name':data.get('clientName',''),'phone':data.get('recipientPhone',''),'city':data.get('recipientCity','')} if data.get('externalService') else json.loads(get(d,p.org_id,'leads',data['leadId']).body)
         org=d.get(g['Org'],p.org_id)
         a=d.get(Activity,p.id);expiry=a.expires if a else p.created+timedelta(days=10)
         template=g['sv_default_template'](d,p.org_id) if auto_template and not data.get('externalService') else None
@@ -415,13 +415,24 @@ def install(app,g):
         d,u,_=c;role(u,{'owner','admin','manager','seller'});g['write_kind']('proposals',u)
         name=' '.join(body.name.split())
         if not name:raise HTTPException(422,'Informe o nome do destinatário.')
-        services=service_lines(g['sv_proposal_policy'](d,u.org_id),body.services)
-        total=sum((cent(s['total']) for s in services),Decimal(0))
+        policy=g['sv_proposal_policy'](d,u.org_id)
+        def quoted_lines(lines):
+            result=[]
+            for item in lines:
+                if item.saleUnitPrice is None:
+                    result.extend(service_lines(policy,[item]));continue
+                label=' '.join(item.name.split())
+                if not label:raise HTTPException(422,'Informe a descrição do item.')
+                price=cent(item.saleUnitPrice)
+                result.append({'name':label,'unit':item.unit,'quantity':item.quantity,'saleUnitPrice':float(price),'total':float(price*item.quantity)})
+            return result
+        services=quoted_lines(body.services);materials=quoted_lines(body.materials)
+        total=sum((cent(s['total']) for s in services+materials),Decimal(0))
         if total<=0 or total>Decimal('1000000000'):raise HTTPException(422,'Valor total inválido.')
         company=' '.join(body.company.split())
-        p={'externalService':True,'proposalType':'services','recipientName':name,'recipientCompany':company,'clientName':name+(' — '+company if company else ''),'sellerName':u.name,'sellerUserId':u.id,'leadId':None,'kwp':0,'panels':0,'consumption':0,'price':float(total),'serviceTotal':float(total),'serviceCostPending':True,'status':'Rascunho','paymentTerms':body.paymentTerms.strip(),'notes':body.notes.strip()}
+        p={'externalService':True,'proposalType':'services','recipientName':name,'recipientCompany':company,'recipientCity':body.city.strip(),'clientName':name+(' — '+company if company else ''),'sellerName':u.name,'sellerUserId':u.id,'leadId':None,'kwp':0,'panels':0,'consumption':0,'price':float(total),'serviceTotal':float(total),'serviceCostPending':True,'status':'Rascunho','paymentTerms':body.paymentTerms.strip(),'notes':body.notes.strip()}
         row=Record(org_id=u.org_id,kind='proposals',body=json.dumps(p,ensure_ascii=False));d.add(row);d.flush();init_validity(d,row)
-        snap={**p,'id':row.id,'items':[],'services':services,'equipmentTotal':0,'quotedAt':utc().isoformat()+'Z'}
+        snap={**p,'id':row.id,'items':[],'services':services,'materials':materials,'equipmentTotal':0,'quotedAt':utc().isoformat()+'Z'}
         d.add(Snapshot(id=row.id,org_id=u.org_id,body=json.dumps(snap,ensure_ascii=False)));d.flush()
         path=external_pdf_link(d,u,row)
         audit(d,u,u.org_id,'quote.external_service',{'id':row.id});d.commit()
