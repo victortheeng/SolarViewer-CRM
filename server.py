@@ -551,6 +551,7 @@ def team(ctx=Depends(context)):
 def add_team(body:NewUser,ctx=Depends(context)):
     d,u,s=ctx;req_role(u,{'owner','admin'})
     if body.role not in ROLES or body.role=='owner': raise HTTPException(422,'Função inválida')
+    if u.role=='admin' and body.role=='admin':raise HTTPException(403,'Somente o proprietário pode cadastrar gerentes.')
     seats=account_access(d,u.org_id)['seatLimit']
     if seats is not None and d.scalar(select(func.count()).select_from(User).where(User.org_id==u.org_id,User.active=='true'))>=seats:
         raise HTTPException(403,'Limite de usuários da empresa atingido')
@@ -568,6 +569,7 @@ def patch_team(user_id:str,body:PatchUser,ctx=Depends(context)):
     x=d.scalar(select(User).where(User.id==user_id,User.org_id==u.org_id))
     if not x: raise HTTPException(404,'Usuário não encontrado')
     if x.role=='owner' and u.id!=x.id: raise HTTPException(403,'Não é possível alterar o proprietário')
+    if u.role=='admin' and (x.role=='admin' or body.role=='admin'):raise HTTPException(403,'Somente o proprietário pode alterar gerentes ou atribuir essa função.')
     if body.role is not None:
         if x.role=='owner' and body.role!='owner':raise HTTPException(403,'O proprietário não pode perder a função nesta tela.')
         if body.role not in ROLES or (body.role=='owner' and x.id!=u.id): raise HTTPException(422,'Função inválida')
@@ -837,7 +839,7 @@ def dashboard(ctx=Depends(context)):
         'recentTasks':sorted(pending,key=lambda x:x.get('due') or '9999')[:6], 'recentLeads':sorted(leads,key=lambda x:x.get('updated',''),reverse=True)[:6],
         'recentInstallations':sorted(by['installations'],key=lambda x:x.get('updated',''),reverse=True)[:5],
         'tasksTotal':len(tasks),'tasksDone':done_count,'tasksCancelled':cancelled_count,
-        'teamCount':d.scalar(select(func.count(User.id)).where(User.org_id==u.org_id,User.active=='true',*( [User.id.in_(sv351_members(d,u))] if u.role in {'seller','manager'} else [] ))) or 0,
+        'teamCount':d.scalar(select(func.count(User.id)).where(User.org_id==u.org_id,User.active=='true',*( [User.id.in_(sv351_members(d,u))] if u.role in {'seller','manager','admin'} else [] ))) or 0,
         'moduleCounts':{k:counts.get(k,0) for k in RESOURCE_CONFIG if k in allowed}}
 
 # Pesquisa global limitada a dados da empresa autenticada e aos tipos permitidos ao usuário.
