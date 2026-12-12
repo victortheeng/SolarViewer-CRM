@@ -391,7 +391,7 @@ def install(app,g):
     def external_pdf_link(d,u,p,body=None):
         a=activity(d,p)
         if a.expires<=utc():raise HTTPException(409,'Proposta vencida. Renove antes de gerar um link.')
-        raw=g['sv299_render_proposal_template'](d,u,body.templateId,p.id,body) if body and body.templateId else pdf_bytes(d,p,False,auto_template=False)
+        raw=g['sv299_render_proposal_template'](d,u,body.templateId,p.id,body) if body and body.templateId else pdf_bytes(d,p,not json.loads(p.body).get('standaloneSolar'),auto_template=False)
         if len(raw)>16*1024*1024:raise HTTPException(422,'PDF acima de 16 MB.')
         token=secrets.token_urlsafe(36);digest=hashlib.sha256(token.encode()).hexdigest()
         d.add(Link(digest=digest,org_id=u.org_id,quote_id=p.id,expires=a.expires))

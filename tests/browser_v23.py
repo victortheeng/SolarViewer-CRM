@@ -209,7 +209,14 @@ with sync_playwright() as p:
   page.set_viewport_size({'width':width,'height':height})
   assert page.locator('.module-summary-proposals .module-stat').count()==4
   assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+2"),width
-  assert page.locator('.page-head [data-sv-service-quote]').is_visible()
+  assert page.locator('.page-head [data-sv407-standalone]').is_visible()
+ page.locator('.page-head [data-sv407-standalone]').click();page.wait_for_selector('#sv407-quote')
+ assert page.locator('#sv407-quote [name=name]').is_visible()
+ assert page.locator('#sv407-quote [name=phone]').is_visible()
+ assert page.locator('#sv407-quote [name=leadId]').count()==0
+ assert page.locator('#sv407-quote [data-sv407-import]').is_visible()
+ assert page.locator('#sv407-quote [name=pricingMode]').input_value()==''
+ page.locator('#modal [data-act=close]').first.click()
  page.set_viewport_size({'width':1440,'height':1000})
 
  print('Personal pending indicator under user, read persistence and test controls removed OK',flush=True)
@@ -403,6 +410,7 @@ with sync_playwright() as p:
   assert 'finance' in page.locator('#v17-quote [name=pricingMode] option').evaluate_all('(els)=>els.map(e=>e.value)')
   page.locator('[data-sv400-mode=finance]').click()
   assert page.locator('#v17-quote [name=pricingMode]').input_value()=='finance'
+  assert fin.inner_text()==original
   assert not page.locator('#v17-quote [name=bankRate]').is_visible()
   assert page.locator('[data-sv400-mode=finance]').get_attribute('aria-pressed')=='true'
   page.locator('[data-sv400-mode=card]').click()

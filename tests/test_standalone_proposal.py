@@ -40,3 +40,21 @@ def test_v407_pending_finance_keeps_cash_price():
     q=c.get('/api/v17/quotes/'+fin.json()['id']).json()
     assert q['price']==cash.json()['price']==q['customerTotal']
     assert q['financeOfferTotal']>q['price']
+
+def test_v407_official_kit_standalone_optional_payment(monkeypatch):
+    from fortlev_catalog import PartnerAPI
+    c,oid,_=account()
+    monkeypatch.setenv('FORTLEV_ORG_ID',oid)
+    monkeypatch.setenv('FORTLEV_USERNAME','fake')
+    monkeypatch.setenv('FORTLEV_PASSWORD','fake')
+    monkeypatch.setattr(PartnerAPI,'pages',lambda self,path,params=None:[{'id':'roof','name':'Fibrocimento Madeira 200 mm'}] if path=='/surface/' else [])
+    monkeypatch.setattr(PartnerAPI,'candidates',lambda *a,**kw:[{'final_price':5000,'pv_kits':[{'power':6.2,'pv_kit_components':[{'component':{'id':'m','name':'Ronma 620 Wp','family':'module'},'quantity':10},{'component':{'id':'i','name':'Inversor 5 kW','family':'inverter'},'quantity':1}]}]}])
+    body={'power':6.2,'consume':800,'phase':1,'voltage':'220','system':'On-grid','surface':'group:fibro-madeira','roofType':'Fibrocimento','comparison':True}
+    kits=c.post('/api/fortlev/kits',json=body);assert kits.status_code==200,kits.text
+    kit=kits.json()[0]
+    r=c.post('/api/v17/quotes',json={'standalone':True,'quickClient':{'name':'Cliente','phone':'81999999999'},'kwp':6.2,'consumption':800,'sizingMode':'kwh','systemType':'On-grid','phases':'Monofásico 220 V','roofType':'Fibrocimento','fortlevSurface':body['surface'],'items':[{'equipmentId':kit['id'],'quantity':1}],'commercialVersion':2,'customerPricing':True})
+    assert r.status_code==201,r.text
+    assert r.json()['price']==kit['salePrice']
+    assert r.json()['leadId'] is None and r.json()['paymentTerms']==''
+    assert c.get('/api/r/leads').json()==[]
+    assert c.get('/api/proposals/'+r.json()['id']+'/pdf').content.startswith(b'%PDF')

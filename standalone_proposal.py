@@ -35,5 +35,21 @@ def extract_fields(raw):
     number('moduleWatts',r'(\d{3,4}(?:[.,]\d+)?)\s*Wp\b')
     number('inverterKw',r'^\s*inversor[^\n]*?(\d+(?:[.,]\d+)?)\s*kW\b')
     number('price',r'(?:valor total(?: da proposta)?|investimento total|pre[cç]o total)\s*[:\-]?\s*R\$\s*([\d.,]+)')
+    # Match explicit electrical and roof labels, preserving the existing CRM vocabulary.
+    phase=get(r'^\s*(?:liga[cç][aã]o el[eé]trica|conex[aã]o|fase e tens[aã]o)\s*[:\-]?\s*((?:Monof[aá]sico|Bif[aá]sico|Trif[aá]sico)\s+\d{3}(?:/\d{3})?\s*V)')
+    if phase:
+        import unicodedata
+        n=unicodedata.normalize('NFKD',phase.lower()).encode('ascii','ignore').decode()
+        for prefix,label in [('monofasico','Monofásico'),('bifasico','Bifásico'),('trifasico','Trifásico')]:
+            if n.startswith(prefix):fields['phases']=label+' '+n.split()[1]+' V'
+    roof=get(r'^\s*(?:estrutura|telhado|tipo de telhado)\s*[:\-]\s*([^\n]+)')
+    if roof:
+        import unicodedata
+        n=unicodedata.normalize('NFKD',roof.lower()).encode('ascii','ignore').decode()
+        if 'fibrocimento' in n and 'madeira' in n:fields['surface']='group:fibro-madeira'
+        elif 'fibrocimento' in n and any(x in n for x in ('metal','aco')):fields['surface']='group:fibro-metal'
+        elif 'metal' in n:fields['surface']='group:metalico'
+        elif 'laje' in n:fields['surface']='group:laje'
+        elif 'solo' in n:fields['surface']='group:solo'
     if not fields:return {'fields':{},'warning':'Não encontrei dados textuais suficientes. PDF digitalizado ou layout não reconhecido; preencha manualmente.'}
     return {'fields':fields,'warning':'Dados extraídos automaticamente. Confira todos os campos, especialmente o preço, a potência e os equipamentos; complete os dados não encontrados.'}
