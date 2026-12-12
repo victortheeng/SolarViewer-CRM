@@ -134,9 +134,17 @@ with sync_playwright() as p:
  overview=page.locator('#side details[data-navgroup="0"]')
  if overview.evaluate('el=>el.open'):overview.locator('summary').click()
  overview.locator('summary').click()
+ assert overview.evaluate('el=>el.open')
+ assert page.evaluate("location.hash")== '#/proposals'
+ assert page.locator('.v23-cards').is_visible()
+ overview.locator('summary').click()
+ assert not overview.evaluate('el=>el.open')
+ assert page.evaluate("location.hash")== '#/proposals'
+ overview.locator('summary').click()
+ overview.locator('[data-nav=dashboard]').click()
  page.wait_for_selector('.sv-nova-hero')
  assert page.locator('.sv409-overview-tabs a[aria-current]').get_attribute('href')=='#/dashboard'
- print('Overview: dashboard default, report tab, mobile, legacy route and sidebar selection OK',flush=True)
+ print('Overview: expand and collapse without navigation, explicit dashboard click, reports and mobile OK',flush=True)
  page.on('dialog',lambda d:d.accept())
  # Exercise the actual DOM event and API persistence, not merely the modal markup.
  with server.SessionLocal() as d:
