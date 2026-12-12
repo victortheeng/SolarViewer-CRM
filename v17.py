@@ -636,6 +636,11 @@ def install(app,g):
         s={**p,'id':r.id,'items':items,'services':services,'equipmentTotal':float(total),'labor':body.labor,'expenses':body.expenses,'marginPct':body.marginPct,'discount':body.discount,'quotedAt':utc().isoformat()+'Z','revisesId':body.revisesId,'costBreakdown':breakdown,**body.model_dump(include={'pricingMode','extraDiscount','systemType','sizingMode','phases','deliveryCity','roofType','commercialVersion','discountPct','bank','entry','bankRate','bankMonths','cardBrand','cardMonths','passCardFee','deferredFinance','customerPricing','criticalKwhDay','autonomyDays','batteryDod','batteryEfficiency','fortlevSurface','fortlevReference'})}
         d.add(Snapshot(id=r.id,org_id=u.org_id,body=json.dumps(s,ensure_ascii=False)))
         if claim:claim.quote_id=r.id
+        if not body.standalone and body.leadId:
+            lead=get(d,u.org_id,'leads',body.leadId);ld=json.loads(lead.body)
+            if g['sv_traffic'](ld) and ld.get('stage') not in ('Perdido','Fechado','Ganho','Venda fechada'):
+                ld['leadBoard']='converted';ld.setdefault('pipelinePhase','initial')
+                lead.body=json.dumps(ld,ensure_ascii=False);lead.updated=utc()
         audit(d,u,u.org_id,'quote.build',{'id':r.id});d.commit();return g['sv351_public_record']('proposals',{**p,'id':r.id},u)
     def discount_json(x):
         data=json.loads(x.body);data.pop('basePrice',None)

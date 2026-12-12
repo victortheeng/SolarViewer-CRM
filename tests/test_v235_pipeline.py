@@ -32,14 +32,18 @@ def test_new_pipeline_lifecycle_and_isolation():
     assert c.get('/api/v23/finance').json()['receivable']==2000
     assert c.get('/api/dashboard').json()['pipeline']['Fechado']==1
 
-def test_origin_routes_only_door_to_door_directly_to_pipeline():
+def test_origin_routes_only_digital_channels_to_traffic():
     c,_,_=account()
     door=record(c,'leads',{'name':'Visita presencial','source':'Porta a porta'})
-    normal=[record(c,'leads',{'name':'Lead '+origin,'source':origin}) for origin in ('Instagram','Indicação','Prospecção presencial','Cliente recorrente','WhatsApp','Outros')]
+    normal=[record(c,'leads',{'name':'Lead '+origin,'source':origin}) for origin in ('Instagram','Internet','Site','WhatsApp','Google Ads')]
     board={x['id'] for x in c.get('/api/r/leads?trafficOnly=true').json()}
     pipeline={x['id']:x['pipelineStage'] for x in c.get('/api/v23/pipeline').json()['rows']}
     assert door not in board
     assert pipeline[door]=='initial'
+    for origin in ('Indicação','Prospecção presencial','Cliente recorrente','Outros'):
+        direct=record(c,'leads',{'name':'Direto '+origin,'source':origin})
+        assert direct not in {x['id'] for x in c.get('/api/r/leads?trafficOnly=true').json()}
+        assert any(x['id']==direct for x in c.get('/api/v23/pipeline').json()['rows'])
     assert set(normal)<=board
     assert not set(normal)&pipeline.keys()
 
@@ -65,3 +69,16 @@ def test_cannot_confirm_delivery_of_cancelled_or_expired_quote():
     assert next(x for x in c.get('/api/v23/pipeline').json()['rows'] if x['id']==lid)['pipelineStage']=='initial'
     assert c.post(f'/api/v23/proposals/{expired}/renew',json={}).status_code==200
     assert c.post(f'/api/v23/proposals/{expired}/delivered',json={}).status_code==200
+
+
+def test_traffic_lead_without_meeting_converts_when_quote_saved():
+    c,_,_=account()
+    lid=record(c,'leads',{'name':'Contato do site','source':'Site'})
+    eq=record(c,'equipment',{'name':'Painel','price':500,'stock':10})
+    assert lid in {x['id'] for x in c.get('/api/r/leads?trafficOnly=true&leadFilter=active').json()}
+    q=c.post('/api/v17/quotes',json={'leadId':lid,'kwp':3,'items':[{'equipmentId':eq,'quantity':4}]})
+    assert q.status_code==201,q.text
+    assert lid not in {x['id'] for x in c.get('/api/r/leads?trafficOnly=true&leadFilter=active').json()}
+    assert lid in {x['id'] for x in c.get('/api/r/leads?trafficOnly=true&leadFilter=won').json()}
+    assert next(x for x in c.get('/api/v23/pipeline').json()['rows'] if x['id']==lid)['pipelineStage']=='initial'
+    assert q.json()['id'] in {x['id'] for x in c.get(f'/api/v23/pipeline/{lid}/proposals').json()}

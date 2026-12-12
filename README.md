@@ -92,3 +92,7 @@ Projeto desenvolvido em colaboração por:
 - **Davi Heleno**
 
 Com o SolarViewer, buscamos aplicar desenvolvimento full stack, integração de APIs, banco de dados e regras de negócio à resolução de problemas do setor de energia solar.
+
+## Integração de leads do site (V418)
+
+Em Configurações → Integrações → Formulário do site, o proprietário gera a credencial exclusiva da empresa. O formulário externo deve chamar o webhook **pelo backend do próprio site**, via POST JSON com Authorization: Bearer TOKEN. Nunca inclua a credencial no JavaScript público. Campos obrigatórios: externalId (ID estável do envio), name, phone. Opcionais: email, city, state (UF), address, consumption (kWh/mês). Repetir externalId devolve o mesmo lead. Origem e responsável são definidos pelo CRM. A integração Meta não é ativada por este fluxo. O endereço do site externo deve ser identificado para ligar o envio real.

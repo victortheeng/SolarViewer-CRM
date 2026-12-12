@@ -407,11 +407,9 @@ def clean(kind:str,body:dict, partial=False):
     return result
 
 def sv_traffic(x):
-    """Legacy filter name: all selected origins except door-to-door enter Leads.
-    Preserve the previous routing for historical records without an origin.
-    """
+    """Only explicitly digital acquisition channels belong to the traffic board."""
     source=' '.join(str(x.get('source') or '').casefold().split())
-    return bool(source) and source not in ('porta a porta','prospecção')
+    return source in {'internet','site','instagram','facebook','google ads','meta ads','whatsapp','tráfego pago','trafego pago','google','landing page','site próprio','site proprio'}
 
 def mark_lead_converted(d,u,lid):
     lead=get_record(d,u.org_id,'leads',lid);ld=json.loads(lead.body)
@@ -851,18 +849,38 @@ def global_search(q:str='',limit:int=18,ctx=Depends(context)):
     allowed=['leads','contacts','proposals','installations','tasks','workorders','engineering','homologations','plants','contracts','transactions']
     allowed=[k for k in allowed if kind_allowed(k,u)]
     results=[];cap=min(max(1,limit),40)
+    clients={}
+    if 'leads' in allowed:
+        for row in d.scalars(select(Record).where(Record.org_id==u.org_id,Record.kind=='leads')):
+            x=json.loads(row.body);clients[row.id]=x
     stmt=select(Record).where(Record.org_id==u.org_id,Record.kind.in_(allowed)).order_by(Record.updated.desc(),Record.id.desc()).execution_options(yield_per=250)
     for row in d.scalars(stmt):
         kind=row.kind;record=json.loads(row.body)
         if kind=='equipment' and not sv_catalog_allowed(d,u.org_id,record):continue
         if kind=='workorders' and u.role=='technician' and record.get('technician') not in (u.id,u.email,u.name):continue
+        client_id=row.id if kind=='leads' else record.get('leadId')
+        client=clients.get(client_id)
         searchable=' '.join(str(record.get(k,'')) for k in ('name','title','email','phone','company','city','status','stage','description','notes'))
+        if client:searchable+=' '+' '.join(str(client.get(k,'')) for k in ('name','phone','email','city'))
         if phrase not in searchable.casefold():continue
         label=record.get('name') or record.get('title') or (f'Proposta {str(record.get("kwp",0))} kWp' if kind=='proposals' else kind.capitalize())
         subtitle=record.get('stage') or record.get('status') or record.get('city') or record.get('email') or ''
-        results.append({'kind':kind,'id':row.id,'name':trim(label,120),'subtitle':trim(subtitle,100),'updated':row.updated.isoformat()})
+        results.append({'kind':kind,'id':row.id,'name':trim(label,120),'subtitle':trim(subtitle,100),'updated':row.updated.isoformat(),**({'clientId':client_id,'clientName':trim(client.get('name'),120),'clientPhone':trim(client.get('phone'),40)} if client else {})})
         if len(results)>=cap:break
     return {'results':results,'query':phrase}
+
+@app.get('/api/v23/leads/{rid}/related')
+def lead_related(rid:str,ctx=Depends(context)):
+    d,u,_=ctx;read_kind('leads',u);get_record(d,u.org_id,'leads',rid)
+    allowed=[k for k in ('contacts','proposals','appointments','notes','tasks','installations','engineering','homologations','workorders','plants','contracts','transactions') if kind_allowed(k,u)]
+    results=[]
+    for row in d.scalars(select(Record).where(Record.org_id==u.org_id,Record.kind.in_(allowed)).order_by(Record.updated.desc())):
+        x=json.loads(row.body)
+        if x.get('leadId')!=rid:continue
+        if row.kind=='workorders' and u.role=='technician' and x.get('technician') not in (u.id,u.email,u.name):continue
+        results.append({'kind':row.kind,'id':row.id,'name':trim(x.get('name') or x.get('title') or ('Proposta '+str(x.get('kwp',0))+' kWp' if row.kind=='proposals' else row.kind),120),'subtitle':trim(x.get('status') or x.get('stage') or '',100)})
+        if len(results)>=100:break
+    return {'results':results}
 
 class CSVLeadsPayload(BaseModel):
     csvText:str=Field(min_length=3,max_length=300_000)
@@ -1033,6 +1051,59 @@ async def send_wa(body:SendWhatsApp,ctx=Depends(context)):
     r=Record(org_id=u.org_id,kind='messages',body=json.dumps({'content':body.text,'leadId':body.leadId,'channel':'WhatsApp','phone':phone,'direction':'Enviada','status':'Enviada','externalId':sent.get('messages',[{}])[0].get('id')},ensure_ascii=False))
     d.add(r);add_audit(d,u,u.org_id,'whatsapp.send',{'id':r.id});d.commit()
     return {'ok':True,'id':r.id}
+
+class SiteLeadInput(BaseModel):
+    externalId:str=Field(min_length=1,max_length=180)
+    name:str=Field(min_length=1,max_length=160)
+    phone:str=Field(min_length=8,max_length=40)
+    email:str=Field(default='',max_length=254)
+    city:str=Field(default='',max_length=120)
+    state:str=Field(default='',max_length=2)
+    address:str=Field(default='',max_length=500)
+    consumption:float|None=Field(default=None,ge=0,le=10000000)
+
+@app.get('/api/v23/leads/site-integration')
+def site_lead_status(ctx=Depends(context)):
+    d,u,_=ctx;req_role(u,{'owner','admin'})
+    return {'configured':bool(read_secret(d,u.org_id,'site_lead_token')),'path':'/api/integrations/site/leads/'+u.org_id}
+
+@app.post('/api/v23/leads/site-integration')
+def site_lead_configure(ctx=Depends(context)):
+    d,u,_=ctx;req_role(u,{'owner','admin'})
+    if not FERNET:raise HTTPException(503,'Configure a criptografia antes de gerar a credencial.')
+    token=secrets.token_urlsafe(48)
+    row=d.scalar(select(SecretSetting).where(SecretSetting.org_id==u.org_id,SecretSetting.key=='site_lead_token'))
+    encrypted=FERNET.encrypt(token.encode()).decode()
+    if row:row.encrypted_value=encrypted
+    else:d.add(SecretSetting(org_id=u.org_id,key='site_lead_token',encrypted_value=encrypted))
+    add_audit(d,u,u.org_id,'site.leads.rotate',{});d.commit()
+    return {'token':token,'path':'/api/integrations/site/leads/'+u.org_id}
+
+@app.post('/api/integrations/site/leads/{org_id}',status_code=201)
+def receive_site_lead(org_id:str,body:SiteLeadInput,req:Request,d:Session=Depends(db)):
+    token=read_secret(d,org_id,'site_lead_token')
+    if not token or not hmac.compare_digest(req.headers.get('authorization',''),'Bearer '+token):
+        raise HTTPException(403,'Credencial inválida.')
+    if not paid_access(d,org_id) or not module_enabled(d,org_id,'leads'):
+        raise HTTPException(403,'Módulo indisponível.')
+    event_id='site:'+hashlib.sha256((org_id+'|'+body.externalId).encode()).hexdigest()
+    previous=d.get(WebhookEvent,event_id)
+    if previous:return {'id':json.loads(previous.payload)['leadId'],'duplicate':True}
+    if not body.name.strip() or not 8<=len(re.sub(r'\\D','',body.phone))<=15:
+        raise HTTPException(422,'Informe nome e telefone válidos.')
+    owner=d.scalar(select(User).where(User.org_id==org_id,User.role=='owner',User.active=='true').order_by(User.created).limit(1))
+    if not owner:raise HTTPException(409,'Empresa sem responsável ativo.')
+    data={'name':body.name.strip(),'phone':body.phone.strip(),'email':body.email.strip(),'city':body.city.strip(),'state':body.state.strip().upper(),'address':body.address.strip(),'source':'Site','stage':'Novo lead','leadBoard':'active','owner':owner.name,'ownerUserId':owner.id}
+    if body.consumption is not None:data['consumption']=body.consumption
+    row=Record(org_id=org_id,kind='leads',body=json.dumps(data,ensure_ascii=False));d.add(row);d.flush()
+    d.add(WebhookEvent(id=event_id,org_id=org_id,source='site',payload=json.dumps({'leadId':row.id})))
+    add_audit(d,None,org_id,'site.lead.received',{'id':row.id})
+    try:d.commit()
+    except IntegrityError:
+        d.rollback();previous=d.get(WebhookEvent,event_id)
+        if previous:return {'id':json.loads(previous.payload)['leadId'],'duplicate':True}
+        raise
+    return {'id':row.id,'duplicate':False}
 
 @app.get('/api/integrations/whatsapp/webhook/{org_id}')
 def wa_verify(org_id:str,req:Request,d:Session=Depends(db)):
