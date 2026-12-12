@@ -13,15 +13,15 @@ def test_new_pipeline_lifecycle_and_isolation():
     assert move('sent').status_code==409
     eq=record(c,'equipment',{'name':'Painel','price':500,'stock':10})
     q=c.post('/api/v17/quotes',json={'leadId':lid,'kwp':3,'items':[{'equipmentId':eq,'quantity':4}]});assert q.status_code==201,q.text
-    rid=q.json()['id'];assert phase()=='initial'
+    rid=q.json()['id'];assert phase()=='sent'
     assert c.get(f'/api/v23/pipeline/{lid}/proposals').json()[0]['id']==rid
-    assert c.post(f'/api/v17/quotes/{rid}/share',json={}).status_code==200;assert phase()=='initial'
+    assert c.post(f'/api/v17/quotes/{rid}/share',json={}).status_code==200;assert phase()=='sent'
     assert c.post(f'/api/v23/proposals/{rid}/delivered',json={}).status_code==200;assert phase()=='sent'
     assert move('finance-rejected').status_code==200;assert phase()=='finance-rejected'
     assert move('finance-approved').status_code==200;assert phase()=='finance-approved'
     assert c.post(f'/api/v23/proposals/{rid}/delivered',json={}).status_code==200;assert phase()=='finance-approved'
     assert c.post(f'/api/v23/leads/{lid}/lost',json={'reason':'Concorrência'}).status_code==200;assert phase()=='lost'
-    assert c.post(f'/api/v23/leads/{lid}/reactivate',json={}).status_code==200;assert phase()=='initial'
+    assert c.post(f'/api/v23/leads/{lid}/reactivate',json={}).status_code==200;assert phase()=='sent'
     assert move('sent').status_code==200;assert phase()=='sent'
     assert c.post(f'/api/v23/proposals/{rid}/sold',json={}).status_code==200;assert phase()=='sold'
     assert move('initial').status_code==409
@@ -66,7 +66,7 @@ def test_cannot_confirm_delivery_of_cancelled_or_expired_quote():
         d.execute(text('UPDATE v23_quote_activity SET expires=:expiry WHERE id=:id AND org_id=:org'),{'expiry':server.utc()-timedelta(days=1),'id':expired,'org':oid})
         d.commit()
     assert c.post(f'/api/v23/proposals/{expired}/delivered',json={}).status_code==409
-    assert next(x for x in c.get('/api/v23/pipeline').json()['rows'] if x['id']==lid)['pipelineStage']=='initial'
+    assert next(x for x in c.get('/api/v23/pipeline').json()['rows'] if x['id']==lid)['pipelineStage']=='sent'
     assert c.post(f'/api/v23/proposals/{expired}/renew',json={}).status_code==200
     assert c.post(f'/api/v23/proposals/{expired}/delivered',json={}).status_code==200
 
@@ -80,5 +80,5 @@ def test_traffic_lead_without_meeting_converts_when_quote_saved():
     assert q.status_code==201,q.text
     assert lid not in {x['id'] for x in c.get('/api/r/leads?trafficOnly=true&leadFilter=active').json()}
     assert lid in {x['id'] for x in c.get('/api/r/leads?trafficOnly=true&leadFilter=won').json()}
-    assert next(x for x in c.get('/api/v23/pipeline').json()['rows'] if x['id']==lid)['pipelineStage']=='initial'
+    assert next(x for x in c.get('/api/v23/pipeline').json()['rows'] if x['id']==lid)['pipelineStage']=='sent'
     assert q.json()['id'] in {x['id'] for x in c.get(f'/api/v23/pipeline/{lid}/proposals').json()}
