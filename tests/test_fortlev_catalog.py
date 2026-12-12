@@ -962,3 +962,28 @@ def test_v427_catalog_falls_back_to_account_center_when_destination_unresolved(m
     assert res.status_code==200,res.text
     assert res.json()["panels"]==8 and res.json()["price"]==5500
     assert res.json()["stockVerified"] is False and res.json()["regionalConfirmed"] is False
+
+
+def test_v429_external_kit_without_fortlev_credentials(monkeypatch):
+    from helpers_v5 import test_account as account
+    from test_v17 import record
+    from fortlev_catalog import PartnerAPI
+    c,oid,_=account();other,_,_=account()
+    monkeypatch.delenv("FORTLEV_ORG_ID",raising=False)
+    def unavailable(*args,**kwargs):
+        raise AssertionError("External kit must not call the Fortlev API")
+    monkeypatch.setattr(PartnerAPI,"login",unavailable)
+    assert c.get("/api/fortlev/status").json()["configured"] is False
+    selection={"power":4.96,"consume":640,"phase":1,"voltage":"220","city":"Recife - PE","surface":"group:fibro-madeira","system":"On-grid","roofType":"Fibrocimento"}
+    items=[{"id":"external-panel","name":"Painel 620 Wp","kind":"Módulo","quantity":8,"manualPrice":320},{"id":"external-inverter","name":"Inversor 5 kW","kind":"Inversor","quantity":1,"manualPrice":1400}]
+    request={"external":True,"selection":selection,"items":items}
+    res=c.post("/api/fortlev/custom-kit",json=request);assert res.status_code==200,res.text
+    kit=res.json();assert kit["price"]==3960 and kit["externalKit"] and kit["stockVerified"] is False
+    assert other.get("/api/fortlev/candidates/"+kit["id"]).status_code==404
+    assert other.post("/api/fortlev/custom-kit",json={**request,"originalId":kit["id"]}).status_code==404
+    lead=record(c,"leads",{"name":"Cliente sem integração"})
+    q={"leadId":lead,"kwp":4.96,"consumption":640,"items":[{"equipmentId":kit["id"],"quantity":1}],"commercialVersion":2,"pricingMode":"cash","systemType":"On-grid","sizingMode":"kwh","phases":"Monofásico 220 V","deliveryCity":"Recife - PE","roofType":"Fibrocimento","fortlevSurface":"group:fibro-madeira"}
+    saved=c.post("/api/v17/quotes",json=q);assert saved.status_code==201,saved.text
+    snap=c.get("/api/v17/quotes/"+saved.json()["id"]).json()
+    assert snap["items"][0]["externalKit"] and snap["items"][0]["supplier"]=="Fornecedor externo"
+    assert snap["equipmentTotal"]==3960
