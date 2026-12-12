@@ -188,7 +188,9 @@ with sync_playwright() as p:
  assert page.locator('[data-act=set-accent]').count()==0
  assert page.locator('[data-v16=favorite],.v16-favlabel').count()==0
  page.locator('[data-act=set-theme][data-value=dark]').click()
+ page.locator('[data-act=set-sidebar-theme][data-value=dark]').click()
  assert page.locator('html').get_attribute('data-theme')=='dark'
+ assert page.locator('html').get_attribute('data-sidebar-theme')=='dark'
  dark_sidebar=page.locator('#side').evaluate("(el)=>getComputedStyle(el).backgroundImage")
  page.locator('[data-act=set-theme][data-value=light]').click()
  assert page.locator('html').get_attribute('data-theme')=='light'
