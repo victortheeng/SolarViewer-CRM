@@ -1,7 +1,7 @@
 
 /* V410: flat, icon-led navigation. Scoped to the authenticated sidebar. */
 html .layout:not(.v17-collapsed) #side .side-scroll{
- padding:12px 12px 10px!important;gap:3px!important;
+ padding:12px 12px 10px!important;gap:0!important;
 }
 html .layout:not(.v17-collapsed) #side .v16-navbox{
  margin:0!important;padding:0!important;border:0!important;border-radius:9px!important;background:none!important;box-shadow:none!important;overflow:hidden;
@@ -61,3 +61,6 @@ html .layout:not(.v17-collapsed) #side .side-scroll>.sv-side-art .sv-side-art-in
 html .layout:not(.v17-collapsed) #side .side-scroll>.sv-side-art svg{max-width:174px;max-height:min(105px,calc(100% - 18px))}
 html .layout:not(.v17-collapsed) #side .side-scroll>.sv-side-art span{font-size:9px;letter-spacing:.015em;color:#aab7c7}
 @media(max-height:650px){html .layout:not(.v17-collapsed) #side .side-top:has(.sv-workspace-lockup){height:106px;min-height:106px;flex-basis:106px}html .layout:not(.v17-collapsed) #side .v16-navbox>summary{min-height:38px;padding-block:6px!important}}
+
+/* Keep spacing between navigation groups, not between navigation and the shrinking artwork. */
+html .layout:not(.v17-collapsed) #side .side-scroll>.v16-navbox+.v16-navbox{margin-top:3px!important}
