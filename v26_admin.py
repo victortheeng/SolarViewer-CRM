@@ -108,7 +108,11 @@ def install(app,g):
         m=meta(d,x)
         if m.profile:return Profile.model_validate_json(crypto().decrypt(m.profile))
         lead=g['serialize'](g['get_record'](d,x.org_id,'leads',x.lead_id))
-        return Profile(name=lead.get('name') or '',email=lead.get('email') or '',phone=lead.get('phone') or '')
+        contract=d.get(R,x.id)
+        pid=json.loads(contract.body).get('proposalId') if contract and contract.org_id==x.org_id else None
+        name=lead.get('name') or ''
+        prior=g.get('sv432_contract_prefill',lambda *args:{})(d,x.org_id,pid,name) if pid else {}
+        return Profile(name=name,email=lead.get('email') or '',phone=lead.get('phone') or '',cpf=prior.get('cpf',''))
     def docs(d,x):
         return list(d.scalars(select(Doc).options(defer(Doc.data)).where(Doc.org_id==x.org_id,Doc.case_id==x.id).order_by(Doc.created)))
     def checklist(x):
