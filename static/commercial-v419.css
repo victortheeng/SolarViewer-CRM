@@ -205,3 +205,24 @@ html .layout #side .v16-navbox[data-navgroup="0"]>summary[aria-current="page"]{b
 .modal-box:has(.sv432-lead-wide){width:min(1040px,calc(100vw - 32px));max-width:1040px}
 @media(min-width:850px){.sv432-lead-wide>.v231-form-section{grid-column:auto!important}.sv432-lead-wide{grid-template-columns:1.1fr 1fr!important;align-items:start}}
 @media(max-width:520px){.sv432-system-grid{grid-template-columns:1fr}.sv432-system-card{min-height:0;padding:10px 14px 10px 64px}.sv432-system-icon{position:absolute;left:12px;top:12px}}
+
+/* V433 — accessible visual choices, compact performance and commercial map */
+.sv433-native-choice{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%);opacity:0}
+.sv433-choice-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px;margin:2px 0 12px}
+.sv433-choice-grid .sv432-system-card{min-height:110px;width:100%;box-sizing:border-box}
+.sv433-choice-grid .sv432-system-icon{position:static}
+.sv433-performance,.sv433-recent-quotes{margin-bottom:14px}
+.sv433-bars{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(8px,4vw,28px);max-width:680px;margin:12px auto}
+.sv433-bars>div{min-width:0;display:flex;align-items:center;flex-direction:column;gap:7px}
+.sv433-bars strong{font-size:20px;font-variant-numeric:tabular-nums}
+.sv433-bar-track{width:100%;height:112px;display:flex;align-items:flex-end;justify-content:center;border-radius:9px;background:color-mix(in srgb,var(--accent,#8054c5) 6%,transparent)}
+.sv433-bar-track i{display:block;width:60%;max-width:70px;border-radius:7px 7px 0 0;background:var(--accent,#8054c5)}
+.sv433-bars small{font-weight:600}
+.sv433-proposal-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.sv433-proposal-tabs button[aria-pressed="true"]{border-color:var(--accent,#8054c5);background:color-mix(in srgb,var(--accent,#8054c5) 10%,transparent);color:var(--accent,#8054c5)}
+.sv433-map-mount[hidden],.content>[data-sv433-was-hidden][hidden]{display:none!important}
+.sv433-map-mount .v234-map-view{height:clamp(300px,47vh,520px)}
+.sv433-map-dates{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.sv433-map-dates label{flex:1;min-width:125px;font-size:12px}
+.sv433-map-dates input{width:100%}
+@media(max-width:520px){.sv433-choice-grid{grid-template-columns:1fr 1fr}.sv433-choice-grid .sv432-system-card{padding:12px;min-height:120px}.sv433-choice-grid .sv432-system-icon{position:static}.sv433-map-mount{padding:10px}.sv433-bars{gap:8px}}
