@@ -196,13 +196,23 @@ with sync_playwright() as p:
  assert page.locator('html').get_attribute('data-theme')=='light'
  assert page.locator('html').get_attribute('data-sidebar-theme')=='dark'
  assert page.locator('#side').evaluate("(el)=>getComputedStyle(el).backgroundImage")==dark_sidebar
+ page.evaluate("document.querySelector('#toast').className=''")
  page.locator('[data-act=set-sidebar-theme][data-value=light]').click()
+ assert page.locator('[data-act=set-sidebar-theme][data-value=light]').get_attribute('aria-pressed')=='true'
+ assert page.locator('[data-act=set-sidebar-theme][data-value=dark]').get_attribute('aria-pressed')=='false'
+ assert page.locator('[data-act=set-sidebar-theme].is-active').count()==1
+ assert page.locator('#toast.show.bad').count()==0
  assert page.locator('html').get_attribute('data-sidebar-theme')=='light'
  assert page.locator('#side').evaluate("(el)=>getComputedStyle(el).backgroundImage")!=dark_sidebar
  assert page.locator('#modal [data-act=close]').count()==0
  page.locator('[data-act=set-theme][data-value=dark]').click()
  assert page.locator('html').get_attribute('data-sidebar-theme')=='light'
  page.locator('[data-act=set-sidebar-theme][data-value=dark]').click()
+ assert page.locator('[data-act=set-sidebar-theme][data-value=dark]').get_attribute('aria-pressed')=='true'
+ assert page.locator('[data-act=set-sidebar-theme][data-value=light]').get_attribute('aria-pressed')=='false'
+ assert page.locator('[data-act=set-sidebar-theme].is-active').count()==1
+ assert page.locator('#toast.show.bad').count()==0
+ assert page.locator('#side').evaluate("(el)=>getComputedStyle(el).backgroundImage")==dark_sidebar
  assert page.locator('.settings-grid .sv-setting-actions').count()>0
  assert page.locator('.sv-side-art').count()==1
  assert page.locator('#side .sv-product-signature').count()==1
@@ -233,6 +243,12 @@ with sync_playwright() as p:
  assert grid_bg['size']=='22px 22px, 100% 100%',grid_bg
  assert grid_bg['repeat']=='repeat, no-repeat',grid_bg
  assert 'data:image/svg+xml' in grid_bg['image'],grid_bg
+ for texture,size,kind in [('noise','64px 64px','data:image/png'),('dots','12px 12px','data:image/svg+xml'),('lines','12px 12px','data:image/svg+xml')]:
+  page.locator('.layout').evaluate("(el,value)=>el.dataset.texture=value",texture)
+  actual=page.locator('#side').evaluate("(el)=>({size:getComputedStyle(el).backgroundSize,repeat:getComputedStyle(el).backgroundRepeat,image:getComputedStyle(el).backgroundImage})")
+  assert actual['size']==size+', 100% 100%',(texture,actual['size'])
+  assert actual['repeat']=='repeat, no-repeat',(texture,actual['repeat'])
+  assert kind in actual['image'] and 'linear-gradient' in actual['image'],texture
  page.locator('.layout').evaluate("(el,value)=>el.dataset.texture=value",old_texture)
  # V400: settings are reached from the account menu, not the sidebar.
  assert page.locator('#side [data-nav=settings]').count()==0
@@ -258,7 +274,7 @@ with sync_playwright() as p:
   assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+2"),width
   assert page.locator('.page-head [data-sv407-standalone]').count()==0
   assert page.locator('.page-head [data-sv-service-quote]').is_visible()
- page.locator('.page-head [data-sv-service-quote]').click();page.wait_for_selector('#sv-service-quote');assert page.locator('#sv-service-quote [name=name]').is_visible();assert not page.locator('#sv-service-quote [name=kwp]').count();page.locator('#modal [data-act=close]').click()
+ page.locator('.page-head [data-sv-service-quote]').click();page.wait_for_selector('#sv-service-quote');assert page.locator('#sv-service-quote [name=name]').is_visible();assert not page.locator('#sv-service-quote [name=kwp]').count();assert page.locator('[data-sv422-service]').count()==9;page.locator('[data-sv422-service]').first.check();page.locator('[data-sv422-value] [data-qty]').fill('10');page.locator('[data-sv422-value] [data-price]').fill('100');assert '1.000,00' in page.locator('[data-service-quote-total]').inner_text();page.locator('#modal .modal-head [data-act=close]').click()
  page.set_viewport_size({'width':1440,'height':1000})
 
  print('Personal pending indicator under user, read persistence and test controls removed OK',flush=True)
@@ -492,7 +508,8 @@ with sync_playwright() as p:
  page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.dashboard-grid')
  for width in (320,360,390,412,540,541,650,768,900,1000):
   page.set_viewport_size({'width':width,'height':850})
-  selectors=['.mobile-menu','.top-search','.br-time','.logged.sv356-user']+(['.sv359-mobile-brand'] if width<=540 else ['.br-flag'])
+  selectors=['.mobile-menu','.top-search','.br-time','.logged.sv356-user']+(['.sv359-mobile-brand'] if width<=540 else [])
+  assert page.locator('.topbar .br-flag').count()==0
   for selector in selectors:
    assert page.locator('.topbar '+selector).is_visible(),(width,selector)
   assert page.locator('.topbar .sv-account-trigger .sv-account-avatar').is_visible(),width
@@ -609,6 +626,9 @@ with sync_playwright() as p:
   seller_page.evaluate("p=>location.hash='/'+p",blocked)
   seller_page.wait_for_function("location.hash==='#/dashboard' && !!document.querySelector('.sv-nova-hero')")
   assert not seller_page.locator('.side [data-nav='+blocked+']').count(),blocked
+ seller_page.evaluate("location.hash='/proposals'");seller_page.wait_for_selector('[data-v18=new-quote]');assert seller_page.locator('.sv-qfin-list').count()==0
+ seller_page.locator('[data-v18=new-quote]').click();seller_page.wait_for_selector('#v17-quote');assert seller_page.locator('.sv419-manual').count()==0
+ seller_page.locator('#modal .modal-head [data-act=close]').click()
  seller_page.locator('.sv-account-trigger').click()
  assert seller_page.locator('#sv-account-menu [data-sv-account-action=settings]').count()==0
  seller_page.close()
@@ -664,6 +684,15 @@ with sync_playwright() as p:
   branded.wait_for_selector('[data-act=set-theme][data-value='+mode+']')
   branded.locator('[data-act=set-theme][data-value='+mode+']').click()
   assert branded.locator('html').get_attribute('data-theme')==mode
+  branded.locator('[data-act=set-sidebar-theme][data-value='+mode+']').click()
+  assert branded.locator('html').get_attribute('data-sidebar-theme')==mode
+  assert branded.locator('#toast.show.bad').count()==0
+  assert branded.locator('[data-act=set-sidebar-theme].is-active').count()==1
+  assert branded.locator('#side').evaluate("el=>getComputedStyle(el).backgroundRepeat.split(',').at(-1).trim()")=='no-repeat'
+  assert branded.locator('#side').evaluate("el=>getComputedStyle(el).backgroundImage.includes('linear-gradient')")
+  assert branded.locator('#side').evaluate("el=>getComputedStyle(el).backgroundSize.split(',').at(-1).trim()")=='100% 100%'
+  assert branded.locator('.topbar .br-flag').count()==0
+  assert branded.locator('.topbar .sv-account-trigger').evaluate("el=>getComputedStyle(el).borderTopColor!==getComputedStyle(el).backgroundColor")
   branded.evaluate("location.hash='/proposals'")
   branded.wait_for_selector('.page-head [data-sv-service-quote]')
   branded.locator('.page-head [data-sv-service-quote]').click();branded.wait_for_selector('#sv-service-quote')

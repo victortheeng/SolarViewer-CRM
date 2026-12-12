@@ -19,10 +19,15 @@ class Item(BaseModel):
 class ServiceLine(BaseModel):
     name:str=Field(min_length=1,max_length=150)
     quantity:int=Field(gt=0,le=10000)
+class ExternalServiceLine(ServiceLine):
+    saleUnitPrice:float|None=Field(default=None,ge=0,le=1e8,allow_inf_nan=False)
+    unit:str=Field(default='serviço',pattern='^(projeto|placa|serviço|visita|unidade)$')
 class ExternalServiceQuote(BaseModel):
     name:str=Field(min_length=1,max_length=160)
     company:str=Field(default='',max_length=160)
-    services:list[ServiceLine]=Field(min_length=1,max_length=30)
+    city:str=Field(default='',max_length=140)
+    services:list[ExternalServiceLine]=Field(min_length=1,max_length=30)
+    materials:list[ExternalServiceLine]=Field(default_factory=list,max_length=30)
     paymentTerms:str=Field(default='',max_length=500)
     notes:str=Field(default='',max_length=1000)
 
@@ -232,7 +237,7 @@ def install(app,g):
         if existing and existing.org_id==p.org_id:return existing.content
         from branded_pdf import proposal_document
         data=json.loads(p.body);snap=snapshot(d,p.org_id,p.id)
-        client={'name':data.get('clientName',''),'phone':data.get('recipientPhone','')} if data.get('externalService') else json.loads(get(d,p.org_id,'leads',data['leadId']).body)
+        client={'name':data.get('clientName',''),'phone':data.get('recipientPhone',''),'city':data.get('recipientCity','')} if data.get('externalService') else json.loads(get(d,p.org_id,'leads',data['leadId']).body)
         org=d.get(g['Org'],p.org_id)
         a=d.get(Activity,p.id);expiry=a.expires if a else p.created+timedelta(days=10)
         template=g['sv_default_template'](d,p.org_id) if auto_template and not data.get('externalService') else None
@@ -410,13 +415,24 @@ def install(app,g):
         d,u,_=c;role(u,{'owner','admin','manager','seller'});g['write_kind']('proposals',u)
         name=' '.join(body.name.split())
         if not name:raise HTTPException(422,'Informe o nome do destinatário.')
-        services=service_lines(g['sv_proposal_policy'](d,u.org_id),body.services)
-        total=sum((cent(s['total']) for s in services),Decimal(0))
+        policy=g['sv_proposal_policy'](d,u.org_id)
+        def quoted_lines(lines):
+            result=[]
+            for item in lines:
+                if item.saleUnitPrice is None:
+                    result.extend(service_lines(policy,[item]));continue
+                label=' '.join(item.name.split())
+                if not label:raise HTTPException(422,'Informe a descrição do item.')
+                price=cent(item.saleUnitPrice)
+                result.append({'name':label,'unit':item.unit,'quantity':item.quantity,'saleUnitPrice':float(price),'total':float(price*item.quantity)})
+            return result
+        services=quoted_lines(body.services);materials=quoted_lines(body.materials)
+        total=sum((cent(s['total']) for s in services+materials),Decimal(0))
         if total<=0 or total>Decimal('1000000000'):raise HTTPException(422,'Valor total inválido.')
         company=' '.join(body.company.split())
-        p={'externalService':True,'proposalType':'services','recipientName':name,'recipientCompany':company,'clientName':name+(' — '+company if company else ''),'sellerName':u.name,'sellerUserId':u.id,'leadId':None,'kwp':0,'panels':0,'consumption':0,'price':float(total),'serviceTotal':float(total),'serviceCostPending':True,'status':'Rascunho','paymentTerms':body.paymentTerms.strip(),'notes':body.notes.strip()}
+        p={'externalService':True,'proposalType':'services','recipientName':name,'recipientCompany':company,'recipientCity':body.city.strip(),'clientName':name+(' — '+company if company else ''),'sellerName':u.name,'sellerUserId':u.id,'leadId':None,'kwp':0,'panels':0,'consumption':0,'price':float(total),'serviceTotal':float(total),'serviceCostPending':True,'status':'Rascunho','paymentTerms':body.paymentTerms.strip(),'notes':body.notes.strip()}
         row=Record(org_id=u.org_id,kind='proposals',body=json.dumps(p,ensure_ascii=False));d.add(row);d.flush();init_validity(d,row)
-        snap={**p,'id':row.id,'items':[],'services':services,'equipmentTotal':0,'quotedAt':utc().isoformat()+'Z'}
+        snap={**p,'id':row.id,'items':[],'services':services,'materials':materials,'equipmentTotal':0,'quotedAt':utc().isoformat()+'Z'}
         d.add(Snapshot(id=row.id,org_id=u.org_id,body=json.dumps(snap,ensure_ascii=False)));d.flush()
         path=external_pdf_link(d,u,row)
         audit(d,u,u.org_id,'quote.external_service',{'id':row.id});d.commit()
@@ -483,6 +499,7 @@ def install(app,g):
             g['write_kind']('proposals',u)
             if not body.quickClient or body.leadId or body.revisesId or body.commercialVersion!=2 or body.services or len(body.items)!=1 or not body.items[0].equipmentId.startswith('ftk-') or body.items[0].quantity!=1:
                 raise HTTPException(422,'Proposta solar avulsa requer destinatário e um kit oficial, sem vínculo com lead.')
+        if u.role!='owner' and any(not i.equipmentId.startswith('ftk-') for i in body.items):raise HTTPException(403,'Montagem manual de kits exclusiva do proprietário.')
         services=service_lines(policy,body.services);service_only=not body.items and bool(services)
         if not body.items and not services:raise HTTPException(422,'Selecione equipamentos ou serviços.')
         if not service_only and body.kwp<=0:raise HTTPException(422,'Informe a potência do sistema.')
@@ -728,6 +745,7 @@ def install(app,g):
     def price_preview(b:PricePreview,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager','seller'})
         if b.discountPct and not g['sv351_can_cost'](u):raise HTTPException(403,'Desconto depende de aprovação.')
+        if u.role!='owner' and any(not i.equipmentId.startswith('ftk-') for i in b.items):raise HTTPException(403,'Montagem manual de kits exclusiva do proprietário.')
         services=service_lines(g['sv_proposal_policy'](d,u.org_id),b.services);service_only=not b.items and bool(services)
         if not b.items and not services:raise HTTPException(422,'Selecione equipamentos ou serviços.')
         total=Decimal(0);quantities={};panels=0

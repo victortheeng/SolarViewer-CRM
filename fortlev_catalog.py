@@ -722,7 +722,9 @@ def install(app,g):
         finally:KIT_DEADLINE.reset(token)
     def generate_impl(body,c):
         from proposal_policy import allowed_brand
-        d,u,_=c;g["req_role"](u,roles);a=client(d,u)
+        d,u,_=c;g["req_role"](u,roles)
+        if body.panelCount is not None and u.role!='owner':raise HTTPException(403,'Seleção manual de quantidade exclusiva do proprietário.')
+        a=client(d,u)
         policy=g['sv_proposal_policy'](d,u.org_id)
         if body.system!="On-grid":raise HTTPException(422,"O gerador Fortlev ainda não documenta seleção de híbrido/off-grid. Não será sugerido kit incompatível.")
         city_id,city_center=resolve_city(a,u.org_id,body.city)

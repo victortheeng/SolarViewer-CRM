@@ -51,8 +51,15 @@ def test_team_isolation_and_costs():
     assert 'marginPct' not in seller.get('/api/v23/quote-rules').json()
     assert 'logisticsCost' not in seller.get('/api/v23/quote-rules').json()
     assert 'logisticsCost' not in manager.get('/api/v23/quote-rules').json()
-    assert 'price' in seller.post('/api/v17/price-preview',json={'items':[{'equipmentId':iid,'quantity':1}]}).json()
-    quote={'leadId':aid,'kwp':.6,'items':[{'equipmentId':iid,'quantity':1}],'commercialVersion':2,'pricingMode':'cash','phases':'Monofásico 220 V','roofType':'Laje','discountPct':1}
+    assert seller.post('/api/v17/price-preview',json={'items':[{'equipmentId':iid,'quantity':1}]}).status_code==403
+    # Use a stored supplier candidate, not a manual component, for the seller workflow.
+    import json,time
+    kid='ftk-'+uuid.uuid4().hex
+    candidate={'id':kid,'fortlevReference':'TEST-KIT-600','name':'Kit oficial teste','module':'Módulo 600 Wp','inverter':'Microinversor 600 W','kind':'Kit','price':500,'stock':1,'power':600,'panels':1,'expiresAt':time.time()+900,'selection':{'power':.6,'phase':1,'voltage':'220','system':'On-grid','city':'Recife','surface':None},'components':[{'name':'Módulo 600 Wp','kind':'Módulo','quantity':1,'power':600},{'name':'Microinversor 600 W','kind':'Inversor','quantity':1,'power':600}]}
+    with server.SessionLocal() as d:
+        d.execute(server.Base.metadata.tables['fortlev_quote_candidate'].insert().values(id=kid,org_id=oid,body=json.dumps(candidate)));d.commit()
+    assert 'price' in seller.post('/api/v17/price-preview',json={'items':[{'equipmentId':kid,'quantity':1}]}).json()
+    quote={'leadId':aid,'kwp':.6,'items':[{'equipmentId':kid,'quantity':1}],'commercialVersion':2,'pricingMode':'cash','phases':'Monofásico 220 V','roofType':'Laje','deliveryCity':'Recife','sizingMode':'kwp','systemType':'On-grid','discountPct':1}
     assert seller.post('/api/v17/quotes',json=quote).status_code==403
     quote['discountPct']=0
     created=seller.post('/api/v17/quotes',json=quote)
