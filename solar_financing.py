@@ -74,6 +74,14 @@ def install(app,g):
             out['applicants']=a if u.role in reviewers else [{'cpf':'***.***.***-'+p['cpf'][-2:]} for p in a]
         elif u.role not in reviewers:out.pop('notes',None)
         return out
+    def contract_prefill(d,oid,pid,client_name):
+        row=d.scalar(select(Case).where(Case.id==pid,Case.org_id==oid))
+        if not row:return {}
+        x=json.loads(row.body)
+        if x.get('status')!='Aprovado' or ' '.join(x.get('approvedName','').casefold().split())!=' '.join(client_name.casefold().split()):return {}
+        a=people(row)[x['approvedIndex']]
+        return {'cpf':a['cpf'],'birthDate':a.get('birthDate','')}
+    g['sv432_contract_prefill']=contract_prefill
     @app.get('/api/solar-financing')
     def queue(c=Depends(ctx)):
         d,u,_=c;role(u,reviewers)
