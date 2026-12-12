@@ -471,9 +471,13 @@ class CustomKitLine(BaseModel):
     quantity:int=Field(ge=1,le=10000)
     manualPrice:float|None=Field(default=None,gt=0,le=10000000)
     overridePrice:float|None=Field(default=None,gt=0,le=10000000)
+    name:str|None=Field(default=None,min_length=1,max_length=200)
+    kind:str|None=Field(default=None,pattern='^(Módulo|Inversor|Microinversor|Estrutura|Acessório|Bateria)$')
+    power:float|None=Field(default=None,gt=0,le=1000000)
 
 class CustomKitRequest(BaseModel):
     originalId:str=Field(default='',max_length=150)
+    external:bool=False
     selection:KitRequest
     items:list[CustomKitLine]=Field(min_length=1,max_length=150)
     freight:float|None=Field(default=None,ge=0,le=10000000)
@@ -763,17 +767,19 @@ def install(app,g):
 
     @app.get("/api/fortlev/custom-catalog")
     def custom_catalogue(city:str,c=Depends(ctx)):
-        d,u,_=c;g["req_role"](u,{"owner","admin"})
+        d,u,_=c;g["req_role"](u,roles)
         products,_,_=custom_catalog(d,u,city)
-        return products
+        return products if g["sv351_can_cost"](u) else g["sv351_redact"](products,True)
 
     @app.post("/api/fortlev/custom-kit")
     def custom_kit(body:CustomKitRequest,c=Depends(ctx)):
         from proposal_policy import allowed_brand,brand_category
         from decimal import Decimal
         from v17 import cent
-        d,u,_=c;g["req_role"](u,{"owner","admin"})
-        if u.role=="admin" and not body.originalId:raise HTTPException(403,"Montagem do zero exclusiva do proprietário.")
+        d,u,_=c;g["req_role"](u,roles)
+        privileged=g["sv351_can_cost"](u)
+        if not privileged and (not body.originalId or body.freight is not None or any(x.manualPrice is not None or x.overridePrice is not None or x.name is not None or x.kind is not None or x.power is not None for x in body.items)):
+            raise HTTPException(403,"Somente proprietário e administrador podem montar do zero ou informar custos e equipamentos livres.")
         selection=body.selection
         if selection.system!="On-grid":raise HTTPException(422,"Montagem personalizada disponível para sistemas on-grid.")
         original={}
@@ -781,7 +787,9 @@ def install(app,g):
             row=d.get(Candidate,body.originalId)
             if not row or row.org_id!=u.org_id:raise HTTPException(404,"Kit original não encontrado.")
             original=json.loads(row.body)
-        products,a,center=custom_catalog(d,u,selection.city)
+        external=body.external or bool(original.get('externalKit'))
+        if not privileged and external!=bool(original.get('externalKit')):raise HTTPException(403,'Origem do kit não pode ser alterada.')
+        products,a,center=([],None,None) if external else custom_catalog(d,u,selection.city)
         catalog={p['externalId']:p for p in products}
         previous={str(p['id']):p for p in original.get('components',[])}
         seen=set();components=[];total=Decimal(0);stock_verified=bool(products) and all(p.get('regionalConfirmed') for p in products)
@@ -789,6 +797,26 @@ def install(app,g):
             if line.id in seen:raise HTTPException(422,"Equipamentos duplicados. Some as quantidades.")
             seen.add(line.id)
             old=previous.get(line.id,{})
+            if external:
+                if not old and not privileged:raise HTTPException(403,"Adição de equipamento livre exclusiva do proprietário e administrador.")
+                if not privileged or not line.name:
+                    if not old:raise HTTPException(422,"Informe nome, tipo e valor do equipamento.")
+                    comp={**old,"quantity":line.quantity}
+                    price=old.get("unitPrice")
+                    if privileged and line.overridePrice is not None:price=line.overridePrice;comp.update(priceSource="override",priceChangedBy=u.id)
+                else:
+                    name=line.name.strip()
+                    if not name or not line.kind:raise HTTPException(422,"Informe nome e tipo do equipamento.")
+                    comp={"id":line.id,"name":name,"kind":line.kind,"quantity":line.quantity,"power":line.power,"priceSource":"manual","priceChangedBy":u.id}
+                    if brand_category(comp) in ("module","inverter","micro"):
+                        comp["power"]=component_watts(comp)
+                        if not comp["power"]:raise HTTPException(422,"Informe a potência nominal de "+name)
+                    price=line.overridePrice if line.overridePrice is not None else line.manualPrice
+                if price is None:raise HTTPException(422,"Valor unitário não informado.")
+                comp["unitPrice"]=float(cent(price))
+                if not allowed_brand(comp,g['sv_proposal_policy'](d,u.org_id).excludedBrands):raise HTTPException(422,"Marca não autorizada.")
+                components.append(comp);total+=cent(price)*line.quantity;stock_verified=False
+                continue
             p=catalog.get(line.id)
             if p is None:
                 # An original, still-valid line can be retained/reduced even when
@@ -803,7 +831,7 @@ def install(app,g):
                 if line.quantity>old.get('quantity',0) or original.get('expiresAt',0)<time.time() or original.get('selection',{}).get('city')!=selection.city:raise HTTPException(422,"Estoque não confirmado para a quantidade de "+p['name'])
                 stock_verified=False
             catalog_price=p.get('price')
-            price=line.overridePrice if line.overridePrice is not None else catalog_price
+            price=line.overridePrice if line.overridePrice is not None else (old.get('unitPrice') if old.get('priceSource')=='override' else catalog_price)
             if price is None:
                 price=line.manualPrice if line.manualPrice is not None else old.get('unitPrice')
                 if price is None:raise HTTPException(422,"Informe o preço unitário cotado de "+p['name'])
@@ -811,6 +839,7 @@ def install(app,g):
             comp={**old,**{k:v for k,v in p.items() if v not in (None,"",[],{})}}
             comp.update(id=line.id,quantity=line.quantity,unitPrice=float(cent(price)),catalogUnitPrice=catalog_price,priceSource='override' if line.overridePrice is not None else ('manual' if catalog_price is None else 'catalog'))
             if line.overridePrice is not None:comp['priceChangedBy']=u.id
+            elif old.get('priceSource')=='override' and old.get('unitPrice') is not None:comp.update(priceSource='override',priceChangedBy=old.get('priceChangedBy'))
             else:comp.pop('priceChangedBy',None)
             comp.pop('price',None)
             if not allowed_brand(comp,g['sv_proposal_policy'](d,u.org_id).excludedBrands):raise HTTPException(422,"Marca não autorizada.")
@@ -825,22 +854,22 @@ def install(app,g):
         if kit_dc_screen(kit,policy.maxOverloadPct)=='exceeds':raise HTTPException(422,"Overload acima do limite configurado ou da potência FV admitida pelo fabricante. Confira os módulos e o inversor.")
         if not kit_electrical_compatible(kit,selection.phase,selection.voltage,policy.maxOverloadPct) or kit_dc_screen(kit,policy.maxOverloadPct)!='ok':raise HTTPException(422,"Equipamentos incompatíveis com a ligação elétrica ou dados técnicos insuficientes. Confira fase, tensão e ficha técnica.")
         group=selection.surface if selection.surface in ROOF_GROUPS else None
-        surfaces=eligible_surfaces(a,u.org_id,center) if selection.surface else []
+        surfaces=eligible_surfaces(a,u.org_id,center) if selection.surface and not external else []
         choices=group_surfaces(surfaces,group,center) if group else [x for x in surfaces if ident(x)==selection.surface]
-        if selection.surface and not any(surface_module_compatible(x,kit) for x in choices):raise HTTPException(422,"Módulos incompatíveis com a estrutura selecionada.")
+        if selection.surface and not external and not any(surface_module_compatible(x,kit) for x in choices):raise HTTPException(422,"Módulos incompatíveis com a estrutura selecionada.")
         # Preserve the supplier's original freight; do not require a manual estimate.
         # Legacy clients can still provide a freight value for a new kit.
         freight=original.get('freight') if original else body.freight
         freight=freight if freight is not None else 0
         if power>1000000:raise HTTPException(422,"Potência acima do limite de 1.000 kWp.")
         panels=sum(p['quantity'] for p in modules)
-        kit.update(id='ftk-'+uuid.uuid4().hex,name='Kit personalizado • '+str(round(power/1000,3))+' kWp',kind='Kit fotovoltaico',supplier='Fortlev Solar',source='fortlev-kit',customKit=True,stock=1,stockVerified=stock_verified,regionalConfirmed=bool(products) and all(p.get('regionalConfirmed') for p in products),price=float(total+cent(freight)),freight=float(cent(freight)),panels=panels,module=', '.join(p['name'] for p in modules),inverter=', '.join(p['name'] for p in inverters),fortlevReference='',selection=selection.model_dump(),expiresAt=time.time()+900,dcSizingStatus='ok',maxOverloadPct=policy.maxOverloadPct,roofGroup=group,generationWarning=not kit_meets_consumption(kit,selection.consume))
+        kit.update(id='ftk-'+uuid.uuid4().hex,name='Kit personalizado • '+str(round(power/1000,3))+' kWp',kind='Kit fotovoltaico',supplier='Fornecedor externo' if external else 'Fortlev Solar',source='fortlev-kit',customKit=True,externalKit=external,stock=1,stockVerified=stock_verified,regionalConfirmed=bool(products) and all(p.get('regionalConfirmed') for p in products),price=float(total+cent(freight)),freight=float(cent(freight)),panels=panels,module=', '.join(p['name'] for p in modules),inverter=', '.join(p['name'] for p in inverters),fortlevReference='',selection=selection.model_dump(),expiresAt=time.time()+900,dcSizingStatus='ok',maxOverloadPct=policy.maxOverloadPct,roofGroup=group,generationWarning=not kit_meets_consumption(kit,selection.consume))
         from v17 import commercial_cash_totals
         rules=g['v236_quote_rules'](d,u.org_id);commission=g['v23_prefs'](d,u.org_id).commissionPct
         _,sale,*_=commercial_cash_totals(cent(kit['price']),panels,selection.roofType,rules,commission,Decimal(0),False,0)
         kit['salePrice']=float(sale)
         d.add(Candidate(id=kit['id'],org_id=u.org_id,body=json.dumps(kit,ensure_ascii=False)));d.commit()
-        return kit
+        return kit if privileged else g['sv351_redact'](kit,True)
 
     @app.post("/api/fortlev/kits")
     def generate(body:KitRequest,c=Depends(ctx)):
@@ -850,7 +879,7 @@ def install(app,g):
     def generate_impl(body,c):
         from proposal_policy import allowed_brand
         d,u,_=c;g["req_role"](u,roles)
-        if (body.panelCount is not None or body.moduleQuery or body.inverterQuery) and u.role!='owner':raise HTTPException(403,'Seleção manual de quantidade exclusiva do proprietário.')
+        if (body.panelCount is not None or body.moduleQuery or body.inverterQuery) and not g['sv351_can_cost'](u):raise HTTPException(403,'Seleção manual de quantidade exclusiva do proprietário e administrador.')
         a=client(d,u)
         policy=g['sv_proposal_policy'](d,u.org_id)
         if body.system!="On-grid":raise HTTPException(422,"O gerador Fortlev ainda não documenta seleção de híbrido/off-grid. Não será sugerido kit incompatível.")
