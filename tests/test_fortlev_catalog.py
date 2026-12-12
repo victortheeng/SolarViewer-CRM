@@ -843,8 +843,9 @@ def test_custom_kit_individual_prices_and_smaller_generation(monkeypatch):
     monkeypatch.setattr(PartnerAPI,"login",login)
     module={"id":"mod","name":"Painel 620 Wp","family":"module","tech_data":{"stc":{"p_max":620}},"erp_infos":[{"distribution_center":"center","single_price":450,"available_to_reserve":20,"is_active":True}]}
     inv={"id":"inv","name":"Inversor 5 kW","family":"inverter","tech_data":{"output":{"nominal_power":5000,"ac_phases":[1],"ac_nominal_voltages":[220]}},"erp_infos":[{"distribution_center":"center","single_price":1500,"available_to_reserve":5,"is_active":True}]}
+    larger={**inv,"id":"inv6","name":"Inversor 6 kW","tech_data":{"output":{"nominal_power":6000,"ac_phases":[1],"ac_nominal_voltages":[220]}},"erp_infos":[{"distribution_center":"center","single_price":1800,"available_to_reserve":5,"is_active":True}]}
     def pages(self,path,params=None):
-        return {"/brazilian-city/":[{"id":"city","name":"Recife","state_abbreviation":"PE","distribution_center":{"id":"center"}}],"/component/":[module,inv],"/order/single/list-products":[],"/surface/":[{"id":"roof","name":"Cerâmico","is_active":True}]}.get(path,[])
+        return {"/brazilian-city/":[{"id":"city","name":"Recife","state_abbreviation":"PE","distribution_center":{"id":"center"}}],"/component/":[module,inv,larger],"/order/single/list-products":[],"/surface/":[{"id":"roof","name":"Cerâmico","is_active":True}]}.get(path,[])
     monkeypatch.setattr(PartnerAPI,"pages",pages)
     selection={"power":5.58,"consume":720,"phase":1,"voltage":"220","city":"Recife - PE","surface":"","system":"On-grid","roofType":"Cerâmico"}
     lines=[{"id":"mod","quantity":8,"manualPrice":1},{"id":"inv","quantity":1}]
@@ -864,3 +865,18 @@ def test_custom_kit_individual_prices_and_smaller_generation(monkeypatch):
     saved=c.get("/api/v17/quotes/"+res.json()["id"]).json()
     assert saved["panels"]==8 and saved["kwp"]==4.96 and saved["equipmentTotal"]==5200
     assert saved["items"][0]["customKit"] and saved["consumption"]==720
+
+    # The customer's exact case: start with ten modules, then keep eight and
+    # replace the inverter with a larger model without generating a new official kit.
+    original=c.post("/api/fortlev/custom-kit",json={**req,"items":[{"id":"mod","quantity":10},{"id":"inv","quantity":1}]}).json()
+    assert original["panels"]==10
+    res=c.post("/api/fortlev/custom-kit",json={**req,"originalId":original["id"],"items":[{"id":"mod","quantity":8},{"id":"inv6","quantity":1}]})
+    assert res.status_code==200,res.text
+    edited=res.json()
+    assert edited["panels"]==8 and edited["power"]==4960 and edited["price"]==5500
+    assert [(x["id"],x["quantity"]) for x in edited["components"]]==[("mod",8),("inv6",1)]
+    assert edited["generationWarning"] and edited["customKit"]
+    res=c.post("/api/v17/quotes",json={**q,"items":[{"equipmentId":edited["id"],"quantity":1}]})
+    assert res.status_code==201,res.text
+    saved=c.get("/api/v17/quotes/"+res.json()["id"]).json()
+    assert saved["panels"]==8 and saved["kwp"]==4.96 and saved["equipmentTotal"]==5500
