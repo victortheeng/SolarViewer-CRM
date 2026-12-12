@@ -1859,7 +1859,7 @@ document.addEventListener('input',e=>{
  f.querySelector('.sv-sidebar-preview').style.backgroundImage=svSidebarGradient(v);
  if(e.target.name.startsWith('crmSidebar'))f.elements.mode.value='custom';
 });
-function svTextureOptions(selected){return [['noise','Grão fino'],['grid','Grade fina'],['dots','Pontos'],['lines','Linhas diagonais'],['none','Sem textura']].map(([v,label])=>'<label class="sv-texture-choice"><input type="radio" name="crmTexture" value="'+v+'" '+(selected===v?'checked':'')+'><span class="sv-texture-sample" data-sample="'+v+'"></span><span>'+label+'</span></label>').join('')}
+function svTextureOptions(selected){return [['noise','Grão fino'],['grid','Grade fina'],['dots','Trama diagonal'],['lines','Linhas diagonais'],['none','Sem textura']].map(([v,label])=>'<label class="sv-texture-choice"><input type="radio" name="crmTexture" value="'+v+'" '+(selected===v?'checked':'')+'><span class="sv-texture-sample" data-sample="'+v+'"></span><span>'+label+'</span></label>').join('')}
 function svCompactSettings(){
  const grid=$('.settings-grid');if(!grid)return;
  for(const section of Array.from(grid.children)){

@@ -60,3 +60,25 @@ def test_seller_cannot_read_write_export_or_search_operations():
         assert c.post('/api/r/leads',json={'data':{'name':'Lead comercial'}}).status_code==201
         for path in ['/api/r/proposals','/api/r/appointments','/api/v17/catalog','/api/prospect']:
             assert c.get(path).status_code==200,path
+
+def test_seller_manual_kit_and_financial_fields_are_blocked():
+    owner,oid,_=account()
+    email=uuid.uuid4().hex+'@example.com';password='Teste-perfil-2026!'
+    assert owner.post('/api/team',json={'name':'Vendedor kit','email':email,'password':password,'role':'seller'}).status_code==201
+    with TestClient(server.app) as c:
+        r=c.post('/api/auth/login',json={'email':email,'password':password});assert r.status_code==200
+        c.headers['x-csrf-token']=r.json()['csrf']
+        items=[{'equipmentId':'manual-test','quantity':1}]
+        assert c.post('/api/v17/price-preview',json={'items':items}).status_code==403
+        assert c.post('/api/v17/quotes',json={'kwp':3,'items':items,'commercialVersion':2}).status_code==403
+        assert c.post('/api/fortlev/kits',json={'power':4.96,'phase':2,'voltage':'220','system':'On-grid','comparison':True,'panelCount':8}).status_code==403
+    from commercial_access import redact
+    assert redact({'price':100,'margin':10,'marginPct':10,'profit':10,'costBreakdown':{}})=={'price':100}
+
+def test_service_proposal_uses_quote_prices_without_catalog_setup():
+    c,_,_=account()
+    r=c.post('/api/v17/service-proposals',json={'name':'Cliente serviço','city':'Recife','services':[{'name':'Limpeza de placas','unit':'placa','quantity':10,'saleUnitPrice':50}],'materials':[{'name':'Conector','unit':'unidade','quantity':2,'saleUnitPrice':15}]})
+    assert r.status_code==201,r.text
+    assert r.json()['price']==530
+    q=c.get('/api/v17/quotes/'+r.json()['id']).json()
+    assert q['services'][0]['saleUnitPrice']==50 and q['materials'][0]['total']==30

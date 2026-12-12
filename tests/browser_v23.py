@@ -243,6 +243,12 @@ with sync_playwright() as p:
  assert grid_bg['size']=='22px 22px, 100% 100%',grid_bg
  assert grid_bg['repeat']=='repeat, no-repeat',grid_bg
  assert 'data:image/svg+xml' in grid_bg['image'],grid_bg
+ for texture,size,kind in [('noise','64px 64px','data:image/png'),('dots','12px 12px','data:image/svg+xml'),('lines','12px 12px','data:image/svg+xml')]:
+  page.locator('.layout').evaluate("(el,value)=>el.dataset.texture=value",texture)
+  actual=page.locator('#side').evaluate("(el)=>({size:getComputedStyle(el).backgroundSize,repeat:getComputedStyle(el).backgroundRepeat,image:getComputedStyle(el).backgroundImage})")
+  assert actual['size']==size+', 100% 100%',(texture,actual['size'])
+  assert actual['repeat']=='repeat, no-repeat',(texture,actual['repeat'])
+  assert kind in actual['image'] and 'linear-gradient' in actual['image'],texture
  page.locator('.layout').evaluate("(el,value)=>el.dataset.texture=value",old_texture)
  # V400: settings are reached from the account menu, not the sidebar.
  assert page.locator('#side [data-nav=settings]').count()==0
