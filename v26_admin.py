@@ -74,6 +74,9 @@ def install(app,g):
         __tablename__='sv433_power_templates'
         org_id=Column(String,primary_key=True)
         name=Column(String,nullable=False);data=Column(LargeBinary,nullable=False);variables=Column(Text,nullable=False)
+    class PowerAttorney(Base):
+        __tablename__='sv434_power_attorneys'
+        id=Column(String,primary_key=True);org_id=Column(String,nullable=False);body=Column(LargeBinary,nullable=False)
     class PowerDocument(Base):
         __tablename__='sv433_power_documents'
         id=Column(String,primary_key=True);org_id=Column(String,nullable=False,index=True);lead_id=Column(String,nullable=True,index=True)
@@ -828,7 +831,21 @@ def install(app,g):
         modelMode:str=Field(default='custom',pattern='^(standard|custom)$')
         leadId:str=Field(default='',max_length=100)
         fields:dict[str,str]=Field(default_factory=dict,max_length=30)
+    class AttorneyInput(BaseModel):
+        name:str=Field(min_length=2,max_length=160)
+        document:str=Field(min_length=11,max_length=24)
+        address:str=Field(min_length=5,max_length=500)
     def power_role(u):role(u,managers)
+    def attorneys(d,oid):
+        return [{'id':r.id,**json.loads(crypto().decrypt(r.body))} for r in d.scalars(select(PowerAttorney).where(PowerAttorney.org_id==oid).limit(200))]
+    @app.post('/api/sv26/power-attorneys',status_code=201)
+    def create_attorney(b:AttorneyInput,c=Depends(ctx)):
+        d,u,_=c;power_role(u)
+        vals={k:v.strip() for k,v in b.model_dump().items()}
+        if len(re.sub(r'\D','',vals['document'])) not in (11,14):raise HTTPException(422,'Informe CPF ou CNPJ do procurador.')
+        if not vals['name'] or not vals['address']:raise HTTPException(422,'Informe nome e endereço.')
+        x=PowerAttorney(id=secrets.token_hex(16),org_id=u.org_id,body=crypto().encrypt(json.dumps(vals,ensure_ascii=False).encode()))
+        d.add(x);audit(d,u,u.org_id,'power.attorney_created',{'id':x.id});d.commit();return {'id':x.id,**vals}
     def power_model(d,oid):
         model=d.get(PowerTemplate,oid)
         return {'name':model.name,'variables':json.loads(model.variables)} if model else None
@@ -843,14 +860,22 @@ def install(app,g):
     def power_view(row,detail=False):
         fields=power_values(row)
         out={'id':row.id,'leadId':row.lead_id,'name':fields.get('nome',''),'status':row.status,'created':row.created.isoformat()+'Z','updated':row.updated.isoformat()+'Z','signed':bool(row.signed_pdf)}
-        if detail:out['fields']=fields
+        if detail:out['fields']={k:v for k,v in fields.items() if k!='_modelMode'};out['modelMode']=fields.get('_modelMode','custom')
         return out
     @app.get('/api/sv26/powers')
-    def list_powers(c=Depends(ctx)):
+    def list_powers(q:str='',c=Depends(ctx)):
         d,u,_=c;power_role(u)
         visible=g['sv351_visible_lead_ids'](d,u.org_id) if u.role!='administrative' else None
         rows=d.scalars(select(PowerDocument).where(PowerDocument.org_id==u.org_id).order_by(PowerDocument.updated.desc()).limit(1000))
-        return {'items':[power_view(x) for x in rows if visible is None or not x.lead_id or x.lead_id in visible],'template':power_model(d,u.org_id),'signatureConfigured':bool(click_config(d,u.org_id).get('token')),'companyName':click_config(d,u.org_id).get('company_legal_name','')}
+        needle=q.strip().casefold()[:100];digits=re.sub(r'\D','',needle)
+        items=[]
+        for x in rows:
+            if visible is not None and x.lead_id and x.lead_id not in visible:continue
+            if needle:
+                fields=power_values(x)
+                if needle not in (fields.get('nome','')+' '+x.id).casefold() and not (len(digits)>=4 and digits in re.sub(r'\D','',fields.get('cpf',''))):continue
+            items.append(power_view(x))
+        return {'items':items,'template':power_model(d,u.org_id),'signatureConfigured':bool(click_config(d,u.org_id).get('token')),'companyName':click_config(d,u.org_id).get('company_legal_name',''),'attorneys':attorneys(d,u.org_id)}
     @app.get('/api/sv26/power-leads')
     def power_leads(q:str='',c=Depends(ctx)):
         d,u,_=c;power_role(u);needle=q.strip().casefold()[:100]
@@ -859,7 +884,7 @@ def install(app,g):
         for r in d.scalars(select(R).where(R.org_id==u.org_id,R.kind=='leads').order_by(R.updated.desc()).execution_options(yield_per=250)):
             x=g['serialize'](r)
             if needle not in (str(x.get('name',''))+' '+r.id).casefold():continue
-            out.append({'id':r.id,'nome':str(x.get('name') or ''),'email':str(x.get('email') or ''),'telefone':str(x.get('phone') or ''),'endereco':str(x.get('address') or ''),'cidade':str(x.get('city') or ''),'estado':str(x.get('state') or ''),'cep':str(x.get('cep') or '')})
+            out.append({'id':r.id,'nome':str(x.get('name') or ''),'email':str(x.get('email') or ''),'telefone':str(x.get('phone') or ''),'endereco':str(x.get('address') or ''),'cidade':str(x.get('city') or ''),'estado':str(x.get('state') or ''),'cep':str(x.get('cep') or ''),'cpf':str(x.get('cpf') or x.get('document') or ''),'codigo_cliente':str(x.get('customerCode') or ''),'unidade_consumidora':str(x.get('unitNumber') or '')})
             if len(out)>=50:break
         return out
     @app.post('/api/sv26/power-template')
@@ -884,6 +909,7 @@ def install(app,g):
         if not cpf_valid(vals.get('cpf','')):raise HTTPException(422,'CPF do cliente inválido.')
         if not valid_email(vals.get('email','')):raise HTTPException(422,'E-mail inválido.')
         vals['telefone']=clicksign_company_phone(vals.get('telefone'))
+        vals['_modelMode']=b.modelMode
         vals['data']=vals.get('data') or utc().strftime('%d/%m/%Y')
         vals['empresa']=vals.get('empresa') or (click_config(d,u.org_id).get('company_legal_name') or '')
         if b.modelMode=='standard':
