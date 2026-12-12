@@ -81,3 +81,6 @@ html .layout:not(.v17-collapsed) #side .sv412-energy-copy small{font-size:10px;c
  html .layout:not(.v17-collapsed) #side .side-top:has(.sv412-default){height:86px;min-height:86px;flex-basis:86px}
  html .layout:not(.v17-collapsed) #side .v16-navbox>summary{min-height:38px}
 }
+
+/* Keep the product signature legible despite legacy sidebar label overrides. */
+html .layout #side .side-top .sv-workspace-lockup .sv-product-crm{font-size:11px!important;line-height:1.2!important}
