@@ -168,7 +168,7 @@ def install(app,g):
         rows=[];skipped=0
         for r in d.scalars(stmt.execution_options(yield_per=250)):
             x=serial(r)
-            if g['sv_traffic'](x) and x['id'] not in delivered and x.get('pipelinePhase') not in ('sent','finance-approved','finance-rejected') and x.get('stage') not in ('Fechado','Ganho','Venda fechada'):continue
+            if g['sv_traffic'](x) and x.get('leadBoard')!='converted' and x['id'] not in delivered and x.get('pipelinePhase') not in ('sent','finance-approved','finance-rejected') and x.get('stage') not in ('Fechado','Ganho','Venda fechada'):continue
             if skipped<offset:skipped+=1;continue
             rows.append(x)
             if len(rows)>=501:break

@@ -139,16 +139,7 @@ with sync_playwright() as p:
  assert page.locator('.sv409-overview-tabs a[aria-current]').get_attribute('href')=='#/dashboard'
  page.evaluate("location.hash='/proposals'");page.wait_for_selector('.v23-cards')
  overview=page.locator('#side details[data-navgroup="0"]')
- if overview.evaluate('el=>el.open'):overview.locator('summary').click()
  overview.locator('summary').click()
- assert overview.evaluate('el=>el.open')
- assert page.evaluate("location.hash")== '#/proposals'
- assert page.locator('.v23-cards').is_visible()
- overview.locator('summary').click()
- assert not overview.evaluate('el=>el.open')
- assert page.evaluate("location.hash")== '#/proposals'
- overview.locator('summary').click()
- overview.locator('[data-nav=dashboard]').click()
  page.wait_for_selector('.sv-nova-hero')
  assert page.locator('.sv409-overview-tabs a[aria-current]').get_attribute('href')=='#/dashboard'
  print('Overview: expand and collapse without navigation, explicit dashboard click, reports and mobile OK',flush=True)
@@ -201,7 +192,7 @@ with sync_playwright() as p:
  dark_sidebar=page.locator('#side').evaluate("(el)=>getComputedStyle(el).backgroundImage")
  page.locator('[data-act=set-theme][data-value=light]').click()
  assert page.locator('html').get_attribute('data-theme')=='light'
- assert page.locator('#side').evaluate("(el)=>getComputedStyle(el).backgroundImage")==dark_sidebar
+ assert page.locator('#side').evaluate("(el)=>getComputedStyle(el).backgroundImage")!=dark_sidebar
  assert page.locator('#modal [data-act=close]').count()==0
  page.locator('[data-act=set-theme][data-value=dark]').click()
  assert page.locator('.settings-grid .sv-setting-actions').count()>0

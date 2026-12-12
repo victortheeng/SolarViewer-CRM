@@ -715,3 +715,9 @@ html[data-theme=light] .layout .panel{background:var(--sv-panel);box-shadow:none
 .v236-quote [data-sv-pay-finance],.v236-quote [data-sv-card-result],.v236-quote #v236-payment-summary{display:none!important}
 .v236-quote #v17-cost[hidden]{display:none!important}
 .v236-quote .sv401-pricing-notice{font-size:12px;color:var(--sv-muted);margin:4px 0}
+
+/* V417: compact commercial map control. */
+@media(min-width:761px){html .layout[data-page=leads] .sv-lead-command{grid-template-columns:minmax(0,1fr) auto auto}}
+html .layout[data-page=leads] .sv-map-launch,html[data-company-brand=true] .layout[data-page=leads] .sv-map-launch{grid-column:auto;min-height:46px;padding:8px 12px;max-width:240px;gap:8px;background:var(--sv-panel)!important;color:var(--sv-text)!important;border-color:var(--sv-border)!important;box-shadow:none!important}
+html .layout[data-page=leads] .sv-map-launch .sv-map-art,html .layout[data-page=leads] .sv-map-launch small,html .layout[data-page=leads] .sv-map-launch::after,html .layout[data-page=leads] .sv-map-launch::before{display:none}
+html .layout[data-page=leads] .sv-map-launch>span:last-child{font-size:13px}

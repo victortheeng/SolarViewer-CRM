@@ -407,11 +407,9 @@ def clean(kind:str,body:dict, partial=False):
     return result
 
 def sv_traffic(x):
-    """Legacy filter name: all selected origins except door-to-door enter Leads.
-    Preserve the previous routing for historical records without an origin.
-    """
+    """Only explicitly digital acquisition channels belong to the traffic board."""
     source=' '.join(str(x.get('source') or '').casefold().split())
-    return bool(source) and source not in ('porta a porta','prospecção')
+    return source in {'internet','site','instagram','facebook','google ads','meta ads','whatsapp','tráfego pago','trafego pago','google','landing page','site próprio','site proprio'}
 
 def mark_lead_converted(d,u,lid):
     lead=get_record(d,u.org_id,'leads',lid);ld=json.loads(lead.body)
