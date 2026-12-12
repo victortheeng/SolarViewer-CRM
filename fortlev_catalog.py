@@ -879,7 +879,7 @@ def install(app,g):
     def generate_impl(body,c):
         from proposal_policy import allowed_brand
         d,u,_=c;g["req_role"](u,roles)
-        if (body.panelCount is not None or body.moduleQuery or body.inverterQuery) and u.role!='owner':raise HTTPException(403,'Seleção manual de quantidade exclusiva do proprietário.')
+        if (body.panelCount is not None or body.moduleQuery or body.inverterQuery) and not g['sv351_can_cost'](u):raise HTTPException(403,'Seleção manual de quantidade exclusiva do proprietário e administrador.')
         a=client(d,u)
         policy=g['sv_proposal_policy'](d,u.org_id)
         if body.system!="On-grid":raise HTTPException(422,"O gerador Fortlev ainda não documenta seleção de híbrido/off-grid. Não será sugerido kit incompatível.")
