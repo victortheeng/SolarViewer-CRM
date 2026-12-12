@@ -59,6 +59,7 @@ def test_v430_commercial_hierarchy():
     check(other_sup,("other_sup","c"))
     check(a,("a",));check(b,("b",));check(c,("c",));check(solo,("solo",))
     # The seller is free to request a discount without a supervisor.
+    assert owner.put("/api/v23/quote-rules",json={"maxDiscountPct":10}).status_code==200
     request=solo.post("/api/v17/quotes/"+ids["solo"]+"/discount-request",json={"percent":1,"reason":"Negociação do cliente"})
     assert request.status_code==201,request.text
     assert request.json()["supervisorId"] in (gid,peerid)
