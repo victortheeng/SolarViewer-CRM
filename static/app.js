@@ -486,7 +486,7 @@ async function handleAction(btn){const act=btn.dataset.act,id=btn.dataset.id;
  case 'menu':$('#side')?.classList.toggle('mobile-open');break;
  case 'theme-toggle':setAppearance('theme',themeChoice==='dark'?'light':'dark');break;
  case 'appearance':appearanceModal();break;
- case 'set-sidebar-theme':if(['dark','light'].includes(btn.dataset.value)){v16Set('sidebar-theme',btn.dataset.value);applyAppearance();$('[data-act="set-sidebar-theme"]').forEach(el=>{const active=el.dataset.value===btn.dataset.value;el.classList.toggle('is-active',active);el.setAttribute('aria-pressed',String(active))})}break;
+ case 'set-sidebar-theme':if(['dark','light'].includes(btn.dataset.value)){v16Set('sidebar-theme',btn.dataset.value);applyAppearance();document.querySelectorAll('[data-act="set-sidebar-theme"]').forEach(el=>{const active=el.dataset.value===btn.dataset.value;el.classList.toggle('is-active',active);el.setAttribute('aria-pressed',String(active))})}break;
  case 'set-theme':v16Set('sidebar-theme',v16Pref('sidebar-theme',themeChoice));setAppearance('theme',btn.dataset.value);$$('[data-act="set-theme"]').forEach(el=>{const active=el.dataset.value===themeChoice;el.classList.toggle('is-active',active);el.setAttribute('aria-pressed',String(active))});break;
 
  case 'quick-search':globalSearchModal();break;

@@ -196,13 +196,23 @@ with sync_playwright() as p:
  assert page.locator('html').get_attribute('data-theme')=='light'
  assert page.locator('html').get_attribute('data-sidebar-theme')=='dark'
  assert page.locator('#side').evaluate("(el)=>getComputedStyle(el).backgroundImage")==dark_sidebar
+ page.evaluate("document.querySelector('#toast').className=''")
  page.locator('[data-act=set-sidebar-theme][data-value=light]').click()
+ assert page.locator('[data-act=set-sidebar-theme][data-value=light]').get_attribute('aria-pressed')=='true'
+ assert page.locator('[data-act=set-sidebar-theme][data-value=dark]').get_attribute('aria-pressed')=='false'
+ assert page.locator('[data-act=set-sidebar-theme].is-active').count()==1
+ assert page.locator('#toast.show.bad').count()==0
  assert page.locator('html').get_attribute('data-sidebar-theme')=='light'
  assert page.locator('#side').evaluate("(el)=>getComputedStyle(el).backgroundImage")!=dark_sidebar
  assert page.locator('#modal [data-act=close]').count()==0
  page.locator('[data-act=set-theme][data-value=dark]').click()
  assert page.locator('html').get_attribute('data-sidebar-theme')=='light'
  page.locator('[data-act=set-sidebar-theme][data-value=dark]').click()
+ assert page.locator('[data-act=set-sidebar-theme][data-value=dark]').get_attribute('aria-pressed')=='true'
+ assert page.locator('[data-act=set-sidebar-theme][data-value=light]').get_attribute('aria-pressed')=='false'
+ assert page.locator('[data-act=set-sidebar-theme].is-active').count()==1
+ assert page.locator('#toast.show.bad').count()==0
+ assert page.locator('#side').evaluate("(el)=>getComputedStyle(el).backgroundImage")==dark_sidebar
  assert page.locator('.settings-grid .sv-setting-actions').count()>0
  assert page.locator('.sv-side-art').count()==1
  assert page.locator('#side .sv-product-signature').count()==1

@@ -17,3 +17,6 @@ html[data-sidebar-theme=light] .layout #side{--accent:var(--sv-sidebar-accent,#6
 
 html[data-sidebar-theme=dark] .layout[data-texture=grid] #side,html[data-sidebar-theme=dark][data-company-brand=true] .layout[data-texture=grid] #side{background-image:var(--sv-grid-dark),linear-gradient(155deg,#161e29,#10151d)!important;background-size:22px 22px,100% 100%!important;background-repeat:repeat,no-repeat!important}
 html[data-sidebar-theme=light] .layout[data-texture=grid] #side,html[data-sidebar-theme=light][data-company-brand=true] .layout[data-texture=grid] #side{background-image:var(--sv-grid-light),linear-gradient(155deg,#fff,#eef2f7)!important;background-size:22px 22px,100% 100%!important;background-repeat:repeat,no-repeat!important}
+
+/* V420: make the chosen sidebar surface win over branded texture rules. */
+html[data-sidebar-theme=dark][data-company-brand=true] .layout[data-texture]:not([data-texture=grid]):not([data-texture=none]) #side{background-color:#10151d!important;background-image:linear-gradient(155deg,#161e29,#10151d)!important;color:#e7edf6!important}
