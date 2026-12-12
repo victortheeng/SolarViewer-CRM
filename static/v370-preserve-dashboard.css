@@ -674,9 +674,9 @@ html[data-theme=light] .layout .sv-account-menu{background:#fff}
 /* V400: neutral light surfaces, responsive compact proposal and photo fallback. */
 html[data-theme=light] .layout{--sv-bg:#f4f6f8;--sv-panel:#fff;--sv-panel-hover:#f8fafb;--sv-soft:#edf1f4;--sv-border:#dce2e7;--sv-input:#fff;--sv-text:#202b35;--sv-muted:#596773}
 html[data-theme=light] .layout .main{background:var(--sv-bg)}
-html[data-theme=light] .layout .side{background:#fff!important;color:var(--sv-text)!important;border-right:1px solid var(--sv-border)}
-html[data-theme=light] .layout .side .nav-item,html[data-theme=light] .layout .side summary{color:var(--sv-text)}
-html[data-theme=light] .layout .side .nav-item.selected{background:var(--accent-soft);color:var(--accent)}
+html[data-sidebar-theme=light] .layout .side{background:#fff!important;color:var(--sv-text)!important;border-right:1px solid var(--sv-border)}
+html[data-sidebar-theme=light] .layout .side .nav-item,html[data-sidebar-theme=light] .layout .side summary{color:var(--sv-text)}
+html[data-sidebar-theme=light] .layout .side .nav-item.selected{background:var(--accent-soft);color:var(--accent)}
 html[data-theme=light] .layout .panel{background:var(--sv-panel);box-shadow:none}
 .layout .content{min-width:0}
 .layout .panel,.layout .module-stat{box-shadow:none}

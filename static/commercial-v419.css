@@ -14,3 +14,6 @@ html[data-sidebar-theme=light] .layout #side{--accent:var(--sv-sidebar-accent,#6
 .sv419-service .v231-form-section{display:grid;gap:8px;padding:12px;border:1px solid var(--sv-border);border-radius:10px}.sv419-service h3{margin:0;font-size:14px}.sv419-service [data-service-quote-total]{color:var(--accent)}
 .overlay,.modal-box{animation-duration:.12s!important;backdrop-filter:none!important}.sv-art-energy,.sv-art-sun{animation:none!important}
 @media(max-width:550px){.sv419-manual-components{grid-template-columns:minmax(0,1fr) 75px}.sv419-manual-components button{grid-column:1/-1}.sv419-theme-split{gap:6px}.sv419-theme-split .theme-option{font-size:11px}}
+
+html[data-sidebar-theme=dark] .layout[data-texture=grid] #side,html[data-sidebar-theme=dark][data-company-brand=true] .layout[data-texture=grid] #side{background-image:var(--sv-grid-dark),linear-gradient(155deg,#161e29,#10151d)!important;background-size:22px 22px,100% 100%!important;background-repeat:repeat,no-repeat!important}
+html[data-sidebar-theme=light] .layout[data-texture=grid] #side,html[data-sidebar-theme=light][data-company-brand=true] .layout[data-texture=grid] #side{background-image:var(--sv-grid-light),linear-gradient(155deg,#fff,#eef2f7)!important;background-size:22px 22px,100% 100%!important;background-repeat:repeat,no-repeat!important}

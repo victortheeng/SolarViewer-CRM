@@ -760,7 +760,7 @@ def install(app,g):
         # For comparison, combine it with targeted requests, not instead of them.
         if body.comparison:targets.append(0)
         catalog_min=body.consume*620/80 if body.consume is not None else body.power*1000
-        catalog_max=min(1000000,(body.power*1000 if body.power is not None else catalog_min)*1.5)
+        catalog_max=1000000 if body.panelCount else min(1000000,(body.power*1000 if body.power is not None else catalog_min)*1.5)
         catalog_images={};catalog_specs={}
         for key,entry in list(cache.items()):
             if key.startswith(u.org_id+":catalog:") and entry[0]>time.monotonic():
@@ -850,7 +850,7 @@ def install(app,g):
                 if kit_dc_screen(p,policy.maxOverloadPct)=='exceeds':rejected_as('dc_ac_limit');continue
                 if not kit_electrical_compatible(p,body.phase,body.voltage,policy.maxOverloadPct):rejected_as('electrical');continue
                 if s and not surface_module_compatible(s,p):rejected_as('structure');continue
-                if body.panelCount and p['panels']!=body.panelCount:rejected_as('panel_count');continue
+                if body.panelCount and (p['panels']!=body.panelCount or kit_dc_screen(p,policy.maxOverloadPct)!='ok'):rejected_as('panel_count_or_unverified_power');continue
                 if not kit_meets_consumption(p,body.consume):rejected_as('consumption');continue
                 if body.comparison and not catalog_min-1e-6<=p['power']<=catalog_max+1e-6:rejected_as('catalog_size');continue
                 if body.power is not None and target!=body.power and p["power"]<body.power*1000 and not (body.comparison and body.consume is not None):rejected_as('power');continue
