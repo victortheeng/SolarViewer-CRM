@@ -27,6 +27,19 @@ def test_v431_financing_workflow(monkeypatch):
     finance=seller.post('/api/v17/price-preview',json={**base,'pricingMode':'finance'});assert finance.status_code==200,finance.text
     expected=float((Decimal(str(cash.json()['price']))+(Decimal(str(cash.json()['price']))-Decimal('3960'))*Decimal('.09')).quantize(Decimal('.01'),rounding=ROUND_HALF_UP))
     assert finance.json()['price']==expected
+    batch=seller.post('/api/v17/price-preview/batch',json={'kitIds':[kit.json()['id'],kit.json()['id']],'roofType':'Cerâmico'})
+    assert batch.status_code==200,batch.text
+    assert batch.json()=={kit.json()['id']:cash.json()['price']}
+    pref=owner.get('/api/solar-financing-settings');assert pref.status_code==200,pref.text
+    assert pref.json()['yellow']==2
+    payload={'yellow':3,'red':7,'greenColor':'#11aa44','yellowColor':'#cc9900','redColor':'#bb1122'}
+    assert seller.put('/api/solar-financing-settings',json=payload).status_code==403
+    assert admin.put('/api/solar-financing-settings',json=payload).status_code==403
+    assert owner.put('/api/solar-financing-settings',json={**payload,'red':2}).status_code==422
+    assert owner.put('/api/solar-financing-settings',json=payload).status_code==200
+    assert admin.get('/api/solar-financing-settings').json()['red']==7
+    assert foreign.get('/api/solar-financing-settings').json()['red']==5
+
     lead=record(seller,'leads',{'name':'Cliente financiamento'})
     q=seller.post('/api/v17/quotes',json={**base,'leadId':lead,'kwp':4.96,'consumption':640,'commercialVersion':2,'pricingMode':'finance','financePending':True,'deferredFinance':True,'customerPricing':True,'systemType':'On-grid','sizingMode':'kwh','phases':'Monofásico 220 V','deliveryCity':'Recife - PE'})
     assert q.status_code==201,q.text
