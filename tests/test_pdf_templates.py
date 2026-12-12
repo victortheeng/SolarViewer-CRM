@@ -39,7 +39,7 @@ def test_custom_shared_pdf_uses_selected_template_and_keeps_snapshot():
     q=c.post('/api/v17/quotes',json={'leadId':lead,'kwp':3,'items':[{'equipmentId':eq,'quantity':2}]}).json()
     share='/api/v17/quotes/'+q['id']+'/share'
     result=c.post(share,json={'templateId':tid,'custom':{'Garantia':'12 anos'}});assert result.status_code==200,result.text
-    token=result.json()['path'].split('#')[1];headers={'x-quote-token':token}
+    token=result.json()['path'].rsplit('/',1)[1].removesuffix('.pdf');headers={'x-quote-token':token}
     public='/api/v17/public/quote/pdf'
     pdf=c.get(public,headers=headers);assert pdf.status_code==200
     txt=PdfReader(BytesIO(pdf.content)).pages[0].extract_text()
@@ -53,7 +53,7 @@ def test_custom_shared_pdf_uses_selected_template_and_keeps_snapshot():
     assert other.post(share,json={}).status_code==404
     standard=c.post(share,json={});assert standard.status_code==200,standard.text
     assert c.get(public,headers=headers).status_code==401
-    new_headers={'x-quote-token':standard.json()['path'].split('#')[1]}
+    new_headers={'x-quote-token':standard.json()['path'].rsplit('/',1)[1].removesuffix('.pdf')}
     assert c.get(public,headers=new_headers).content.startswith(b'%PDF')
     assert c.get(public,headers=new_headers).content!=pdf.content
     assert c.delete(share).status_code==200

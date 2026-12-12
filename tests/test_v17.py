@@ -33,10 +33,16 @@ def test_catalog_quote_workflow():
 def test_readonly_proposal_link():
     c,_,_=account(); lead=record(c,'leads',{'name':'Cliente'});eq=record(c,'equipment',{'name':'Inversor','price':1000,'stock':1})
     q=c.post('/api/v17/quotes',json={'leadId':lead,'kwp':3,'items':[{'equipmentId':eq,'quantity':1}]}).json()
-    link=c.post('/api/v17/quotes/'+q['id']+'/share',json={}).json()['path']; token=link.split('#')[1]; headers={'x-quote-token':token}
+    link=c.post('/api/v17/quotes/'+q['id']+'/share',json={}).json()['path']; token=link.rsplit('/',1)[1].removesuffix('.pdf'); headers={'x-quote-token':token}
     assert c.get('/api/v17/public/quote',headers=headers).json()['price']==1000
     assert c.post('/api/v17/public/quote/accept',headers=headers,json={'name':'Cliente','agree':True}).status_code==410
     assert c.get('/api/v17/public/quote/pdf',headers=headers).content.startswith(b'%PDF')
+    direct=c.get(link)
+    assert direct.status_code==200 and direct.content.startswith(b'%PDF')
+    assert direct.headers['content-type']=='application/pdf'
+    assert direct.headers['content-disposition'].startswith('inline')
+    assert direct.headers['cache-control']=='private, no-store'
+    assert c.get('/proposta/'+'x'*48+'.pdf').status_code==401
     assert c.get('/api/r/proposals/'+q['id']).json()['status']=='Enviada'
 
 def test_customer_account():

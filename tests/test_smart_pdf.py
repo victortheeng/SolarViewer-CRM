@@ -36,7 +36,7 @@ def test_smart_import_and_share_current_customer():
     assert 'Cliente Antigo' not in txt and '20.000' not in txt
     assert other.post(path,json={}).status_code==404
     share=c.post('/api/v17/quotes/'+q['id']+'/share',json={'templateId':t['id']});assert share.status_code==200,share.text
-    headers={'x-quote-token':share.json()['path'].split('#')[1]}
+    headers={'x-quote-token':share.json()['path'].rsplit('/',1)[1].removesuffix('.pdf')}
     shared=c.get('/api/v17/public/quote/pdf',headers=headers);assert shared.status_code==200
     assert 'Cliente Atual' in PdfReader(BytesIO(shared.content)).pages[0].extract_text()
     assert c.post('/api/v23/public/quote/activity?first=true',headers=headers).status_code==200

@@ -842,12 +842,12 @@ def install(app,g):
         revoke_links(d,u.org_id,rid);token=secrets.token_urlsafe(36);digest=hashlib.sha256(token.encode()).hexdigest()
         d.add(Link(digest=digest,org_id=u.org_id,quote_id=rid,expires=a.expires))
         d.add(SharedPDF(digest=digest,org_id=u.org_id,quote_id=rid,content=raw))
-        audit(d,u,u.org_id,'quote.share',{'id':rid,'templateId':body.templateId if body else None});d.commit();return {'path':'/proposta#'+token}
+        audit(d,u,u.org_id,'quote.share',{'id':rid,'templateId':body.templateId if body else None});d.commit();return {'path':'/proposta/'+token+'.pdf'}
     @app.delete('/api/v17/quotes/{rid}/share')
     def revoke(rid:str,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager','seller'});safe_quote(d,u,rid);revoke_links(d,u.org_id,rid);d.commit();return {'ok':True}
-    def access(d,req):
-        t=req.headers.get('x-quote-token','');l=d.get(Link,hashlib.sha256(t.encode()).hexdigest()) if 32<=len(t)<=100 else None
+    def access(d,req=None,token=None):
+        t=token if token is not None else req.headers.get('x-quote-token','');l=d.get(Link,hashlib.sha256(t.encode()).hexdigest()) if 32<=len(t)<=100 else None
         if not l or l.revoked or l.expires<=utc() or not g['paid_access'](d,l.org_id) or not g['module_enabled'](d,l.org_id,'proposals'):raise HTTPException(401,'Link inválido ou expirado.')
         p=get(d,l.org_id,'proposals',l.quote_id);s=snapshot(d,l.org_id,l.quote_id)
         if not s:raise HTTPException(404,'Proposta indisponível.')
@@ -870,6 +870,15 @@ def install(app,g):
         raw=stored.content if stored and stored.org_id==l.org_id and stored.quote_id==p.id else pdf_bytes(d,p,True)
         d.commit()
         return Response(raw,media_type='application/pdf',headers={'Cache-Control':'private, no-store','Content-Disposition':'inline; filename="proposta.pdf"','X-Content-Type-Options':'nosniff'})
+    @app.get('/proposta/{token}.pdf')
+    def direct_proposal_pdf(token:str,d=Depends(db)):
+        l,p,s=access(d,token=token)
+        stored=d.get(SharedPDF,l.digest)
+        if not stored or stored.org_id!=l.org_id or stored.quote_id!=p.id:raise HTTPException(404,'Documento indisponível.')
+        a=activity(d,p);now=utc()
+        if not a.last_view or (now-a.last_view).total_seconds()>5:a.views=(a.views or 0)+1
+        a.last_view=now;a.last_active=now;d.commit()
+        return Response(stored.content,media_type='application/pdf',headers={'Cache-Control':'private, no-store','Content-Disposition':'inline; filename="proposta.pdf"','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow, noarchive'})
     @app.post('/api/v17/public/quote/accept')
     def accept_disabled(req:Request,d=Depends(db)):
         access(d,req)

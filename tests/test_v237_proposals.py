@@ -23,7 +23,7 @@ def test_proposal_metrics_count_whole_company_and_distinguish_sale():
         d.execute(text('UPDATE v23_quote_activity SET expires=:expiry WHERE id=:id AND org_id=:org'),{'expiry':server.utc()-timedelta(days=1),'id':old,'org':oid})
         d.commit()
     assert metrics(c)==list(zip(labels,[3,1,0,1]))
-    link=c.post('/api/v17/quotes/'+q+'/share',json={}).json()['path'];h={'x-quote-token':link.split('#')[1]}
+    link=c.post('/api/v17/quotes/'+q+'/share',json={}).json()['path'];h={'x-quote-token':link.rsplit('/',1)[1].removesuffix('.pdf')}
     assert c.post('/api/v23/public/quote/activity?first=true',headers=h).status_code==200
     assert metrics(c)==list(zip(labels,[3,1,0,1]))
     assert c.post('/api/v23/proposals/'+q+'/delivered',json={}).status_code==200
