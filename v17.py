@@ -544,7 +544,7 @@ def install(app,g):
                 if q!=1 or fortlev_power is not None:raise HTTPException(422,'Selecione apenas um kit Fortlev por proposta.')
                 x=g['fortlev_quote_item'](d,u.org_id,rid)
                 if x.get('customKit'):
-                    if u.role!='owner' or body.standalone:raise HTTPException(403,'Kit personalizado exclusivo do proprietário.')
+                    if u.role not in ('owner','admin') or body.standalone:raise HTTPException(403,'Kit personalizado exclusivo do proprietário e administrador.')
                     if len(quantities)!=1:raise HTTPException(422,'Edite os componentes no kit personalizado.')
                     custom_kit=True
                 if not allowed_brand(x,policy.excludedBrands):raise HTTPException(422,'O kit contém marca não autorizada pela empresa.')
@@ -757,7 +757,7 @@ def install(app,g):
         for rid,q in quantities.items():
             if rid.startswith('ftk-'):
                 item=g['fortlev_quote_item'](d,u.org_id,rid)
-                if item.get('customKit') and u.role!='owner':raise HTTPException(403,'Kit personalizado exclusivo do proprietário.')
+                if item.get('customKit') and u.role not in ('owner','admin'):raise HTTPException(403,'Kit personalizado exclusivo do proprietário e administrador.')
             elif rid.startswith('xls-'):item=g['sv272_excel_item'](d,u.org_id,rid)
             else:item=serial(get(d,u.org_id,'equipment',rid))
             if not g['sv_catalog_allowed'](d,u.org_id,item):raise HTTPException(422,'Equipamento de marca não autorizada pela empresa.')
