@@ -611,7 +611,7 @@ with sync_playwright() as p:
   branded.wait_for_selector('#sv407-quote')
   assert branded.locator('#sv407-quote .sv408-total').evaluate("el=>getComputedStyle(el).backgroundColor")=='rgb(233, 155, 32)'
   assert branded.locator('#sv407-quote [type=submit]').evaluate("el=>getComputedStyle(el).backgroundColor")=='rgb(233, 155, 32)'
-  assert branded.locator('#sv407-quote .sv408-section-title>span').first.evaluate("el=>getComputedStyle(el).color") == branded.locator('html').evaluate("el=>getComputedStyle(el).getPropertyValue('--accent').trim()")
+  assert branded.locator('#sv407-quote .sv408-section-title>span').first.evaluate("el=>getComputedStyle(el).color") == branded.locator('html').evaluate("el=>{const p=document.createElement('span');p.style.color='var(--accent)';el.appendChild(p);const color=getComputedStyle(p).color;p.remove();return color}")
   for width in (1440,390):
    branded.set_viewport_size({'width':width,'height':844})
    assert branded.locator('#sv407-quote').evaluate('el=>el.scrollWidth<=el.clientWidth+2')
@@ -621,7 +621,7 @@ with sync_playwright() as p:
  branded.evaluate("location.hash='/dashboard'");branded.wait_for_selector('.sv-nova-hero')
  assert branded.locator('.layout .content .page-head>div').first.evaluate("el=>getComputedStyle(el).borderLeftWidth")=='3px'
  branded.evaluate("location.hash='/proposals'");branded.wait_for_selector('.page-head .section-hint')
- assert branded.locator('.layout .content .page-head .section-hint').first.evaluate("el=>getComputedStyle(el).color")==branded.locator('html').evaluate("el=>getComputedStyle(el).getPropertyValue('--accent').trim()")
+ assert branded.locator('.layout .content .page-head .section-hint').first.evaluate("el=>getComputedStyle(el).color")==branded.locator('html').evaluate("el=>{const p=document.createElement('span');p.style.color='var(--accent)';el.appendChild(p);const color=getComputedStyle(p).color;p.remove();return color}")
  branded.close()
  assert not errors,errors
  print('Company logo and product signature centered at both desktop sizes',flush=True)
