@@ -327,7 +327,7 @@ def context(req:Request,d:Session=Depends(db)):
     user=d.get(User,session.user_id)
     if not user or user.active!='true': raise HTTPException(401,'Usuário inativo')
     enforce_csrf(req,session)
-    if user.role=='administrative' and req.url.path not in {'/api/auth/me','/api/auth/logout','/api/auth/change-password','/api/billing/plans'} and not req.url.path.startswith('/api/sv26/') and req.url.path not in {'/api/notifications','/api/notifications/read'}:
+    if user.role=='administrative' and req.url.path not in {'/api/auth/me','/api/auth/logout','/api/auth/change-password','/api/billing/plans'} and not req.url.path.startswith(('/api/sv26/','/api/solar-financing')) and req.url.path not in {'/api/notifications','/api/notifications/read'}:
         raise HTTPException(403,'Perfil administrativo: acesso restrito à documentação e contratos.')
     if req.url.path not in BILLING_ONLY_PATHS and not paid_access(d,user.org_id):
         raise HTTPException(402,'Pagamento necessário. Fale com a administração para liberar seu acesso.')
@@ -1368,6 +1368,8 @@ from v23 import install as install_v23
 install_v23(app,globals())
 from commercial_finance import install as install_commercial_finance
 install_commercial_finance(app,globals())
+from solar_financing import install as install_solar_financing
+install_solar_financing(app,globals())
 from v26_admin import install as install_v26_admin
 install_v26_admin(app,globals())
 from v272_excel import install as install_v272_excel
