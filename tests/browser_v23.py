@@ -407,7 +407,9 @@ with sync_playwright() as p:
  print('Prospecting search, external-result save, side details, contact history, cadence and conversion OK',flush=True)
  page.evaluate("location.hash='/leads'");page.wait_for_selector('[data-v22-page=next]');assert page.locator('.v23-card').count()==100
  assert page.locator('[data-sv-dec-agenda]').count()==0
- assert page.locator('.sv-lead-command a[href="#/calendar"]').count()==1
+ assert page.locator('.sv-lead-command a[href="#/calendar?from=leads"]').count()==1
+ page.locator('.sv-lead-command a[href="#/calendar?from=leads"]').click();page.wait_for_selector('.sv-calendar-panel');page.locator('.page-head a[href="#/leads"]').click();page.wait_for_selector('.sv-lead-command')
+ page.locator('.sv-map-launch').click();page.wait_for_selector('.v234-map-view');page.locator('[data-map-offline]').click();page.locator('#modal [data-act=close]').click()
  page.locator('#table-search').fill('antigo V22');page.wait_for_function("document.querySelector('.v23-card-open')?.textContent.includes('Cliente antigo V22') && document.querySelectorAll('.v23-card').length===1")
  page.locator('[data-v23=profile]').click();page.locator('#modal [data-v23=contact]').click();page.locator('#v23-contact [name=situation]').fill('Cliente pediu retorno');page.locator('#v23-contact button').click();page.wait_for_selector('.v23-card-open:has-text("Cliente pediu retorno")');page.wait_for_selector('#modal .overlay',state='detached');assert page.locator('.v23-ring b').text_content()=='0';page.screenshot(path=str(root/'test-previews'/'v23_leads.png'))
  page.locator('[data-v23=profile]').click();page.locator('#modal [data-v23=lost]').click();page.locator('#v23-lost [name=reason]').select_option('Concorrência');page.locator('#v23-lost button').click();page.wait_for_selector('#modal .overlay',state='detached');page.wait_for_selector('[data-board-drop=lost] .v23-card:has-text("Concorrência")');print('Lead contact and loss OK',flush=True)

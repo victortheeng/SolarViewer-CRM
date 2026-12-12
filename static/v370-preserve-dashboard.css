@@ -721,3 +721,14 @@ html[data-theme=light] .layout .panel{background:var(--sv-panel);box-shadow:none
 html .layout[data-page=leads] .sv-map-launch,html[data-company-brand=true] .layout[data-page=leads] .sv-map-launch{grid-column:auto;min-height:46px;padding:8px 12px;max-width:240px;gap:8px;background:var(--sv-panel)!important;color:var(--sv-text)!important;border-color:var(--sv-border)!important;box-shadow:none!important}
 html .layout[data-page=leads] .sv-map-launch .sv-map-art,html .layout[data-page=leads] .sv-map-launch small,html .layout[data-page=leads] .sv-map-launch::after,html .layout[data-page=leads] .sv-map-launch::before{display:none}
 html .layout[data-page=leads] .sv-map-launch>span:last-child{font-size:13px}
+
+/* V418: compact header, accessible pending button and responsive proposals. */
+.layout .topbar .sv356-pending{position:relative;z-index:2;pointer-events:auto;cursor:pointer;min-height:24px;padding:3px 8px;margin:0;white-space:nowrap}
+.layout .topbar .logged.sv356-user{max-width:210px;gap:2px}
+.layout .topbar .sv-account-trigger{min-height:34px;padding:3px 8px 3px 4px}
+.layout .topbar .sv-account-trigger .sv-account-avatar{width:26px;height:26px;min-width:26px;flex-basis:26px}
+.layout .topbar .top-right{gap:10px;min-width:0;align-items:center}
+.layout .topbar .br-time{order:-1;white-space:nowrap;margin:0 6px 0 0;flex:0 0 auto}
+.layout[data-page=proposals] .v23-card-actions .btn.outline{color:var(--sv-text);border-color:var(--sv-ui-border,var(--sv-border));background:var(--sv-panel)}
+@media(min-width:801px) and (max-width:1366px){.layout .topbar{padding-inline:12px;gap:8px}.layout .topbar .top-search{min-width:0;width:min(270px,100%)}.layout .topbar .top-search span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.layout .topbar .sv-account-identity b,.layout .topbar .sv-account-identity small{max-width:115px}.layout .topbar .br-time small{display:none}.layout .content{min-width:0;padding-inline:14px}.layout[data-page=proposals] .page-head .head-actions{flex-wrap:wrap;gap:6px}.layout[data-page=proposals] .v23-cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr))}}
+@media(max-width:540px){.layout .topbar .logged.sv356-user{max-width:150px}.layout .topbar .sv356-pending{min-height:20px;padding:2px 5px}}

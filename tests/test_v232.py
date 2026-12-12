@@ -8,9 +8,10 @@ def test_free_address_archive_conversion_and_map():
     eq=record(c,'equipment',{'name':'Módulo','price':500,'stock':10})
     quote=c.post('/api/v17/quotes',json={'leadId':lid,'kwp':3,'items':[{'equipmentId':eq,'quantity':4}]})
     assert quote.status_code==201,quote.text
-    # Drafts must not convert a lead until the commercial team confirms delivery.
-    assert c.get('/api/r/leads',params={'leadFilter':'won'}).json()==[]
-    assert c.get('/api/r/leads',params={'leadFilter':'active'}).json()[0]['id']==lid
+    # Creating a proposal converts the lead, but does not confirm delivery.
+    assert c.get('/api/r/leads',params={'leadFilter':'won'}).json()[0]['id']==lid
+    assert c.get('/api/r/leads',params={'leadFilter':'active'}).json()==[]
+    assert next(x for x in c.get('/api/v23/pipeline').json()['rows'] if x['id']==lid)['pipelineStage']=='initial'
     assert c.post('/api/v23/proposals/'+quote.json()['id']+'/delivered',json={}).status_code==200
     assert c.get('/api/r/leads',params={'leadFilter':'won'}).json()[0]['id']==lid
     assert c.get('/api/r/leads/'+lid).json()['stage']!='Fechado'
