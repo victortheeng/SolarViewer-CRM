@@ -2025,14 +2025,14 @@ document.addEventListener('click',async e=>{
  if(b.hasAttribute('data-sv426-reset')){delete d.swap;$('[data-sv425-search]',root).value='';sv425Paint(f);return}
  if(b.hasAttribute('data-sv425-remove')){delete d.swap;d.rows.splice(Number(b.closest('[data-sv425-row]').dataset.sv425Row),1);sv425Paint(f);return}
  if(b.hasAttribute('data-sv425-add')){const id=$('[data-sv425-product]',root).value,p=d.catalog.find(x=>x.externalId===id);if(p&&!d.rows.some(x=>x.id===id)){if(Number.isInteger(d.swap)){const old=d.rows[d.swap],family=x=>['inverter','micro'].includes(svBrandCategory(x))?'inverter':svBrandCategory(x);if(!old||family(old)!==family(p))return;d.rows[d.swap]={...p,id,quantity:old.quantity,manualPrice:null};delete d.swap}else d.rows.push({...p,id,quantity:1,manualPrice:null});$('[data-sv425-search]',root).value='';sv425Paint(f)}return}
- if(b.disabled||d.applying)return;const status=$('[data-sv425-status]',root);if(d.loading){status.textContent='Consulta de preços em andamento.';return}
+ if(b.disabled||d.applying)return;const status=$('[data-sv425-status]',root);status.classList.remove('sv428-pending');if(d.loading){status.textContent='Consulta de preços em andamento.';return}
  if(Number.isInteger(d.swap)){status.textContent='Confirme ou cancele a substituição primeiro.';return}
- if(!d.rows.length||d.rows.some(p=>!Number.isInteger(p.quantity)||p.quantity<1||p.quantity>10000||!((p.manualPrice??p.price)>0)||(p.manualPrice??p.price)>10000000)){status.textContent='Confira as quantidades e os preços unitários.';return}
+ if([...root.querySelectorAll('[data-sv425-price]')].some(el=>!el.value||!el.checkValidity())||!d.rows.length||d.rows.some(p=>!Number.isInteger(p.quantity)||p.quantity<1||p.quantity>10000||!((p.manualPrice??p.price)>0)||(p.manualPrice??p.price)>10000000)){status.textContent='Confira as quantidades e os preços unitários.';return}
  if(ftSizingKey(f)!==f.dataset.kitKey){status.textContent='Dimensionamento alterado. Reabra o editor.';return}
- b.disabled=true;d.applying=true;status.textContent='Validando equipamentos e preços…';
+ b.disabled=true;d.applying=true;status.classList.add('sv428-pending');status.textContent='Validando equipamentos e preços…';
  try{const k=await request('/api/fortlev/custom-kit',{originalId:d.originalId,selection:{...ftSizingBody(f),roofType:f.elements.roofType.value},items:d.rows.map(p=>({id:p.id,quantity:p.quantity,manualPrice:p.price==null&&!p.priceEdited?p.manualPrice:null,overridePrice:p.priceEdited&&p.manualPrice!=null?p.manualPrice:null}))});
  if(!f.isConnected||f._sv425Draft!==d)return;staged.marketplace=[...(staged.marketplace||[]).filter(p=>p.source!=='fortlev-kit'),k];quoteCart={[k.id]:1};const out=$('[data-v21-kits]',f);out._selectedKit=k.id;out._kitOptions=[...(out._kitOptions||[]).filter(p=>p.id!==k.id),k];ftRenderKits(out);$('#v17-cart',f).innerHTML=v17Cart();d.applying=false;sv427Close(f);v17Total();toast(k.generationWarning?'Kit atualizado. Geração estimada abaixo do consumo.':'Kit personalizado atualizado.');
- }catch(err){status.textContent=err.message}finally{b.disabled=false;d.applying=false}
+ }catch(err){status.classList.remove('sv428-pending');status.textContent=err.message}finally{b.disabled=false;d.applying=false}
 });
 
 start();
