@@ -731,17 +731,34 @@ def install(app,g):
     def custom_catalog(d,u,city):
         a=client(d,u);remote(a.login)
         city_id,city_center=resolve_city(a,u.org_id,city)
+        if city_id and not city_center:
+            try:
+                detail=remote(lambda:a.call("GET","/brazilian-city/"+city_id))
+                city_center=ident(obj(detail).get("distribution_center")) or None
+            except HTTPException:pass
         center=region_center(a,u.org_id,city_id,city_center)
-        if not city_id or not center:raise HTTPException(422,"Município ou centro de distribuição Fortlev não confirmado.")
+        regional=bool(city_id and center)
+        if not regional:
+            # Account-centre prices are useful estimates, not destination quotations.
+            city_id=ident(a.city) or None
+            center=(os.getenv("FORTLEV_DISTRIBUTION_CENTER") if os.getenv("FORTLEV_ORG_ID")==u.org_id else None) or ident(a.city.get("distribution_center")) or None
+            if not center and city_id:
+                try:center=ident(obj(remote(lambda:a.call("GET","/brazilian-city/"+city_id))).get("distribution_center")) or None
+                except HTTPException:pass
+        if not center:raise HTTPException(422,"Centro de distribuição da conta Fortlev indisponível. Confira a conexão com a distribuidora.")
         def load():
             rows=a.pages("/component/",{"distribution_center":center})
-            products=merge_catalog(rows,[],center,{})
-            commercial=a.pages("/order/single/list-products",{"distribution_center":center,"city_id":city_id})
-            return merge_single_products(products,commercial,center,{})
-        products=cached(u.org_id+":custom-catalog:"+center+":"+city_id,load,120)
+            def optional(path,params=None):
+                try:return a.pages(path,params)
+                except (httpx.HTTPError,HTTPException,ValueError,KeyError,TypeError):return []
+            manufacturers={ident(m):str(m.get("name") or "") for m in optional("/manufacturer/") if isinstance(m,dict)}
+            products=merge_catalog(rows,optional("/component/all"),center,manufacturers)
+            commercial=optional("/order/single/list-products",{"distribution_center":center,"city_id":city_id}) if city_id else []
+            return merge_single_products(products,commercial,center,manufacturers)
+        products=cached(u.org_id+":custom-catalog:"+center+":"+(city_id or ""),load,120)
         from proposal_policy import allowed_brand
         policy=g['sv_proposal_policy'](d,u.org_id)
-        return [p for p in products if allowed_brand(p,policy.excludedBrands)],a,center
+        return [{**p,"regionalConfirmed":regional} for p in products if allowed_brand(p,policy.excludedBrands)],a,center
 
     @app.get("/api/fortlev/custom-catalog")
     def custom_catalogue(city:str,c=Depends(ctx)):
@@ -765,13 +782,18 @@ def install(app,g):
         products,a,center=custom_catalog(d,u,selection.city)
         catalog={p['externalId']:p for p in products}
         previous={str(p['id']):p for p in original.get('components',[])}
-        seen=set();components=[];total=Decimal(0);stock_verified=True
+        seen=set();components=[];total=Decimal(0);stock_verified=bool(products) and all(p.get('regionalConfirmed') for p in products)
         for line in body.items:
             if line.id in seen:raise HTTPException(422,"Equipamentos duplicados. Some as quantidades.")
             seen.add(line.id)
             old=previous.get(line.id,{})
             p=catalog.get(line.id)
-            if p is None:raise HTTPException(422,"Equipamento não localizado no catálogo regional: "+str(old.get('name') or line.id))
+            if p is None:
+                # An original, still-valid line can be retained/reduced even when
+                # it is omitted from the component listing. Never invent a price.
+                if not old or line.quantity>old.get('quantity',0) or original.get('expiresAt',0)<time.time() or original.get('selection',{}).get('city')!=selection.city:raise HTTPException(422,"Equipamento não localizado no catálogo: "+str(old.get('name') or line.id))
+                p={**old,"price":old.get("unitPrice"),"stock":None,"regionalConfirmed":False}
+                stock_verified=False
             if p.get('active') is False:raise HTTPException(422,"Equipamento inativo: "+p['name'])
             stock=p.get('stock')
             if stock is not None and line.quantity>stock:raise HTTPException(422,"Estoque insuficiente: "+p['name'])
@@ -780,7 +802,7 @@ def install(app,g):
                 stock_verified=False
             price=p.get('price')
             if price is None:
-                price=line.manualPrice
+                price=line.manualPrice if line.manualPrice is not None else old.get('unitPrice')
                 if price is None:raise HTTPException(422,"Informe o preço unitário cotado de "+p['name'])
             # Prefer verified catalogue values; preserve technical metadata from the same component.
             comp={**old,**{k:v for k,v in p.items() if v not in (None,"",[],{})}}
@@ -802,7 +824,7 @@ def install(app,g):
         if freight is None:raise HTTPException(422,"Informe o frete estimado ou zero se não houver.")
         if power>1000000:raise HTTPException(422,"Potência acima do limite de 1.000 kWp.")
         panels=sum(p['quantity'] for p in modules)
-        kit.update(id='ftk-'+uuid.uuid4().hex,name='Kit personalizado • '+str(round(power/1000,3))+' kWp',kind='Kit fotovoltaico',supplier='Fortlev Solar',source='fortlev-kit',customKit=True,stock=1,stockVerified=stock_verified,price=float(total+cent(freight)),freight=float(cent(freight)),panels=panels,module=', '.join(p['name'] for p in modules),inverter=', '.join(p['name'] for p in inverters),fortlevReference='',selection=selection.model_dump(),expiresAt=time.time()+900,dcSizingStatus='ok',maxOverloadPct=policy.maxOverloadPct,roofGroup=group,generationWarning=not kit_meets_consumption(kit,selection.consume))
+        kit.update(id='ftk-'+uuid.uuid4().hex,name='Kit personalizado • '+str(round(power/1000,3))+' kWp',kind='Kit fotovoltaico',supplier='Fortlev Solar',source='fortlev-kit',customKit=True,stock=1,stockVerified=stock_verified,regionalConfirmed=bool(products) and all(p.get('regionalConfirmed') for p in products),price=float(total+cent(freight)),freight=float(cent(freight)),panels=panels,module=', '.join(p['name'] for p in modules),inverter=', '.join(p['name'] for p in inverters),fortlevReference='',selection=selection.model_dump(),expiresAt=time.time()+900,dcSizingStatus='ok',maxOverloadPct=policy.maxOverloadPct,roofGroup=group,generationWarning=not kit_meets_consumption(kit,selection.consume))
         from v17 import commercial_cash_totals
         rules=g['v236_quote_rules'](d,u.org_id);commission=g['v23_prefs'](d,u.org_id).commissionPct
         _,sale,*_=commercial_cash_totals(cent(kit['price']),panels,selection.roofType,rules,commission,Decimal(0),False,0)
