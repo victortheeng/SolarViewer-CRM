@@ -358,7 +358,7 @@ def install(app,g):
         values={'client':'Cliente de exemplo','phone':'(81) 99999-0000','email':'cliente@exemplo.com','seller':'Vendedor exemplo','connection':'Monofásico','moduleWarranty':'10 anos','inverterWarranty':'10 anos','area':'28 m²','company':'Empresa exemplo','city':'Recife / PE','address':'Rua de exemplo, 100','consumption':'600 kWh/mês','kwp':'5,50 kWp','generation':'594 kWh/mês','panels':'10','modules':'10 × Módulo 550 W','inverters':'1 × Inversor 5 kW','roof':'Cerâmico','price':'R$ 25.000,00','payment':'Condições ilustrativas','date':'01/01/2026'}
         return document(t,values,body,True)
     def render_company(d,t,rec,custom):
-        oid=rec.org_id;rid=rec.id;p=json.loads(rec.body);client=json.loads(get(d,oid,'leads',p['leadId']).body);org=d.get(g['Org'],oid)
+        oid=rec.org_id;rid=rec.id;p=json.loads(rec.body);client={'name':p.get('clientName'),'phone':p.get('recipientPhone')} if p.get('externalService') else json.loads(get(d,oid,'leads',p['leadId']).body);org=d.get(g['Org'],oid)
         owner=client.get('owner');seller=''
         if owner:
             User=g['User'];match=d.scalar(select(User).where(User.org_id==oid, (User.id==str(owner))|(User.email==str(owner))|(User.name==str(owner))).limit(1));seller=match.name if match else ''

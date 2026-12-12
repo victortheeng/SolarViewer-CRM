@@ -1,0 +1,42 @@
+
+from helpers_v5 import test_account as account
+from test_v17 import record
+from decimal import Decimal
+from standalone_proposal import extract_fields
+import io
+from reportlab.pdfgen import canvas
+
+def test_v407_imported_standalone_never_creates_lead():
+    c,_,_=account();other,_,_=account()
+    body={'name':'Cliente avulso','phone':'81999999999','kwp':6.2,'consumption':800,'panels':10,'moduleWatts':620,'moduleModel':'Ronma 620 Wp','inverter':'Marca 5 kW','inverterKw':5,'deliveryCity':'Recife - PE','phases':'Monofásico 220 V','roofType':'Fibrocimento','price':12345,'reviewed':True}
+    assert c.post('/api/v17/standalone/imported',json={**body,'reviewed':False}).status_code==422
+    assert c.post('/api/v17/standalone/imported',json={**body,'kwp':8}).status_code==422
+    assert c.post('/api/v17/standalone/imported',json={**body,'inverterKw':2}).status_code==422
+    r=c.post('/api/v17/standalone/imported',json=body);assert r.status_code==201,r.text
+    rid=r.json()['id'];q=c.get('/api/v17/quotes/'+rid).json()
+    assert q['standaloneSolar'] and q['leadId'] is None and q['price']==12345
+    assert c.get('/api/r/leads').json()==[]
+    assert c.get('/api/proposals/'+rid+'/pdf').content.startswith(b'%PDF')
+    assert other.get('/api/v17/quotes/'+rid).status_code==404
+    link=c.post('/api/v17/service-proposals/'+rid+'/link',json={});assert link.status_code==200,link.text
+    assert c.get(link.json()['path']).content.startswith(b'%PDF')
+
+def test_v407_extract_labelled_pdf_fields():
+    b=io.BytesIO();p=canvas.Canvas(b);t=p.beginText(50,700)
+    for l in ('Cliente: Maria Teste','Telefone: 81999999999','6,2 kWp','10 placas','620 Wp','Valor total da proposta: R$ 12.345,67'):t.textLine(l)
+    p.drawText(t);p.save()
+    f=extract_fields(b.getvalue())['fields']
+    assert f['name']=='Maria Teste' and f['kwp']==6.2 and f['panels']==10 and f['price']==12345.67
+
+def test_v407_pending_finance_keeps_cash_price():
+    c,_,_=account();lead=record(c,'leads',{'name':'Cliente'})
+    eq=record(c,'equipment',{'name':'Painel 620 Wp','kind':'Módulo','price':500,'stock':30,'power':620})
+    rules=c.get('/api/v23/quote-rules').json();rules.update(financeServicePct=15,marginPct=25)
+    assert c.put('/api/v23/quote-rules',json=rules).status_code==200
+    body={'leadId':lead,'kwp':6.2,'items':[{'equipmentId':eq,'quantity':10}],'commercialVersion':2,'phases':'Monofásico 220 V','roofType':'Fibrocimento','customerPricing':True}
+    cash=c.post('/api/v17/quotes',json={**body,'pricingMode':'cash'})
+    fin=c.post('/api/v17/quotes',json={**body,'pricingMode':'finance','deferredFinance':True,'financePending':True})
+    assert cash.status_code==fin.status_code==201,(cash.text,fin.text)
+    q=c.get('/api/v17/quotes/'+fin.json()['id']).json()
+    assert q['price']==cash.json()['price']==q['customerTotal']
+    assert q['financeOfferTotal']>q['price']

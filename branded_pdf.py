@@ -66,6 +66,7 @@ def proposal_document(brand,company,p,client,snapshot,rid,day,demo=False,valid_u
     story.append(para(('Proposta de serviços' if service_only else (brand.get('pdfTitle') or 'Sua energia. Seu próximo passo.')),27,dark,True));gap(4)
     story.append(para(('Escopo e condições comerciais' if service_only else (brand.get('pdfSubtitle') or 'Solução fotovoltaica personalizada')),10,muted));gap(10)
     story.append(table([[ [para('PREPARADA PARA',8,muted,True),Spacer(1,3),para(client.get('name') or 'Cliente',14,dark,True)], [para('CONSULTOR COMERCIAL',8,muted,True),Spacer(1,3),para(p.get('sellerName') or snapshot.get('sellerName') or 'Não informado',11,dark,True)] ]],[width*.55,width*.45],[('LINEBELOW',(0,0),(-1,-1),.6,line)]))
+    if client.get('phone'):story.append(para('Contato: '+str(client['phone']),8,muted))
     if valid_until:story.append(para('Válida até '+valid_until,8,muted))
     if brand.get('intro'):gap(5);story.append(para(brand['intro'],9))
     gap(13)

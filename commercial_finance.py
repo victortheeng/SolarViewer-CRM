@@ -13,7 +13,7 @@ def cents(value):
 
 def financing_offer(snapshot, rules):
     price=cents(snapshot['price'])
-    if snapshot.get('pricingMode')=='finance':return price,Decimal(0)
+    if snapshot.get('pricingMode')=='finance' and not snapshot.get('financePending'):return price,Decimal(0)
     service=max(Decimal(0),price-cents(snapshot.get('equipmentTotal')))
     surcharge=cents(service*Decimal(str(rules.financeServicePct))/100)
     return price+surcharge,surcharge
@@ -133,7 +133,7 @@ def install(app,g):
         p=lock(d,u.org_id,'proposals',x['proposalId'])
         if g['sv_cf_is_sold'](d,p):raise HTTPException(409,'Venda já encaminhada ao financeiro. Utilize o registro existente.')
         snap=g['v17_snapshot'](d,u.org_id,p.id)
-        if not snap or snap.get('commercialVersion')!=2:raise HTTPException(422,'Vincule uma proposta comercial válida.')
+        if not snap or snap.get('externalService') or snap.get('commercialVersion')!=2:raise HTTPException(422,'Vincule uma proposta comercial válida.')
         if x.get('leadId') and x['leadId']!=snap['leadId']:raise HTTPException(422,'Proposta de outro cliente.')
         x['leadId']=snap['leadId']
         sale,surcharge=financing_offer(snap,g['v236_quote_rules'](d,u.org_id))
