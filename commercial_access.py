@@ -44,22 +44,25 @@ def install(g):
             if a and a.org_id==org:d.delete(a)
     def members(d,u):
         ids={u.id}
+        # Stored role IDs remain stable: admin = Gerente; manager = Supervisor.
+        if u.role=='admin' and u.active=='true':
+            ids.update(d.scalars(select(U.id).where(U.org_id==u.org_id,U.role.in_(['manager','seller']))))
         if u.role=='manager' and u.active=='true':
             ids.update(d.scalars(select(Assignment.seller_id).join(U,U.id==Assignment.seller_id).where(Assignment.org_id==u.org_id,Assignment.supervisor_id==u.id,U.org_id==u.org_id,U.role=='seller')))
         return ids
     def set_scope(d,u):
-        if u.role not in ('seller','manager'):return
+        if u.role not in ('seller','manager','admin'):return
         ids=members(d,u)
         users=d.scalars(select(U).where(U.org_id==u.org_id)).all()
         counts=Counter(x.name for x in users)
         names={x.name for x in users if x.id in ids and counts[x.name]==1}
         names.update(x.email for x in users if x.id in ids)
-        d.info['sv351_scope']=(u.org_id,tuple(ids),tuple(names))
+        d.info['sv351_scope']=(u.org_id,tuple(ids),tuple(names),u.role)
     @event.listens_for(Session,'do_orm_execute')
     def scoped_queries(state):
         scope=state.session.info.get('sv351_scope')
         if not scope or not state.is_select:return
-        oid,ids,names=scope
+        oid,ids,names,role=scope
         dialect=state.session.get_bind().dialect.name
         def field(table,key):
             if dialect=='postgresql':return func.jsonb_extract_path_text(cast(table.c.body,JSONB),key)
@@ -74,9 +77,19 @@ def install(g):
         lead_ids=select(leads.c.id).where(leads.c.org_id==oid,leads.c.kind=='leads',own(leads,['owner']))
         link=field(table,'leadId');proposal_link=field(table,'proposalId')
         proposals=table.alias('sv351_visible_proposals')
-        proposal_ids=select(proposals.c.id).where(proposals.c.org_id==oid,proposals.c.kind=='proposals',field(proposals,'leadId').in_(lead_ids))
-        linked=or_(link.in_(lead_ids),and_(blank(link),proposal_link.in_(proposal_ids)),and_(blank(link),blank(proposal_link),or_(own(table,['owner','assignedTo','author','sellerId']),field(table,'sellerUserId').in_(ids),and_(table.c.kind.in_(('tasks','appointments')),or_(field(table,'assignedTo').in_(ids),field(table,'assignedTo').in_(names))))))
-        visible=or_(not_(table.c.kind.in_(SCOPED)),and_(table.c.kind=='leads',own(table,['owner'])),and_(table.c.kind!='leads',linked))
+        # Proposal authorship is independent of the customer's assigned salesperson.
+        # Never fall back to lead ownership when an explicit author exists.
+        def authored(t):
+            author=field(t,'sellerUserId')
+            return or_(author.in_(ids),and_(blank(author),own(t,['sellerName','owner','author','sellerId'])))
+        proposal_ids=select(proposals.c.id).where(proposals.c.org_id==oid,proposals.c.kind=='proposals',authored(proposals))
+        linked=or_(proposal_link.in_(proposal_ids),and_(blank(proposal_link),link.in_(lead_ids)),and_(blank(link),blank(proposal_link),or_(own(table,['owner','assignedTo','author','sellerId']),field(table,'sellerUserId').in_(ids),and_(table.c.kind.in_(('tasks','appointments')),or_(field(table,'assignedTo').in_(ids),field(table,'assignedTo').in_(names))))))
+        scoped_kinds=SCOPED if role!='admin' else {'leads','proposals','contacts','notes','appointments','tasks','messages','commissions','financings','contracts','documents','transactions','installations','purchases','deliveries','engineering','homologations','workorders','plants','maintenance','subscriptions'}
+        visible=or_(not_(table.c.kind.in_(scoped_kinds)),and_(table.c.kind=='leads',own(table,['owner'])),and_(table.c.kind=='proposals',authored(table)),and_(table.c.kind.not_in(('leads','proposals')),linked))
+        # Managers keep unrelated operational/financial records; linked records
+        # still obey proposal scope. Standalone records are not proposals.
+        if role=='admin':
+            visible=or_(visible,and_(table.c.kind.not_in(('leads','proposals')),blank(link),blank(proposal_link)))
         # Apply to every ORM Record query, including lists, counts, lookups, exports and joined reports.
         state.statement=state.statement.options(with_loader_criteria(R,visible,include_aliases=True))
     def visible_lead_ids(d,oid):
@@ -94,10 +107,12 @@ def install(g):
             if name==u.name:target=u
             elif len(users)==1:target=users[0]
             else:
-                if u.role=='manager':raise HTTPException(422,'Selecione um responsável da sua equipe.')
+                if u.role in ('manager','admin'):raise HTTPException(422,'Selecione um responsável da sua equipe.')
                 return
-            if u.role=='manager' and target.id not in members(d,u):raise HTTPException(403,'Responsável fora da equipe.')
+            if u.role in ('manager','admin') and target.id not in members(d,u):raise HTTPException(403,'Responsável fora da equipe.')
             data['owner']=target.name;data['ownerUserId']=target.id
+        elif kind=='proposals' and not old:
+            data['ownerUserId']=u.id
         elif not data.get('leadId') and not old:
             data['ownerUserId']=u.id
     g.update(sv351_supervisor=supervisor,sv351_assign=assign,sv351_members=members,sv351_scope=set_scope,sv351_stamp=stamp,sv351_can_cost=can_cost,sv351_redact=redact,sv351_public_record=public_record,sv351_visible_lead_ids=visible_lead_ids)

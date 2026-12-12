@@ -678,14 +678,21 @@ def install(app,g):
         p,s=safe_quote(d,u,rid);ensure_editable(d,p)
         if s.get('sellerUserId')!=u.id:raise HTTPException(403,'Solicite desconto na sua própria proposta.')
         supervisor=g['sv351_supervisor'](d,u.id,u.org_id);m=d.get(g['User'],supervisor) if supervisor else None
-        if not m or m.org_id!=u.org_id or m.role!='manager' or m.active!='true':raise HTTPException(422,'Solicite ao administrador o vínculo com um supervisor ativo.')
+        if not m or m.org_id!=u.org_id or m.role!='manager' or m.active!='true':
+            # A salesperson may have no supervisor. Escalate to management, or
+            # to the owner when there is no active manager.
+            U=g['User']
+            m=d.scalar(select(U).where(U.org_id==u.org_id,U.role=='admin',U.active=='true').order_by(U.created,U.id).limit(1))
+            if not m:m=d.scalar(select(U).where(U.org_id==u.org_id,U.role=='owner',U.active=='true').limit(1))
+            if not m:raise HTTPException(422,'Nenhum responsável ativo para aprovação.')
+            supervisor=m.id
         rules=g['v236_quote_rules'](d,u.org_id)
         if b.percent>rules.maxDiscountPct:raise HTTPException(422,'Desconto acima do limite comercial.')
         a=d.get(Activity,rid)
         if a and (a.delivered or a.shared):raise HTTPException(409,'Crie uma revisão antes de solicitar desconto em proposta enviada.')
         if s.get('commercialVersion')!=2 or not s.get('costBreakdown',{}).get('basePrice'):raise HTTPException(409,'Crie uma nova proposta no construtor atual.')
         reference=str(s.get('fortlevReference') or b.fortlevReference or '').strip()
-        if any(i.get('supplier')=='Fortlev Solar' or str(i.get('equipmentId','')).startswith('ftk-') for i in s['items']) and not reference:raise HTTPException(422,'Informe a referência do kit Fortlev para solicitar desconto.')
+        if any((i.get('supplier')=='Fortlev Solar' or str(i.get('equipmentId','')).startswith('ftk-')) and not i.get('customKit') for i in s['items']) and not reference:raise HTTPException(422,'Informe a referência do kit Fortlev para solicitar desconto.')
         # Proposal is locked; invalidate any earlier pending request.
         for old in d.scalars(select(DiscountRequest).where(DiscountRequest.org_id==u.org_id,DiscountRequest.proposal_id==rid,DiscountRequest.state=='pending')):old.state='superseded'
         x=DiscountRequest(org_id=u.org_id,proposal_id=rid,seller_id=u.id,supervisor_id=supervisor,body=json.dumps({'fortlevReference':reference,'percent':b.percent,'reason':b.reason.strip(),'priceBefore':s['price'],'basePrice':s['costBreakdown']['basePrice'],'sellerName':u.name,'clientName':serial(get(d,u.org_id,'leads',s['leadId'])).get('name','Cliente')}))
@@ -696,13 +703,16 @@ def install(app,g):
         stmt=select(DiscountRequest).where(DiscountRequest.org_id==u.org_id)
         if u.role=='seller':stmt=stmt.where(DiscountRequest.seller_id==u.id)
         elif u.role=='manager':stmt=stmt.where(DiscountRequest.supervisor_id==u.id,DiscountRequest.seller_id.in_(g['sv351_members'](d,u)))
+        elif u.role=='admin':stmt=stmt.where(DiscountRequest.seller_id.in_(g['sv351_members'](d,u)))
+        visible_ids=select(Record.id).where(Record.org_id==u.org_id,Record.kind=='proposals')
+        stmt=stmt.where(DiscountRequest.proposal_id.in_(visible_ids))
         return [discount_json(x) for x in d.scalars(stmt.order_by(DiscountRequest.created.desc()).limit(500))]
     g['sv354_discount_notices']=discounts
     @app.post('/api/v17/discount-requests/{request_id}/decision')
     def decide_discount(request_id:str,b:DiscountDecision,c=Depends(ctx)):
-        d,u,_=c;role(u,{'manager'})
+        d,u,_=c;role(u,{'owner','admin','manager'})
         x=d.scalar(select(DiscountRequest).where(DiscountRequest.id==request_id,DiscountRequest.org_id==u.org_id))
-        if not x or x.supervisor_id!=u.id or g['sv351_supervisor'](d,x.seller_id,u.org_id)!=u.id:raise HTTPException(404,'Solicitação não encontrada.')
+        if not x or (u.role=='manager' and (x.supervisor_id!=u.id or g['sv351_supervisor'](d,x.seller_id,u.org_id)!=u.id)) or (u.role=='admin' and x.seller_id not in g['sv351_members'](d,u)):raise HTTPException(404,'Solicitação não encontrada.')
         if x.state!='pending':raise HTTPException(409,'Solicitação já analisada.')
         p=d.scalar(select(Record).where(Record.id==x.proposal_id,Record.org_id==u.org_id,Record.kind=='proposals').with_for_update())
         if not p:raise HTTPException(404,'Proposta não encontrada.')

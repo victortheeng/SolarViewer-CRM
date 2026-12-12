@@ -84,7 +84,6 @@ def test_team_isolation_and_costs():
     assert not other.get('/api/v17/discount-requests').json()
     assert not manager2.get('/api/v17/discount-requests').json()
     assert manager2.post('/api/v17/discount-requests/'+rid+'/decision',json={'approve':True}).status_code==404
-    assert owner.post('/api/v17/discount-requests/'+rid+'/decision',json={'approve':True}).status_code==403
     assert other.get('/api/v17/quotes/'+qid).status_code==404
     assert seller.post('/api/v17/discount-requests/'+rid+'/decision',json={'approve':True}).status_code==403
     assert manager.post('/api/v17/discount-requests/'+rid+'/decision',json={'approve':True}).status_code==200

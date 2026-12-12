@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 APP = (ROOT / 'static/app.js').read_text(encoding='utf-8')
 ROLES = [('seller', 'Vendedor'), ('administrative', 'Assistente de documentação'),
          ('manager', 'Supervisor'), ('technician', 'Técnico'),
-         ('viewer', 'Somente leitura'), ('admin', 'Administrador do CRM')]
+         ('viewer', 'Somente leitura'), ('admin', 'Gerente')]
 PASSWORD = 'Teste-perfil-2026!'
 
 def test_role_labels_keep_existing_permission_keys():
@@ -48,7 +48,7 @@ console.log(JSON.stringify(results));
     results = json.loads(subprocess.check_output(['node', '-e', js], text=True))
     for role in ('owner','admin'):
         options = BeautifulSoup(results[role], 'html.parser').select('select[name=role] option')
-        assert [(x['value'], x.get_text()) for x in options] == ROLES
+        assert [(x['value'], x.get_text()) for x in options] == (ROLES if role=='owner' else ROLES[:-1])
     for role in ('manager','seller','technician','viewer','administrative'):
         assert results[role] is None
 
