@@ -215,6 +215,9 @@ with sync_playwright() as p:
  assert page.locator('#sv407-quote [name=phone]').is_visible()
  assert page.locator('#sv407-quote [name=leadId]').count()==0
  assert page.locator('#sv407-quote [data-sv407-import]').is_visible()
+ assert page.locator('#sv407-quote [data-sv407-service]').count()==0
+ assert page.locator('#sv407-quote .sv408-section-title').count()==5
+ assert page.locator('#sv407-quote .sv408-total').is_visible()
  assert page.locator('#sv407-quote [name=pricingMode]').input_value()==''
  page.locator('#modal [data-act=close]').first.click()
  page.set_viewport_size({'width':1440,'height':1000})
@@ -595,6 +598,23 @@ with sync_playwright() as p:
  branded.locator('#sv-crm-brand-form button[type=submit]').click()
  branded.wait_for_function("(()=>{const img=document.querySelector('.sv-workspace-logo-img');return img?.naturalWidth>0 && img.naturalWidth/img.naturalHeight>3})()")
  branded.screenshot(path=str(root/'test-previews/sidebar-v387.png'))
+ branded.evaluate("location.hash='/proposals'")
+ branded.wait_for_selector('.page-head [data-sv407-standalone]')
+ for mode in ('light','dark'):
+  branded.evaluate("(mode)=>{document.documentElement.dataset.theme=mode;document.documentElement.style.colorScheme=mode}",mode)
+  branded.locator('.page-head [data-sv407-standalone]').click()
+  branded.wait_for_selector('#sv407-quote')
+  assert branded.locator('#sv407-quote .sv408-total').evaluate("el=>getComputedStyle(el).backgroundColor")=='rgb(233, 155, 32)'
+  assert branded.locator('#sv407-quote [type=submit]').evaluate("el=>getComputedStyle(el).backgroundColor")=='rgb(233, 155, 32)'
+  assert branded.locator('#sv407-quote .sv408-section-title>span').first.evaluate("el=>getComputedStyle(el).color") == branded.locator('html').evaluate("el=>getComputedStyle(el).getPropertyValue('--accent').trim()")
+  for width in (1440,390):
+   branded.set_viewport_size({'width':width,'height':844})
+   assert branded.locator('#sv407-quote').evaluate('el=>el.scrollWidth<=el.clientWidth+2')
+   branded.screenshot(path=str(root/'test-previews'/('standalone-v408-'+mode+'-'+str(width)+'.png')))
+  branded.locator('#modal [data-act=close]').first.click()
+  branded.set_viewport_size({'width':1440,'height':900})
+ branded.evaluate("location.hash='/dashboard'");branded.wait_for_selector('.sv-nova-hero')
+ assert branded.locator('.layout .content .page-head .section-hint').first.evaluate("el=>getComputedStyle(el).color")==branded.locator('html').evaluate("el=>getComputedStyle(el).getPropertyValue('--accent').trim()")
  branded.close()
  assert not errors,errors
  print('Company logo and product signature centered at both desktop sizes',flush=True)

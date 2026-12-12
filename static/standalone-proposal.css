@@ -1,2 +1,42 @@
-.sv407-standalone{gap:12px}.sv407-standalone .v231-form-section{padding:16px;border:1px solid var(--line,#8883);border-radius:12px}.sv407-standalone .v18-fields{gap:12px}.sv407-standalone [data-sv407-kits]{margin-top:12px}.sv407-standalone .v20-smart{margin-top:12px;padding:14px;border-radius:10px}.sv407-standalone .v20-smart h2{margin:6px 0}.sv407-standalone [hidden]{display:none!important}.sv407-standalone .v17-actions{flex-wrap:wrap;gap:8px}.sv407-standalone .sv399-kit-pair{max-width:460px;margin-top:12px}.sv407-standalone label input[type=checkbox]{width:auto;height:auto;display:inline-block;margin-right:8px}@media(max-width:650px){.sv407-standalone .v18-fields{grid-template-columns:1fr}.sv407-standalone .v231-form-section{padding:12px}.sv407-standalone .v17-actions .btn{flex:1 1 auto}}
+
+/* V408: standalone proposal — shared CRM palette, compact responsive sections. */
+#modal .modal-box:has(.sv407-standalone){width:min(100%,960px);max-width:960px}
+#modal .modal-box:has(.sv407-standalone) .modal-body{padding:clamp(12px,2vw,24px);background:var(--sv-bg)}
+.sv407-standalone{display:grid;gap:12px;min-width:0}
+.sv407-standalone .v231-form-section{min-width:0;display:grid;gap:12px;padding:16px;border:1px solid var(--sv-border);border-radius:12px;background:var(--sv-panel)}
+.sv407-standalone .sv408-section-title{display:flex;align-items:center;gap:9px;font-size:14px;letter-spacing:.015em;margin:0;padding-bottom:11px;border-bottom:1px solid color-mix(in srgb,var(--accent) 22%,var(--sv-border));color:var(--sv-text)}
+.sv407-standalone .sv408-section-title>span{display:grid;place-items:center;width:32px;height:32px;border-radius:8px;color:var(--accent);background:var(--accent-soft);flex:none}
+.sv407-standalone .sv408-section-title>small{margin-left:auto;font-weight:500;color:var(--sv-muted)}
+.sv407-standalone .sv408-import-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px;border:1px solid color-mix(in srgb,var(--accent) 32%,var(--sv-border));border-radius:12px;background:color-mix(in srgb,var(--accent) 8%,var(--sv-panel))}
+.sv407-standalone .sv408-import-row strong{display:block;font-size:14px}
+.sv407-standalone .sv408-import-row small{display:block;color:var(--sv-muted);margin-top:3px;font-size:12px}
+.sv407-standalone .sv408-import-row .btn{flex-shrink:0}
+.sv407-standalone .v18-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.sv407-standalone label{display:grid;gap:6px;min-width:0;font-size:12px;font-weight:650;color:var(--accent)}
+.sv407-standalone :is(input,select,textarea){min-width:0;width:100%;min-height:40px;color:var(--sv-text);background:var(--sv-input);border:1px solid var(--sv-border);border-radius:8px;padding:9px 11px}
+.sv407-standalone .sv-grid-region{grid-column:1/-1;display:grid;gap:10px;padding:12px;background:color-mix(in srgb,var(--accent) 4%,var(--sv-panel));border:1px solid var(--sv-border);border-radius:10px}
+.sv407-standalone .sv-grid-region h4{margin:0;color:var(--accent);font-size:13px}
+.sv407-standalone .sv399-location{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.sv407-standalone .sv399-location:has([data-sv-grid-uf-label]:not([hidden])){grid-template-columns:minmax(0,2fr) minmax(90px,1fr)}
+.sv407-standalone [data-sv-grid-manual-label]:not([hidden]){display:flex!important;align-items:center;gap:8px}
+.sv407-standalone label input[type=checkbox]{appearance:auto;width:17px;min-width:17px;height:17px;min-height:17px;padding:0;margin:0;accent-color:var(--accent);flex:none}
+.sv407-standalone [data-sv-grid-reference]{padding:10px;border-radius:8px;background:var(--accent-soft);color:var(--sv-text);border:1px solid color-mix(in srgb,var(--accent) 20%,var(--sv-border))}
+.sv407-standalone .sv399-city-confirmed{color:var(--accent)}
+.sv407-standalone [data-sv407-search]{justify-self:start}
+.sv407-standalone [data-sv407-kits]{min-width:0}
+.sv407-standalone .sv408-kit-filters{padding:12px;border-radius:10px;background:color-mix(in srgb,var(--accent) 7%,var(--sv-panel));border:1px solid color-mix(in srgb,var(--accent) 18%,var(--sv-border))}
+.sv407-standalone .sv408-total{display:grid;gap:5px;padding:17px 19px;border-radius:11px;background:var(--sv-brand-fill,var(--accent));color:var(--sv-brand-fill-ink,var(--brand-ink,#101018));border:1px solid transparent}
+.sv407-standalone .sv408-total small{color:inherit;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.045em}
+.sv407-standalone .sv408-total h2{margin:0;color:inherit;font-size:clamp(24px,3vw,32px);font-weight:800;overflow-wrap:anywhere}
+.sv407-standalone .sv408-footer{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px;border:1px solid var(--sv-border);border-radius:11px;background:var(--sv-panel)}
+.sv407-standalone .sv408-footer .btn{min-height:42px;justify-content:center}
+.sv407-standalone [hidden]{display:none!important}
+.sv407-standalone .v17-actions{flex-wrap:wrap;gap:8px}
+.sv407-standalone .sv399-kit-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-width:460px;margin-top:12px}
+.sv407-standalone .sv399-kit-component{min-width:0;text-align:center}
+.sv407-standalone .sv399-kit-component>small{color:var(--accent);font-weight:650}
+.sv407-standalone .sv399-kit-component .ft-kit-image{height:112px;min-height:0;border:1px solid var(--sv-border);border-radius:8px;overflow:hidden}
+.sv407-standalone .sv399-kit-component img{width:100%;height:100%;object-fit:contain}
 .sv407-standalone[data-imported='1'] [data-sv-sizing],.sv407-standalone[data-imported='1'] label:has(>select[name=sizingMode]){display:none!important}
+@media(max-width:650px){.sv407-standalone .v18-fields{grid-template-columns:minmax(0,1fr)}.sv407-standalone .v231-form-section{padding:12px}.sv407-standalone .sv408-import-row{align-items:flex-start;flex-direction:column}.sv407-standalone .sv408-import-row .btn{width:100%;justify-content:center}.sv407-standalone .v17-actions .btn{flex:1 1 auto}}
+@media(max-width:380px){.sv407-standalone .sv399-location:has([data-sv-grid-uf-label]:not([hidden])){grid-template-columns:minmax(0,1fr)}.sv407-standalone .sv408-footer{grid-template-columns:minmax(0,1fr)}}

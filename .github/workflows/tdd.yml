@@ -33,6 +33,7 @@ jobs:
             test-previews/login-v368-*.png
             test-previews/dashboard-without-finance.png
             test-previews/dashboard-no-modules.png
+            test-previews/standalone-v408-*.png
           if-no-files-found: warn
       - run: python -m pytest -q tests/test_prospect_registry.py tests/test_prospect_extract.py tests/test_prospecting_acceptance.py tests/test_integrations_v3.py
         if: always()

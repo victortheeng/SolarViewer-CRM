@@ -1,0 +1,35 @@
+
+/* V408: apply identity in shared UI, without recoloring semantic statuses or exported documents. */
+:root{--sv-brand-fill:var(--accent);--sv-brand-fill-ink:var(--brand-ink,#101018);--sv-ui-secondary:var(--brand-secondary,var(--accent));--sv-ui-tint:color-mix(in srgb,var(--accent) 8%,var(--sv-panel));--sv-ui-border:color-mix(in srgb,var(--accent) 26%,var(--sv-border))}
+html[data-theme=light]:not([data-company-brand=true]){--sv-brand-fill-ink:#101018}
+/* Shared page and modal titles; main surfaces stay readable and neutral. */
+html .layout .content .page-head .section-hint{color:var(--accent)!important;font-weight:750}
+html .layout .content .page-head>div:first-child{border-inline-start:3px solid var(--sv-brand-fill);padding-inline-start:12px}
+html .layout .content .panel-head h2{color:var(--sv-text)}
+html .layout .content :is(.panel-head,.v16-heading,.sv-setting-actions) .btn.outline svg{color:var(--accent)}
+html #modal .modal-head{border-bottom:1px solid var(--sv-ui-border);background:linear-gradient(110deg,var(--sv-ui-tint),var(--sv-panel) 72%);border-top:3px solid var(--sv-brand-fill);border-radius:12px 12px 0 0}
+html #modal .modal-head .small-over{color:var(--accent)!important;font-weight:750}
+html #modal .modal-head .iconbtn{color:var(--accent)}
+/* Accent buttons and keyboard focus, independent of module. */
+html :is(.layout,#modal) .btn.primary{background:var(--sv-brand-fill)!important;border-color:var(--sv-brand-fill)!important;color:var(--sv-brand-fill-ink)!important}
+html :is(.layout,#modal) .btn.primary:hover:not(:disabled){filter:brightness(1.06)}
+html :is(.layout,#modal) .btn.outline:hover:not(:disabled){border-color:var(--accent)!important;background:var(--accent-soft)!important;color:var(--accent)!important}
+html :is(.layout,#modal) :is(button,a,input,select,textarea):focus-visible{outline:2px solid var(--accent)!important;outline-offset:2px}
+html :is(.layout,#modal) :is(input,select,textarea):focus:not([type=checkbox]):not([type=radio]){border-color:var(--accent)!important}
+html :is(.layout,#modal) :is(input[type=checkbox],input[type=radio]){accent-color:var(--accent)}
+/* KPI icons, filters and section headings share the same palette. */
+html .layout .content :is(.metric-ic,.metric-icon,.module-stat-icon){color:var(--accent)!important;background:var(--accent-soft)!important}
+html .layout .content :is(.metric,.module-stat){border-color:var(--sv-ui-border)}
+html .layout .content :is(.module-stat[aria-pressed=true],.module-stat.active,.module-stat.selected){border-color:var(--accent)!important;background:var(--sv-ui-tint)!important}
+html .layout .content :is(.module-toolbar,.v23-search,.ops-toolbar){border-color:var(--sv-ui-border)}
+html #modal :is(.v231-form-section,.v238-section) > h3:not(.sv408-section-title){color:var(--accent)}
+html #modal .v236-quote .sv399-section-title svg{background:var(--accent-soft);padding:6px;width:30px;height:30px;border-radius:8px}
+html #modal .v236-quote .sv400-client-summary{background:var(--sv-brand-fill);color:var(--sv-brand-fill-ink)}
+html #modal .v236-quote .sv400-kit-filters{background:var(--sv-ui-tint);border:1px solid var(--sv-ui-border)}
+html #modal .v236-quote .sv400-kit-filters label{color:var(--accent)}
+html #modal .v236-quote[data-step="2"] #v236-total{border-color:var(--sv-ui-border);background:var(--sv-ui-tint)}
+html #modal .v236-quote[data-step="2"] #v17-total{color:var(--accent)}
+html #modal .v236-quote .sv400-payment-options .sv-selected{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+/* Keep the secondary color visible in non-status decoration. */
+html[data-company-brand=true] .layout .content .page-head>div:first-child{border-image:linear-gradient(to bottom,var(--sv-brand-fill),var(--sv-ui-secondary)) 1}
+html[data-company-brand=true] #modal .modal-head{border-image:linear-gradient(90deg,var(--sv-brand-fill),var(--sv-ui-secondary)) 1}
