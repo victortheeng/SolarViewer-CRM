@@ -121,12 +121,12 @@ with sync_playwright() as p:
  print('Public landing: CTA contrast, custom plan, contact route and mobile OK',flush=True)
  page=mount(browser.new_page(viewport={'width':1440,'height':1000}));page.locator('#auth-form [name=email]').fill('test@example.com');page.locator('#auth-form [name=password]').fill('S3nhasupersegura2026!');page.locator('#auth-form [type=submit]').click();page.wait_for_selector('.layout .content h1')
  page.wait_for_selector('.sv409-overview-tabs')
- assert page.locator('#side details[data-navgroup="0"] [data-nav]').evaluate_all("(els)=>els.map(e=>e.dataset.nav)")==['dashboard']
+ assert page.locator('#side details[data-navgroup="0"] [data-nav]').count()==0
  assert page.locator('.sv409-overview-tabs a').all_inner_texts()==['Dashboard','Relatórios']
  assert page.locator('.sv409-overview-tabs a[aria-current]').get_attribute('href')=='#/dashboard'
  page.locator('.sv409-overview-tabs a[href="#/insights"]').click()
  page.wait_for_selector('#v21-report')
- assert page.locator('#side [data-nav=dashboard]').get_attribute('aria-current')=='page'
+ assert page.locator('#side [data-sv424-overview]').get_attribute('aria-current')=='page'
  assert page.locator('.sv409-overview-tabs a[aria-current]').get_attribute('href')=='#/insights'
  assert page.locator('.sv409-overview-tabs').evaluate("el=>!!(el.compareDocumentPosition(document.querySelector('#v21-period'))&Node.DOCUMENT_POSITION_FOLLOWING)")
  for width in (1440,390):
@@ -274,7 +274,7 @@ with sync_playwright() as p:
   assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+2"),width
   assert page.locator('.page-head [data-sv407-standalone]').count()==0
   assert page.locator('.page-head [data-sv-service-quote]').is_visible()
- page.locator('.page-head [data-sv-service-quote]').click();page.wait_for_selector('#sv-service-quote');assert page.locator('#sv-service-quote [name=name]').is_visible();assert not page.locator('#sv-service-quote [name=kwp]').count();assert page.locator('[data-sv422-service]').count()==9;page.locator('[data-sv422-service]').first.check();page.locator('[data-sv422-value] [data-qty]').fill('10');page.locator('[data-sv422-value] [data-price]').fill('100');assert '1.000,00' in page.locator('[data-service-quote-total]').inner_text();page.locator('#modal .modal-head [data-act=close]').click()
+ page.locator('.page-head [data-sv-service-quote]').click();page.wait_for_selector('#sv-service-quote');assert page.locator('#sv-service-quote [name=name]').is_visible();assert not page.locator('#sv-service-quote [name=kwp]').count();assert page.locator('[data-sv422-service]').count()==9;page.locator('[data-sv422-service]').first.check();page.locator('[data-sv422-value] [data-qty]').fill('10');page.locator('[data-sv422-value] [data-price]').fill('100');assert '1.000,00' in page.locator('[data-service-quote-total]').inner_text();assert page.locator('.sv424-service-footer button[type=submit]').is_visible();assert page.locator('.sv422-service-modal').evaluate('el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight+1}');page.locator('#modal .modal-head [data-act=close]').click()
  page.set_viewport_size({'width':1440,'height':1000})
 
  print('Personal pending indicator under user, read persistence and test controls removed OK',flush=True)
