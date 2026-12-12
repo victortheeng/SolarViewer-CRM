@@ -28,7 +28,7 @@ def test_v407_extract_labelled_pdf_fields():
     f=extract_fields(b.getvalue())['fields']
     assert f['name']=='Maria Teste' and f['kwp']==6.2 and f['panels']==10 and f['price']==12345.67
 
-def test_v407_pending_finance_keeps_cash_price():
+def test_v431_pending_finance_includes_configured_surcharge():
     c,_,_=account();lead=record(c,'leads',{'name':'Cliente'})
     eq=record(c,'equipment',{'name':'Painel 620 Wp','kind':'Módulo','price':500,'stock':30,'power':620})
     rules=c.get('/api/v23/quote-rules').json();rules.update(financeServicePct=15,marginPct=25)
@@ -38,8 +38,9 @@ def test_v407_pending_finance_keeps_cash_price():
     fin=c.post('/api/v17/quotes',json={**body,'pricingMode':'finance','deferredFinance':True,'financePending':True})
     assert cash.status_code==fin.status_code==201,(cash.text,fin.text)
     q=c.get('/api/v17/quotes/'+fin.json()['id']).json()
-    assert q['price']==cash.json()['price']==q['customerTotal']
-    assert q['financeOfferTotal']>q['price']
+    from decimal import Decimal, ROUND_HALF_UP
+    expected=float((Decimal(str(cash.json()['price']))*Decimal('1.15')).quantize(Decimal('.01'),rounding=ROUND_HALF_UP))
+    assert q['price']==q['customerTotal']==q['financeOfferTotal']==expected
 
 def test_v407_official_kit_standalone_optional_payment(monkeypatch):
     from fortlev_catalog import PartnerAPI

@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 CATALOG = {
     'commercial': ('Comercial e propostas', ('leads','pipeline','contacts','proposals','solarcalc','marketplace','equipment','kits','suppliers','insights'), ()),
-    'administrative': ('Administrativo e contratos', ('adminops','contracts','files','documents'), ('commercial',)),
+    'administrative': ('Administrativo e contratos', ('adminops','contracts','files','documents','solar-financing'), ('commercial',)),
     'operations': ('Operações e engenharia', ('operations','engineering','homologations','purchases','deliveries','installations','workorders','field','plants'), ('commercial','administrative')),
     'finance': ('Financeiro, comissões e financiamentos', ('transactions','commissions','financings','subscriptions'), ('commercial',)),
     'post_sale': ('Pós-venda e monitoramento', ('monitoring','deye','alerts','maintenance','clientportal'), ('operations',)),
@@ -82,6 +82,7 @@ def require_path(modules,path,method):
     elif path.startswith('/api/prospect'):route='prospecting'
     elif path.startswith('/api/fortlev') or path.startswith('/api/proposal-') or path.startswith('/api/pdf-templates') or path.startswith('/api/proposals') or path.startswith('/api/sv272/'):
         route='proposals'
+    elif path.startswith('/api/solar-financing'):route='solar-financing'
     elif path.startswith('/api/sv26/'):route='adminops'
     elif path.startswith('/api/v17/client-accounts') or path.startswith('/api/advanced/portal-links'):
         route='clientportal'

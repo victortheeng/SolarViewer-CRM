@@ -500,7 +500,7 @@ def test_v401_comparison_keeps_candidates_beyond_first_six(monkeypatch):
         assert res.status_code==200,res.text
         return Decimal(str(res.json()["price"]))
     cash=preview("cash");assert cash>material and cash==Decimal(str(selected["salePrice"]))
-    financed=preview("finance");assert financed==cash+((cash-material)*Decimal(".15")).quantize(Decimal(".01"),rounding=ROUND_HALF_UP)
+    financed=preview("finance");assert financed==cash+(cash*Decimal(".15")).quantize(Decimal(".01"),rounding=ROUND_HALF_UP)
     assert preview("card",12)>preview("card",1)>cash
     lead=record(c,"leads",{"name":"Cliente V401"})
     quote={"leadId":lead,"kwp":8.06,"consumption":1000,"sizingMode":"kwh","commercialVersion":2,"phases":"Monofásico 220 V","systemType":"On-grid","customerPricing":True,**common}
