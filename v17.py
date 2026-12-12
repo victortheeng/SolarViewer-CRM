@@ -114,6 +114,10 @@ class PricePreview(BaseModel):
     pricingMode:str=Field(default='cash',pattern='^(cash|finance|card)$')
     cardBrand:str=Field(default='Visa',pattern='^(Visa|Mastercard|Elo|Amex)$')
     cardMonths:int=Field(default=12,ge=1,le=12)
+class BatchPricePreview(BaseModel):
+    kitIds:list[str]=Field(min_length=1,max_length=60)
+    services:list[ServiceLine]=Field(default_factory=list,max_length=30)
+    roofType:str=Field(default='',pattern='^(|Fibrocimento|Cerâmico|Metálico|Laje|Solo|Outro)$')
 class ProposalCredit(BaseModel):
     bank:str=Field(min_length=1,max_length=80)
     amount:float=Field(gt=0,le=1e9)
@@ -169,7 +173,7 @@ def commercial_cash_totals(total, panels, roof, rules, commission, service_total
 
 def commercial_customer_price(price, material, rules, mode, brand='Visa', months=12):
     if mode=='finance':
-        return price+cent(price*Decimal(str(rules.financeServicePct))/100)
+        return price+cent(max(Decimal(0),price-material)*Decimal(str(rules.financeServicePct))/100)
     if mode=='card':
         return cent(price/(1-Decimal(str(rules.cardRates[brand][months-1]))/100))
     return price
@@ -607,7 +611,9 @@ def install(app,g):
             if body.standalone and not body.pricingMode:body.paymentTerms=''
             elif body.pricingMode=='cash':body.paymentTerms=f'À vista: R$ {price:.2f} (desconto {body.discountPct:g}%).'
             elif body.pricingMode=='finance' and body.deferredFinance:
+                commercial_price=price
                 price=commercial_customer_price(price,total,rules,'finance')
+                breakdown.update(financeBasePrice=float(commercial_price),financeSurcharge=float(price-commercial_price))
                 body.bank='';body.entry=0;body.bankRate=0
                 breakdown['netProfit']=float(price-cost)
                 body.paymentTerms=f'Financiamento: R$ {price:.2f}. Sujeito à análise e aprovação da instituição financeira.'
@@ -735,7 +741,9 @@ def install(app,g):
             if mode=='cash':terms=f'À vista: R$ {price:.2f} (desconto {pct:g}%).'
             elif mode=='finance' and s.get('deferredFinance'):
                 if s.get('financeSurchargeApplied'):
-                    price=price+cent(price*Decimal(str(s.get('financeRatePct',rules.financeServicePct)))/100)
+                    commercial_price=price
+                    price=price+cent(max(Decimal(0),price-total)*Decimal(str(s.get('financeRatePct',rules.financeServicePct)))/100)
+                    breakdown.update(financeBasePrice=float(commercial_price),financeSurcharge=float(price-commercial_price))
                 elif not s.get('financePending'):price=commercial_customer_price(price,total,rules,'finance')
                 breakdown['netProfit']=float(price-cost)
                 terms=f'Financiamento: R$ {price:.2f}. Sujeito à análise e aprovação da instituição financeira.'
@@ -783,6 +791,15 @@ def install(app,g):
         base,price,cost,*_=commercial_cash_totals(total,panels,b.roofType,rules,g['v23_prefs'](d,u.org_id).commissionPct,service_total,service_only,b.discountPct)
         result={'price':float(commercial_customer_price(price,total,rules,b.pricingMode,b.cardBrand,b.cardMonths))}
         return result
+    @app.post('/api/v17/price-preview/batch')
+    def batch_price_preview(b:BatchPricePreview,c=Depends(ctx)):
+        d,u,_=c;role(u,{'owner','admin','manager','seller'})
+        prices={}
+        for rid in dict.fromkeys(b.kitIds):
+            if not rid.startswith('ftk-') or len(rid)>160:continue
+            try:prices[rid]=price_preview(PricePreview(items=[Item(equipmentId=rid,quantity=1)],services=b.services,roofType=b.roofType),c)['price']
+            except HTTPException:prices[rid]=None
+        return prices
     @app.get('/api/v17/quotes/{rid}')
     def quote(rid:str,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager','seller'});p,s=safe_quote(d,u,rid);from commercial_finance import financing_offer

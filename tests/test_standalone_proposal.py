@@ -39,7 +39,7 @@ def test_v431_pending_finance_includes_configured_surcharge():
     assert cash.status_code==fin.status_code==201,(cash.text,fin.text)
     q=c.get('/api/v17/quotes/'+fin.json()['id']).json()
     from decimal import Decimal, ROUND_HALF_UP
-    expected=float((Decimal(str(cash.json()['price']))*Decimal('1.15')).quantize(Decimal('.01'),rounding=ROUND_HALF_UP))
+    expected=float((Decimal(str(cash.json()['price']))+(Decimal(str(cash.json()['price']))-Decimal('5000'))*Decimal('.15')).quantize(Decimal('.01'),rounding=ROUND_HALF_UP))
     assert q['price']==q['customerTotal']==q['financeOfferTotal']==expected
 
 def test_v407_official_kit_standalone_optional_payment(monkeypatch):

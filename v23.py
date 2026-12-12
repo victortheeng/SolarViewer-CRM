@@ -210,7 +210,7 @@ def install(app,g):
             if point is None:
                 city=index.get((city_norm(x.get('city') or ''),str(x.get('state') or '').upper()))
                 if city:point=[city['latitude'],city['longitude']];precision='Centro do município (aproximado)'
-            leads.append({**{k:x.get(k) for k in ('id','name','address','city','state','stage','leadBoard','firstMeeting','lastContactAt')},'point':point,'precision':precision})
+            leads.append({**{k:x.get(k) for k in ('id','name','address','city','state','stage','pipelineStage','leadBoard','firstMeeting','lastContactAt','created')},'point':point,'precision':precision})
         return {'leads':leads,'municipalitiesAvailable':bool(cities)}
     @app.post('/api/v23/finance/{rid}/settle')
     def settle_finance(rid:str,b:FinanceSettlement,c=Depends(ctx)):

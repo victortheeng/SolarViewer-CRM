@@ -15,8 +15,10 @@ def test_kit_comparison_uses_sale_price_not_cost():
     assert "BRL(k.price)" not in card
     assert "Custo do kit" not in card
     suggest = section("async function ftSuggest(", "document.addEventListener('change'")
-    assert "/api/v17/price-preview" in suggest
-    assert "salePrice" in suggest
+    assert "sv433BatchKitPrices(items,services,roofType)" in suggest
+    pricing = section("async function sv433BatchKitPrices(", "async function ftSuggest(")
+    assert "/api/v17/price-preview/batch" in pricing
+    assert "salePrice:Number.isFinite(prices[k.id])?prices[k.id]:null" in pricing
 
 def test_photo_fallback_hidden_when_image_exists():
     assert "data-sv400-photo-fallback" in APP
