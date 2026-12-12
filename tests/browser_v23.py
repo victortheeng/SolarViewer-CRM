@@ -570,8 +570,11 @@ with sync_playwright() as p:
  page.evaluate("location.hash='/transactions'")
  page.wait_for_function("location.hash==='#/dashboard' && !!document.querySelector('.sv369-access-note')")
  page.set_viewport_size({'width':375,'height':812})
+ # Wait for the asynchronous reload after a rejected deep link.
+ page.wait_for_selector('.sv359-mobile-metrics',state='visible')
  assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+2")
  assert page.locator('.sv359-mobile-metrics').is_visible()
+ assert page.locator('.sv409-overview-tabs a[href="#/insights"]').count()==0
  assert page.locator('.sv-nova-hero').is_visible()
  page.screenshot(path=str(root/'test-previews'/'dashboard-no-modules.png'))
  select_modules(all_modules)
