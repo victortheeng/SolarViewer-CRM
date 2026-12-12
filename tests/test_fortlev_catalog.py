@@ -880,3 +880,31 @@ def test_custom_kit_individual_prices_and_smaller_generation(monkeypatch):
     assert res.status_code==201,res.text
     saved=c.get("/api/v17/quotes/"+res.json()["id"]).json()
     assert saved["panels"]==8 and saved["kwp"]==4.96 and saved["equipmentTotal"]==5500
+
+
+def test_v427_catalog_falls_back_to_account_center_when_destination_unresolved(monkeypatch):
+    from helpers_v5 import test_account as account
+    from fortlev_catalog import PartnerAPI
+    c,oid,_=account()
+    monkeypatch.setenv("FORTLEV_ORG_ID",oid)
+    monkeypatch.setenv("FORTLEV_USERNAME","fake")
+    monkeypatch.setenv("FORTLEV_PASSWORD","fake")
+    def login(self):
+        self.city={"id":"account-city","distribution_center":{"id":"center"}}
+    monkeypatch.setattr(PartnerAPI,"login",login)
+    module={"id":"mod","name":"Painel 620 Wp","family":"module","tech_data":{"stc":{"p_max":620}},"erp_infos":[{"distribution_center":"center","single_price":450,"available_to_reserve":20}]}
+    inv={"id":"inv","name":"Inversor 6 kW","family":"inverter","tech_data":{"output":{"nominal_power":6000,"ac_phases":[1],"ac_nominal_voltages":[220]}},"erp_infos":[{"distribution_center":"center","single_price":1800,"available_to_reserve":5}]}
+    calls=[]
+    def pages(self,path,params=None):
+        calls.append((path,params))
+        return {"/component/":[module,inv],"/brazilian-city/":[]}.get(path,[])
+    monkeypatch.setattr(PartnerAPI,"pages",pages)
+    res=c.get("/api/fortlev/custom-catalog",params={"city":"Recife - PE"})
+    assert res.status_code==200,res.text
+    assert len(res.json())==2 and all(p["regionalConfirmed"] is False for p in res.json())
+    assert ("/order/single/list-products",{"distribution_center":"center","city_id":"account-city"}) in calls
+    selection={"power":4.96,"phase":1,"voltage":"220","city":"Recife - PE","surface":"","system":"On-grid","roofType":"Cerâmico"}
+    res=c.post("/api/fortlev/custom-kit",json={"selection":selection,"items":[{"id":"mod","quantity":8},{"id":"inv","quantity":1}],"freight":100})
+    assert res.status_code==200,res.text
+    assert res.json()["panels"]==8 and res.json()["price"]==5500
+    assert res.json()["stockVerified"] is False and res.json()["regionalConfirmed"] is False
