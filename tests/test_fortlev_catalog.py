@@ -905,7 +905,12 @@ def test_custom_kit_individual_prices_and_smaller_generation(monkeypatch):
         else:
             assert result.status_code==403,result.text
             assert actor.get("/api/fortlev/custom-catalog",params={"city":"Recife - PE"}).status_code==403
-            assert actor.post("/api/v17/quotes",json={**q,"items":[{"equipmentId":edited["id"],"quantity":1}]}).status_code==403
+            own_lead=record(c,"leads",{"name":"Cliente da carteira "+role,"owner":role})
+            assert actor.get("/api/r/leads/"+own_lead).status_code==200
+            # Reach the kit authorization check with a genuinely accessible lead.
+            forbidden=actor.post("/api/v17/quotes",json={**q,"leadId":own_lead,"items":[{"equipmentId":edited["id"],"quantity":1}]})
+            assert forbidden.status_code==403,forbidden.text
+            assert "Kit personalizado" in forbidden.json()["detail"]
 
 
 def test_v427_catalog_falls_back_to_account_center_when_destination_unresolved(monkeypatch):
