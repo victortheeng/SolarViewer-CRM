@@ -160,12 +160,16 @@ def install(app,g):
     def save(b:Policy,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager'})
         if any(len(x.strip())>100 for x in b.excludedBrands):raise HTTPException(422,'Marca muito longa.')
-        b.excludedBrands=unique_brands(b.excludedBrands)
         previous=get(d,u.org_id)
+        if 'templateId' in b.model_fields_set:
+            if b.templateId and not g['sv_template_is_mapped'](d,u.org_id,b.templateId):
+                raise HTTPException(422,'Modelo próprio não está pronto ou não pertence à empresa.')
+        else:b.templateId=previous.templateId
+        if 'excludedBrands' not in b.model_fields_set:b.excludedBrands=previous.excludedBrands
+        else:b.excludedBrands=unique_brands(b.excludedBrands)
         if 'maxOverloadPct' not in b.model_fields_set:b.maxOverloadPct=previous.maxOverloadPct
         elif b.maxOverloadPct!=previous.maxOverloadPct:role(u,{'owner','admin'})
         b.services=previous.services  # service catalog has separate owner/admin access
         b.regionalPhases={}  # compatibility with older clients; never enforce per-company regional restrictions
-        if b.templateId and not g['sv_template_is_mapped'](d,u.org_id,b.templateId):raise HTTPException(422,'Modelo próprio não está pronto ou não pertence à empresa.')
         d.merge(CompanyPolicy(id=u.org_id,body=b.model_dump_json()))
         g['add_audit'](d,u,u.org_id,'proposal.policy',{'maxOverloadPct':b.maxOverloadPct});d.commit();return b
