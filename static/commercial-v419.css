@@ -596,8 +596,16 @@ html :is(.layout,#modal) .sv434-map-search .br-date-native{width:30px!important;
 .sv-heat-warm .sv439-heat-icon{color:#c5a063}
 .sv-heat-hot{background:color-mix(in srgb,#f47a22 7%,var(--sv-panel))!important}
 .sv-heat-warm{background:color-mix(in srgb,#c5a063 7%,var(--sv-panel))!important}
-#app article.sv269-frame .sv270-fire{height:22px;left:10px;right:10px;bottom:3px;border-radius:0 0 7px 7px;opacity:.95;z-index:1}
-.sv439-warm-accent{position:absolute;bottom:7px;left:12px;right:12px;height:5px;border-radius:99px;background:linear-gradient(90deg,transparent,#c5a063 22%,#dfbd79 50%,#c5a063 78%,transparent);pointer-events:none;opacity:.8}
+#app article.sv269-frame .sv270-fire{height:25px;left:0;right:0;bottom:0;border-radius:0 0 12px 12px;opacity:.95;z-index:1}
+#app article.sv269-frame .sv270-flame-row{bottom:0}
+.sv440-warm{position:absolute;bottom:0;left:0;right:0;height:28px;border-radius:0 0 12px 12px;overflow:hidden;color:#c5a063;pointer-events:none;z-index:1;line-height:0;background:linear-gradient(0deg,#c5a06319,transparent 75%)}
+#app article.sv269-frame .sv440-warm svg{display:block;width:100%;height:100%;max-width:none;max-height:none}
+.sv440-warm-flow{transform-origin:center bottom;animation:sv440-heat-wave 4.5s ease-in-out infinite alternate}
+@keyframes sv440-heat-wave{from{transform:translateY(1px) scaleY(.86);opacity:.68}to{transform:translateY(-1px) scaleY(1.02);opacity:1}}
+html[data-theme=light] .sv440-warm{color:#9a7236}
+#app .sv269-frame.sv440-weather-managed:not(.sv440-weather-visible) :is(.sv270-tongue-motion,.sv440-warm-flow,.sv269-climate *),
+html.sv440-background #app .sv269-frame :is(.sv270-tongue-motion,.sv440-warm-flow,.sv269-climate *){animation-play-state:paused!important}
+@media(prefers-reduced-motion:reduce){.sv440-warm-flow{animation:none!important}}
 .layout .sv-productivity-card{display:flex;flex-direction:column;gap:12px;min-height:106px}
 .layout .sv439-productivity-bottom{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;padding-top:9px;border-top:1px solid var(--sv-border)}
 .layout .sv439-productivity-bottom>footer{position:static!important;margin:0 0 0 auto;padding:0;display:flex;align-items:center;justify-content:flex-end;gap:6px}
