@@ -638,3 +638,5 @@ html :is(.layout,#modal) .sv439-texture-label select{width:100%;min-height:40px;
 @media(max-width:760px){.sv439-report-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.sv439-report-grid{grid-template-columns:1fr}.sv439-finance-month{grid-template-columns:minmax(0,1fr) auto}.sv439-finance-bars{grid-row:2;grid-column:1/-1}}
 @media(max-width:480px){#modal #v236-rules .sv433-pricing-choices{grid-template-columns:1fr}.sv439-report-kpi{padding:10px;gap:7px}.sv439-report-kpi strong{font-size:21px}}
 @media(prefers-reduced-motion:reduce){#app .sv270-tongue-motion{animation:none!important}}
+
+.sv439-period-metrics{grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr))}.sv439-period-metrics .sv439-report-kpi strong{font-size:18px;overflow-wrap:anywhere}.sv439-period-progress{display:grid;gap:7px;padding:12px;background:var(--sv-soft,var(--sv-panel));border:1px solid var(--sv-border);border-radius:10px;min-width:0}.sv439-period-progress small{color:var(--sv-muted)}
