@@ -925,7 +925,7 @@ with sync_playwright() as p:
  page.locator('[data-sv431-filter=Aprovado]').click()
  page.locator('[data-sv431-review="'+finance_id+'"]').click()
  review=page.locator('#sv431-review')
- assert review.get_by_text('Banco de teste',exact=True).is_visible()
+ review.get_by_text('Banco de teste',exact=True).wait_for(state='visible')
  assert review.get_by_text('84 meses',exact=True).is_visible()
  assert review.get_by_role('link',name='Relatório PDF').is_visible()
  capture_themes(page,'financing')
