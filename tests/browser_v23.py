@@ -972,6 +972,7 @@ with sync_playwright() as p:
  assert not native_dialogs
  assert finance_client.get(finance_path).json()['saleCompleted']
  page.remove_listener('dialog',record_native_dialog)
+ page.set_viewport_size({'width':1440,'height':900})
  page.evaluate("location.hash='/proposals'")
  page.locator('[data-sv295-sale-docs="'+lead.json()['id']+'"]').click()
  work=page.locator('.sv272-work')
@@ -979,6 +980,9 @@ with sync_playwright() as p:
  assert work.locator('..').locator('..').evaluate("e=>e.clientWidth>Math.min(1000, innerWidth-35)")
  assert work.locator('.sv-contract-columns:visible').first.evaluate("e=>getComputedStyle(e).gridTemplateColumns.split(' ').length===2")
  capture_themes(page,'contract-form')
+ page.set_viewport_size({'width':390,'height':844})
+ assert work.locator('.sv-contract-columns:visible').first.evaluate("e=>getComputedStyle(e).gridTemplateColumns.split(' ').length===1")
+ page.set_viewport_size({'width':1440,'height':900})
  page.locator('#modal [data-act=close]').click()
 
  for kind,data in (
