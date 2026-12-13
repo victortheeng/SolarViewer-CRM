@@ -462,3 +462,96 @@ label>.sv434-upload{margin-block-start:4px}
 }
 .content[data-proposal-tab=map]>:not(.page-head,.sv433-proposal-tabs,.sv433-map-mount){display:none!important}
 .sv-power-preview{width:100%;height:min(54dvh,540px);border:1px solid var(--sv-border);border-radius:10px;background:var(--sv-input)}
+
+/* Shared fields in the catalog, dates and document search. */
+html .layout input[type=date],html #modal input[type=date],
+html .layout #ft-kit-filter{
+ appearance:auto;min-height:40px;padding:7px 10px;border:1px solid var(--sv-border)!important;
+ border-radius:10px!important;background:var(--sv-input,var(--sv-panel))!important;
+ color:var(--sv-text)!important;font:inherit;box-sizing:border-box;
+}
+html :is(.layout,#modal) .sv-map-field>input[type=date]{width:100%;padding-inline:32px 8px}
+html[data-theme=dark] :is(.layout,#modal) input[type=date]{color-scheme:dark}
+html[data-theme=light] :is(.layout,#modal) input[type=date]{color-scheme:light}
+html .sv-map-field>input::-webkit-calendar-picker-indicator{opacity:.8;cursor:pointer}
+#app .layout .sv434-power-toolbar .sv434-search>input:is(:focus,:focus-visible){outline:none!important;box-shadow:none!important}
+.sv434-search:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.sv-kit-toolbar{display:grid;grid-template-columns:auto minmax(180px,1fr) auto;align-items:center;gap:10px 16px;margin-bottom:12px}
+.sv-kit-toolbar h3{margin:0}
+.sv-kit-toolbar .search{max-width:460px;padding:0 10px;border-radius:10px}
+html .layout .sv-kit-toolbar #ft-kit-filter{width:100%;border:0!important;background:transparent!important}
+.sv-kit-toolbar .search:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+html .layout .sv-kit-toolbar #ft-kit-filter:focus{outline:none!important;box-shadow:none!important}
+
+html[data-accent=purple]:not([data-company-brand=true]){--sv437-shell-purple:#35204d}
+html[data-accent=purple][data-sidebar-theme=dark]:not([data-company-brand=true]) .layout[data-texture] #side{
+ --sv-sidebar-gradient:linear-gradient(var(--sv437-shell-purple),var(--sv437-shell-purple));
+ background-color:var(--sv437-shell-purple)!important;
+}
+html[data-theme=dark][data-accent=purple]:not([data-company-brand=true]) .layout .topbar{
+ background-color:var(--sv437-shell-purple)!important;
+}
+html[data-theme=dark][data-sidebar-theme=dark][data-accent=purple]:not([data-company-brand=true]) .layout[data-texture] .topbar{
+ background-image:var(--sv-texture-image,none)!important;background-size:var(--sv-texture-size,auto);
+}
+html[data-theme=dark][data-sidebar-theme=dark][data-accent=purple]:not([data-company-brand=true]) .layout[data-texture] #side .side-top{
+ background:transparent!important;
+}
+
+.layout .sv-admin-summary.v15-summary>button{
+ flex-direction:row;align-items:center;justify-content:flex-start;padding:12px 14px;gap:12px;min-height:70px;
+ background:var(--sv-panel);border-radius:12px;
+}
+.layout .sv-admin-summary.v15-summary>button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 11%,var(--sv-panel))}
+.sv-admin-stat{display:grid;gap:4px;text-align:left;min-width:0}
+.layout .sv-admin-stat strong{margin:0;line-height:1;font:700 23px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;font-feature-settings:"zero" 0;font-synthesis:none}
+.sv-admin-empty h3{margin:0 0 4px}
+#modal .modal-box.wide:has(.sv272-work){width:min(1380px,100%);max-width:1380px}
+#modal .sv-contract-columns:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:12px}
+#modal .sv-contract-columns>.v231-form-section{margin:0}
+#modal .sv-contract-columns>.v231-form-section:last-of-type,#modal .sv-contract-columns>:not(.v231-form-section){grid-column:1/-1}
+#modal .sv-contract-columns .sv274-doc-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#modal .sv-contract-columns .sv274-document{min-width:0;margin:0}
+
+.sv-productivity-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px}
+.sv-productivity-card{display:grid;gap:10px;align-content:start;min-width:0}
+.sv-productivity-card>div:first-child{display:flex;align-items:center;gap:10px}
+.sv-productivity-card h3{margin:0;overflow-wrap:anywhere}
+.sv-productivity-card small{color:var(--muted)}
+.sv-productivity-card footer{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.sv-productivity-card .tag{justify-self:start}
+.sv-goal-progress{display:grid;grid-template-columns:1fr auto;gap:6px 8px;align-items:center}
+.sv-goal-progress progress{grid-column:1/-1;width:100%;height:9px;accent-color:var(--accent)}
+.sv-productivity-toolbar .module-toolbar{padding:5px 0 13px}
+
+#v240-calc .v240-main{gap:10px}
+#v240-calc .v240-main>.panel,#v240-calc .v437-solar-tools>.panel{padding:13px}
+#v240-calc :is(.v240-results,.v240-finance,.v240-nasa) h2{font-size:16px;margin:0 0 8px}
+#v240-calc .v21-card{padding:9px}
+#v240-calc .v240-inverter{font-size:12px;margin:8px 0}
+#v240-calc .v437-calc-projection,#v240-calc .sv-inverter-section{margin:10px 0 0;padding:10px 0;border:none}
+#v240-calc summary{cursor:pointer;font-weight:650}
+.v437-solar-tools{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:10px;min-width:0}
+#v240-calc .v437-solar-tools>.v240-nasa{grid-column:auto}
+#v240-calc .v240-nasa-head{margin:0 0 4px}
+#v240-calc .v240-nasa-head :is(.small-over,p,svg){display:none}
+#v240-calc .v240-nasa .v240-irr{margin:4px 0;padding:8px}
+#v240-calc .v240-nasa .v240-map,#v240-calc .sv-roof-canvas{height:clamp(150px,22vh,225px);min-height:0}
+#v240-calc .sv-area-section summary small{display:block;margin-top:4px;color:var(--muted);font-weight:400}
+#v240-calc .sv-inverter-section[open]{padding:9px}
+#v240-calc .v240-nasa [data-v240-hsp]{margin:6px 0 0}
+.sv-model-editor{margin:0;border:0;min-width:0;padding:0;display:grid;gap:10px}
+.sv-model-editor[hidden]{display:none}
+.sv-model-editor legend{padding:0;font-weight:700;margin-bottom:10px}
+.sv-proposal-model-actions{display:flex;gap:8px;margin:0 0 12px;flex-wrap:wrap}
+.sv-proposal-model-fields{display:grid;gap:8px;margin-top:10px}
+
+@media(max-width:760px){
+ .sv-kit-toolbar{grid-template-columns:minmax(0,1fr) auto}
+ .sv-kit-toolbar .search{grid-row:2;grid-column:1/-1;max-width:none}
+ #modal .sv-contract-columns:not([hidden]),#modal .sv-contract-columns .sv274-doc-list{grid-template-columns:1fr}
+ .v437-solar-tools{grid-template-columns:1fr}
+}
+.sv-financing-model-form>section{grid-row:1}
+.sv-financing-model-form>details summary{cursor:pointer;font-weight:650}
+.sv-financing-model-form>details .sv433-finance-config{margin-top:12px}

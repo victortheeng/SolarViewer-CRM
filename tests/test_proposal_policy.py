@@ -60,3 +60,26 @@ def test_automatic_company_template_for_download_and_share():
     shared=c.get('/api/v17/public/quote/pdf',headers={'X-Quote-Token':link.json()['path'].rsplit('/',1)[1].removesuffix('.pdf')})
     assert shared.status_code==200
     assert 'Cliente Automático' in PdfReader(BytesIO(shared.content)).pages[0].extract_text()
+
+
+def test_model_preference_and_brand_policy_can_be_saved_independently():
+    from io import BytesIO
+    from reportlab.pdfgen import canvas
+
+    c, _, _ = account()
+    buffer = BytesIO()
+    document = canvas.Canvas(buffer)
+    document.drawString(40, 650, '[cliente]')
+    document.drawString(40, 600, '[valor_total]')
+    document.save()
+    template = c.post('/api/pdf-templates', files={
+        'file': ('modelo.pdf', buffer.getvalue(), 'application/pdf'),
+    }, data={'name': 'Modelo comercial', 'mode': 'placeholders'})
+    assert template.status_code == 200, template.text
+    tid = template.json()['id']
+    assert c.put('/api/proposal-policy', json={'excludedBrands': ['Ronma'], 'maxOverloadPct': 40}).status_code == 200
+    selected = c.put('/api/proposal-policy', json={'templateId': tid})
+    assert selected.json()['excludedBrands'] == ['Ronma']
+    assert selected.json()['maxOverloadPct'] == 40
+    updated = c.put('/api/proposal-policy', json={'excludedBrands': []})
+    assert updated.json()['templateId'] == tid

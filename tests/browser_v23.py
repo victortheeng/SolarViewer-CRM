@@ -30,9 +30,11 @@ def mount(page,admin=False):
     else:fields[entry['key']]=entry['value']
    r=client.request(method,path,headers=headers,data=fields,files=files)
   else:r=client.request(method,path,headers=headers,content=body)
-  return {'status':r.status_code,'body':r.text,'type':r.headers.get('content-type','application/json')}
+  mime=r.headers.get('content-type','application/json')
+  binary=mime.startswith('application/pdf')
+  return {'status':r.status_code,'body':base64.b64encode(r.content).decode() if binary else r.text,'type':mime,'binary':binary}
  page.expose_function('svTestBridge',bridge)
- page.evaluate("""()=>{const store={};Object.defineProperty(window,'localStorage',{value:{getItem:k=>store[k]??null,setItem:(k,v)=>store[k]=String(v),removeItem:k=>delete store[k]}});window.fetch=async(path,opts={})=>{let body=opts.body||null;if(body instanceof FormData){const entries=[];for(const [key,value] of body.entries()){if(value instanceof File){const bytes=new Uint8Array(await value.arrayBuffer());let binary='';for(const byte of bytes)binary+=String.fromCharCode(byte);entries.push({key,file:true,name:value.name,mime:value.type||'application/octet-stream',data:btoa(binary)})}else entries.push({key,file:false,value})}body={__multipart__:entries}}const r=await window.svTestBridge(String(path),opts.method||'GET',opts.headers||{},body);return new Response(r.body,{status:r.status,headers:{'Content-Type':r.type}})}}""")
+ page.evaluate("""()=>{const store={};Object.defineProperty(window,'localStorage',{value:{getItem:k=>store[k]??null,setItem:(k,v)=>store[k]=String(v),removeItem:k=>delete store[k]}});const nativeFetch=window.fetch.bind(window);window.fetch=async(path,opts={})=>{if(String(path).startsWith('blob:'))return nativeFetch(path,opts);let body=opts.body||null;if(body instanceof FormData){const entries=[];for(const [key,value] of body.entries()){if(value instanceof File){const bytes=new Uint8Array(await value.arrayBuffer());let binary='';for(const byte of bytes)binary+=String.fromCharCode(byte);entries.push({key,file:true,name:value.name,mime:value.type||'application/octet-stream',data:btoa(binary)})}else entries.push({key,file:false,value})}body={__multipart__:entries}}const r=await window.svTestBridge(String(path),opts.method||'GET',opts.headers||{},body);return new Response(r.binary?Uint8Array.from(atob(r.body),c=>c.charCodeAt(0)):r.body,{status:r.status,headers:{'Content-Type':r.type}})}}""")
  if not admin:page.evaluate("location.hash='/entrar'")
  from bs4 import BeautifulSoup
  soup=BeautifulSoup((root/'static'/('admin.html' if admin else 'index.html')).read_text(),'html.parser')
@@ -52,7 +54,7 @@ def capture_themes(page, name):
  themes=page.evaluate("()=>[document.documentElement.dataset.theme,document.documentElement.dataset.sidebarTheme]")
  for theme in ('light','dark'):
   page.evaluate("theme=>{document.documentElement.dataset.theme=theme;document.documentElement.dataset.sidebarTheme=theme}",theme)
-  page.screenshot(path=str(root/'test-previews'/f'v436-{name}-{theme}.png'),animations='disabled')
+  page.screenshot(path=str(root/'test-previews'/f'v437-{name}-{theme}.png'),animations='disabled')
  page.evaluate("themes=>{document.documentElement.dataset.theme=themes[0];document.documentElement.dataset.sidebarTheme=themes[1]}",themes)
 
 with sync_playwright() as p:
@@ -171,15 +173,24 @@ with sync_playwright() as p:
    assert header.evaluate('e=>e.scrollWidth<=e.clientWidth+2')
  page.set_viewport_size({'width':1440,'height':1000})
  page.locator('#side').evaluate("e=>document.documentElement.dataset.sidebarTheme='dark'")
- assert page.locator('#side').evaluate("e=>getComputedStyle(e).backgroundImage.includes('rgb(71, 39, 106)')")
+ page.evaluate("document.documentElement.dataset.theme='dark'")
+ assert page.locator('#side').evaluate("e=>getComputedStyle(e).backgroundColor===getComputedStyle(document.querySelector('.topbar')).backgroundColor")
+ assert page.locator('#side').evaluate("e=>!getComputedStyle(e).backgroundImage.includes('rgb(71, 39, 106)')")
+ page.evaluate("document.documentElement.dataset.theme='light'")
 
  assert page.locator('.sv434-recent').count()==2
  page.evaluate("location.hash='/adminops'")
  page.wait_for_selector('.sv-admin-summary')
  assert not page.locator('[data-sv433-admin-tab]').count()
+ assert page.locator('.sv-admin-summary button').first.evaluate("e=>getComputedStyle(e).flexDirection==='row'")
+ assert page.locator('.sv-admin-summary strong').first.inner_text()=='0'
  page.evaluate("location.hash='/powers'")
  page.wait_for_selector('.sv434-power-board')
  assert page.locator('.sv434-power-column').count()==3
+ search=page.locator('[data-sv434-power-query]')
+ search.focus()
+ assert search.evaluate("e=>getComputedStyle(e).outlineStyle==='none'"), search.evaluate("e=>[getComputedStyle(e).outline,e.outerHTML]")
+ assert search.locator('..').evaluate("e=>getComputedStyle(e).outlineStyle!=='none'")
  page.locator('[data-sv433-power=new]').click()
  page.wait_for_selector('#sv433-power-form')
  assert page.locator('.sv434-power-section').count()==4
@@ -197,6 +208,15 @@ with sync_playwright() as p:
  page.locator('.sv434-power-column').first.get_by_text('Procuração sem nome').wait_for()
  page.locator('[data-sv433-power=new]').click()
  page.wait_for_selector('#sv433-power-form')
+ for field,value in {'nome':'Cliente de Teste','cpf':'52998224725','endereco':'Rua A, 100',
+                     'cidade':'Recife','procurador':'Empresa de Teste','documento_procurador':'12345678000199'}.items():
+  page.locator('#sv433-power-form [name='+field+']').fill(value)
+ page.locator('#sv433-power-form [name=estado]').select_option('PE')
+ page.locator('[data-power-intent=preview]').click()
+ preview=page.locator('.sv-power-preview')
+ preview.wait_for()
+ assert preview.get_attribute('src').startswith('blob:')
+ assert page.locator('[data-power-download]').evaluate("async e=>(await (await fetch(e.href)).text()).startsWith('%PDF-')")
  page.locator('#modal [data-act=close]').click()
  for width in (1440,390):
   page.set_viewport_size({'width':width,'height':900})
@@ -209,26 +229,35 @@ with sync_playwright() as p:
  page.wait_for_selector('[data-sv434-power-config]')
  assert page.locator('[data-sv433-finance-settings]').count()==1
  models=page.locator('.settings-grid section').filter(has=page.get_by_role('heading',name='Modelos e identidades',exact=True))
- for title in ('Identidade do CRM','Financiamento solar','Procurações','Identidade dos PDFs','Modelos de propostas'):
+ for title in ('Identidade do CRM','Modelo e configuração de financiamento solar','Modelo de procurações','Identidade dos PDFs','Modelos de propostas'):
   assert models.get_by_text(title,exact=True).count()==1,title
+ models.get_by_text('Modelos de propostas',exact=True).click()
+ page.wait_for_selector('#v16-brand')
+ assert page.locator('#v16-brand [name=pdfTitle]').is_visible()
+ assert not page.locator('#v16-brand [name=displayName]').is_visible()
+ page.evaluate("location.hash='/branding?pdf=1'")
+ page.wait_for_selector('#v16-brand [name=displayName]')
+ assert not page.locator('#v16-brand [name=pdfTitle]').is_visible()
  page.evaluate("location.hash='/solarcalc'")
  page.wait_for_selector('#v240-calc')
  calc=page.locator('#v240-calc')
  for mode in ('consumption','panels','area'):
   calc.locator('[name=mode][value='+mode+']').check()
   assert calc.locator('[data-v240-system]').get_by_text('Área necessária',exact=True).count()==1
-  assert calc.locator('[data-v240-finance] .sv-econ-graph').is_visible()
+  assert calc.locator('[data-sv-area-section]').is_visible()
+  assert calc.locator('[data-v240-finance] .sv-econ-graph').count()==1
   assert calc.locator('.v240-inputs [name=simTariff]').count()==1
   assert calc.locator('.v240-finance [name=simTariff]').count()==0
   assert calc.locator('[data-sv-inv-result]').get_by_text('Máximo estimado',exact=True).count()==1
  calc.locator('[name=mode][value=consumption]').check()
  calc.locator('[name=panels]').fill('10')
  assert '6,200 kWp' in calc.locator('[data-v240-system]').inner_text()
+ calc.locator('.sv-inverter-section summary').click()
  calc.locator('.sv-inverter-specs summary').click()
  for key,value in {'dc':8,'mppts':2,'mpptMin':160,'mpptMax':480,'dcVoltage':600,'current':18,
                    'shortCurrent':21,'voc':52,'vmpLow':38,'vmpHigh':45,'imp':14,'isc':16}.items():
   calc.locator('[data-sv-spec='+key+']').fill(str(value))
- assert calc.locator('[data-sv-inverter-note]').inner_text().startswith('Quantidade dentro')
+ assert calc.locator('[data-sv-inverter-note]').inner_text().startswith('Quantidade dentro'),calc.locator('[data-sv-inverter-note]').inner_text()
  assert calc.locator('[data-sv-inv-result]').get_by_text('Máximo pelos limites informados',exact=True).count()==1
  calc.locator('[data-sv-spec=current]').fill('13')
  assert calc.locator('[data-sv-inverter-note]').inner_text().startswith('Quantidade fora')
@@ -467,6 +496,7 @@ with sync_playwright() as p:
   with patch.object(PartnerAPI,'candidates',mock_candidates):
    page.evaluate("location.hash='/kits'")
    page.wait_for_selector('#ft-kit-search')
+   assert page.locator('#ft-kit-filter').evaluate("e=>e.clientHeight>=36 && parseFloat(getComputedStyle(e).borderTopLeftRadius)>=8")
    page.locator('#ft-kit-search [name=kwp]').fill('5.5')
    page.locator('#ft-kit-search [type=submit]').click()
    page.wait_for_selector('.ft-kit-card')
@@ -544,7 +574,9 @@ with sync_playwright() as p:
  assert page.locator('[data-sv-dec-agenda]').count()==0
  assert page.locator('.sv-lead-command a[href="#/calendar?from=leads"]').count()==1
  page.locator('.sv-lead-command a[href="#/calendar?from=leads"]').click();page.wait_for_selector('.sv-calendar-panel');page.locator('.page-head a[href="#/leads"]').click();page.wait_for_selector('.sv-lead-command')
- page.locator('.sv-map-launch').click();page.wait_for_selector('.v234-map-view');page.locator('[data-map-offline]').click();page.locator('#modal [data-act=close]').click()
+ page.locator('.sv-map-launch').click();page.wait_for_selector('.v234-map-view');
+ assert page.locator('#modal [data-sv433-map-start]').evaluate("e=>e.clientHeight>=36 && parseFloat(getComputedStyle(e).borderTopLeftRadius)>=8")
+ page.locator('[data-map-offline]').click();page.locator('#modal [data-act=close]').click()
  page.locator('.topbar [data-act=quick-search]').click();page.locator('#global-query').fill('Proposta');page.wait_for_selector('[data-sv417-search-nav][href="#/proposals"]');page.locator('#global-query').fill('Cliente antigo V22');page.wait_for_selector('.global-result[data-kind=leads]');assert page.locator('.global-result[data-kind=leads]').count()==1;page.locator('.global-result[data-kind=leads]').click();page.wait_for_selector('[data-sv417-back-search]');assert 'Registros vinculados' in page.locator('#modal').inner_text();page.locator('[data-sv417-back-search]').click();page.wait_for_selector('#global-query');assert page.locator('#global-query').input_value()=='Cliente antigo V22';page.locator('#modal [data-act=close]').click()
  page.locator('#table-search').fill('antigo V22');page.wait_for_function("document.querySelector('.v23-card-open')?.textContent.includes('Cliente antigo V22') && document.querySelectorAll('.v23-card').length===1")
  page.locator('[data-v23=profile]').click();page.locator('#modal [data-v23=contact]').click();page.locator('#v23-contact [name=situation]').fill('Cliente pediu retorno');page.locator('#v23-contact button').click();page.wait_for_selector('.v23-card-open:has-text("Cliente pediu retorno")');page.wait_for_selector('#modal .overlay',state='detached');assert page.locator('.v23-ring b').text_content()=='0';page.screenshot(path=str(root/'test-previews'/'v23_leads.png'))
@@ -940,6 +972,28 @@ with sync_playwright() as p:
  assert not native_dialogs
  assert finance_client.get(finance_path).json()['saleCompleted']
  page.remove_listener('dialog',record_native_dialog)
+ page.evaluate("location.hash='/proposals'")
+ page.locator('[data-sv295-sale-docs="'+lead.json()['id']+'"]').click()
+ work=page.locator('.sv272-work')
+ work.wait_for()
+ assert work.locator('..').locator('..').evaluate("e=>e.clientWidth>Math.min(1000, innerWidth-35)")
+ assert work.locator('.sv-contract-columns:visible').first.evaluate("e=>getComputedStyle(e).gridTemplateColumns.split(' ').length===2")
+ capture_themes(page,'contract-form')
+ page.locator('#modal [data-act=close]').click()
+
+ for kind,data in (
+  ('tasks',{'title':'Visita de revisão','priority':'Normal','due':'2026-12-20','done':False}),
+  ('goals',{'name':'Meta do mês','period':'Dezembro','target':20,'achieved':5,'unit':'vendas'}),
+ ):
+  created=finance_client.post('/api/r/'+kind,json={'data':data})
+  assert created.status_code==201,created.text
+  page.evaluate("(target)=>location.hash='/'+target",kind)
+  card=page.locator('.sv-productivity-card').filter(has_text=data.get('name',data.get('title')))
+  card.wait_for()
+  assert card.get_by_role('button',name='Editar').is_visible()
+  if kind=='goals':
+   assert card.get_by_role('progressbar').get_attribute('value')=='25'
+  capture_themes(page,kind)
  print('Commercial map filters, financing cards and direct sale OK',flush=True)
 
  browser.close()
