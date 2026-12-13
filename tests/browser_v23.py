@@ -436,9 +436,20 @@ with sync_playwright() as p:
  }""")
  page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.sv434-dashboard')
  page.evaluate("location.hash='/proposals'");page.wait_for_selector('[data-proposal-heat=hot] [data-id=v439-test-0]')
- heat=page.locator('.v23-cards').evaluate("""fixture=>{const cards=[...fixture.querySelectorAll('article')],heights=cards.map(e=>e.getBoundingClientRect().height),fire=fixture.querySelector('.sv270-fire'),warm=fixture.querySelector('.sv439-warm-accent');return {heights,fire:!!fire&&fire.getBoundingClientRect().height>=20,flames:fixture.querySelectorAll('.sv270-tongue').length,warm:!!warm,icons:fixture.querySelectorAll('.sv439-heat-icon').length}}""")
- assert heat['fire'] and heat['flames']>0 and heat['warm'] and heat['icons']==2,heat
+ heat=page.locator('.v23-cards').evaluate("""fixture=>{const cards=[...fixture.querySelectorAll('article')],heights=cards.map(e=>e.getBoundingClientRect().height),fire=fixture.querySelector('.sv270-fire'),warm=fixture.querySelector('.sv440-warm');const anchored=el=>el&&Math.abs(el.getBoundingClientRect().bottom-(el.closest('article').getBoundingClientRect().bottom-parseFloat(getComputedStyle(el.closest('article')).borderBottomWidth)))<=1;return {heights,fire:!!fire&&fire.getBoundingClientRect().height>=20,flames:fixture.querySelectorAll('.sv270-tongue').length,warm:!!warm&&warm.querySelectorAll('path').length>=3,anchored:anchored(fire)&&anchored(warm),icons:fixture.querySelectorAll('.sv439-heat-icon').length}}""")
+ assert heat['fire'] and heat['flames']>0 and heat['warm'] and heat['anchored'] and heat['icons']==2,heat
  assert max(heat['heights'])-min(heat['heights'])<=2,heat
+ page.wait_for_function("document.querySelector('[data-proposal-heat=hot]').classList.contains('sv440-weather-visible')")
+ page.set_viewport_size({'width':390,'height':500})
+ page.locator('[data-proposal-heat=warm]').scroll_into_view_if_needed()
+ page.wait_for_function("document.querySelector('[data-proposal-heat=warm]').classList.contains('sv440-weather-visible')")
+ assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+2")
+ page.locator('[data-proposal-heat=unseen]').scroll_into_view_if_needed()
+ page.wait_for_function("!document.querySelector('[data-proposal-heat=hot]').classList.contains('sv440-weather-visible')")
+ assert page.locator('[data-proposal-heat=hot] .sv270-tongue-motion').first.evaluate("el=>getComputedStyle(el).animationPlayState")=='paused'
+ page.set_viewport_size({'width':1440,'height':900})
+ page.evaluate("window.scrollTo(0,0)")
+ capture_themes(page,'weather-v440')
  page.evaluate("()=>{window.fetch=window.sv439OriginalFetch;delete window.sv439OriginalFetch}")
  page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.sv434-dashboard')
  page.evaluate("location.hash='/proposals'");page.wait_for_selector('.v23-cards')
