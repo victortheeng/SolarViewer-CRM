@@ -428,6 +428,18 @@ with sync_playwright() as p:
  page.locator('#modal [data-act=close]').click()
 
  page.evaluate("location.hash='/proposals'");page.wait_for_selector('.v23-cards');assert not page.locator('[data-sv270-demo]').count()
+ # Render actual proposal markup with controlled heat/activity data in the current layout.
+ heat=page.evaluate("""()=>{const oldCurrent=current,oldActivity=staged.v23Activity;let fixture;try{
+ const now=new Date().toISOString();
+ current=['hot','warm','unseen'].map((kind,i)=>({id:'v439-test-'+i,clientName:'Cliente '+i,price:15000,kwp:6.2,created:now,status:'Enviada'}));
+ staged.v23Activity=current.map((q,i)=>({id:q.id,heat:['hot','warm','unseen'][i],views:i===2?0:2,lastView:i===2?null:now,deliveredAt:i===1?now:null,expires:new Date(Date.now()+864000000).toISOString()}));
+ const temp=document.createElement('div');temp.innerHTML=v23Proposals();fixture=temp.querySelector('.v23-cards');fixture.style.gridTemplateColumns='repeat(3,minmax(0,1fr))';fixture.style.width='min(100%,900px)';document.querySelector('.layout .content').append(fixture);
+ const cards=[...fixture.querySelectorAll('article')],heights=cards.map(e=>e.getBoundingClientRect().height),fire=fixture.querySelector('.sv270-fire'),warm=fixture.querySelector('.sv439-warm-accent');
+ return {heights,fire:!!fire&&fire.getBoundingClientRect().height>=20,flames:fixture.querySelectorAll('.sv270-tongue').length,warm:!!warm,icons:fixture.querySelectorAll('.sv439-heat-icon').length};
+ }finally{fixture?.remove();current=oldCurrent;staged.v23Activity=oldActivity}}""")
+ assert heat['fire'] and heat['flames']>0 and heat['warm'] and heat['icons']==2,heat
+ assert max(heat['heights'])-min(heat['heights'])<=2,heat
+
  for width,height in [(1440,900),(1366,768),(1024,768),(768,800),(390,844)]:
   page.set_viewport_size({'width':width,'height':height})
   assert page.locator('.module-summary-proposals .module-stat').count()==4
