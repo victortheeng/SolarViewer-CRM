@@ -9,7 +9,7 @@ html[data-sidebar-theme=light] .layout #side{--accent:var(--sv-sidebar-accent,#6
 .layout[data-page=proposals] .head-actions{justify-content:flex-end;flex-wrap:wrap;gap:7px}.btn.sv419-secondary{background:color-mix(in srgb,var(--accent) 13%,var(--sv-panel));border:1px solid color-mix(in srgb,var(--accent) 35%,var(--sv-border));color:var(--accent);font-weight:650}
 [data-sv-grid-manual-label]:not([hidden]){display:flex!important;align-items:center!important;gap:10px;padding:10px 12px;border:1px solid var(--sv-border);border-radius:9px;background:var(--sv-panel);cursor:pointer;font-size:12px}[data-sv-grid-manual-label] input[type=checkbox]{appearance:auto;accent-color:var(--accent);flex:0 0 18px;width:18px;height:18px;margin:0}[data-sv-grid-manual-label] span{line-height:1.45;min-width:0}
 .sv419-manual{display:grid;gap:10px;margin-bottom:12px}.sv419-manual h3{margin:0}.sv419-manual .v18-fields{grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr))}.sv419-manual-components{display:grid;grid-template-columns:minmax(0,1fr) 85px auto;gap:8px;align-items:end;border-top:1px solid var(--sv-border);padding-top:10px}.sv419-manual-components button{min-height:36px}.sv419-lead-actions{display:flex;flex-wrap:wrap;gap:7px}
-:is(#app,#modal) article.sv269-frame[data-proposal-heat=warm],:is(#app,#modal) article.sv269-frame[data-proposal-heat=hot]{padding-bottom:15px!important}
+:is(#app,#modal) article.sv269-frame[data-proposal-heat]{padding-bottom:30px!important}
 .sv419-climate{position:absolute;left:12px;right:12px;bottom:4px;height:6px;pointer-events:none;border-radius:8px;opacity:.85}.sv419-warm{background:repeating-linear-gradient(90deg,#c5a063 0 18px,transparent 18px 24px)}.sv419-hot{background:linear-gradient(90deg,#f47a22,#ffc85e,#f47a22)}
 .sv419-service .v231-form-section{display:grid;gap:8px;padding:12px;border:1px solid var(--sv-border);border-radius:10px}.sv419-service h3{margin:0;font-size:14px}.sv419-service [data-service-quote-total]{color:var(--accent)}
 .overlay,.modal-box{animation-duration:.12s!important;backdrop-filter:none!important}.sv-art-energy,.sv-art-sun{animation:none!important}
@@ -640,3 +640,5 @@ html :is(.layout,#modal) .sv439-texture-label select{width:100%;min-height:40px;
 @media(prefers-reduced-motion:reduce){#app .sv270-tongue-motion{animation:none!important}}
 
 .sv439-period-metrics{grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr))}.sv439-period-metrics .sv439-report-kpi strong{font-size:18px;overflow-wrap:anywhere}.sv439-period-progress{display:grid;gap:7px;padding:12px;background:var(--sv-soft,var(--sv-panel));border:1px solid var(--sv-border);border-radius:10px;min-width:0}.sv439-period-progress small{color:var(--sv-muted)}
+
+#app .layout[data-page=proposals] article.sv269-frame[data-proposal-heat]{padding-bottom:30px!important}
