@@ -77,12 +77,36 @@ def test_work_photo_scope():
 def test_quote_with_basic_customer_is_atomic_and_idempotent():
     c,_,_=account()
     eq=record(c,'equipment',{'name':'Painel','price':500,'stock':10})
-    payload={'requestId':'quick-customer-test-0001','quickClient':{'name':'Cliente Exemplo','phone':'(81) 99999-1234'},'kwp':3,'items':[{'equipmentId':eq,'quantity':2}]}
+    payload={'requestId':'quick-customer-test-0001','quickClient':{'name':'Cliente Exemplo','phone':'(81) 99999-1234'},'kwp':3,'consumption':420,'deliveryCity':'Recife - PE','items':[{'equipmentId':eq,'quantity':2}]}
     assert c.post('/api/v17/quotes',json={**payload,'items':[{'equipmentId':eq,'quantity':11}]}).status_code==422
     assert c.get('/api/r/leads').json()==[]
     first=c.post('/api/v17/quotes',json=payload);assert first.status_code==201,first.text
     q=first.json();assert c.post('/api/v17/quotes',json=payload).json()['id']==q['id']
     leads=c.get('/api/r/leads').json();assert len(leads)==1 and leads[0]['id']==q['leadId']
     assert leads[0]['name']=='Cliente Exemplo' and leads[0]['phone']=='(81) 99999-1234'
+    assert (leads[0]['city'],leads[0]['state'],leads[0]['consumption'])==('Recife','PE',420)
     assert 'source' not in leads[0]
     assert c.post('/api/v17/quotes',json={**payload,'requestId':'quick-customer-test-0002','leadId':q['leadId']}).status_code==422
+
+def test_linked_proposal_fills_missing_lead_data_and_supports_existing_quotes():
+    c,_,_=account()
+    lead=record(c,'leads',{'name':'Cliente solar','city':'Olinda','address':'Rua da Aurora'})
+    eq=record(c,'equipment',{'name':'Painel','price':500,'stock':10})
+    payload={'leadId':lead,'kwp':3,'consumption':420,'deliveryCity':'Recife - PE','items':[{'equipmentId':eq,'quantity':2}]}
+    r=c.post('/api/v17/quotes',json=payload)
+    assert r.status_code==201,r.text
+    path='/api/r/leads/'+lead
+    profile=c.get(path).json()
+    assert profile['city']=='Olinda' and profile['address']=='Rua da Aurora'
+    assert not profile.get('state') and profile['consumption']==420
+    assert c.get('/api/v17/quotes/'+r.json()['id']).json()['deliveryCity']=='Recife - PE'
+
+    # Simulate a lead saved before the constructor copied fields from proposals.
+    assert c.patch(path,json={'data':{'city':'','address':'','consumption':0}}).status_code==200
+    profile=c.get(path).json()
+    assert (profile['city'],profile['state'],profile['consumption'])==('Recife','PE',420)
+    assert c.patch(path,json={'data':{'city':'Olinda','state':'PE','consumption':550}}).status_code==200
+    r=c.post('/api/v17/quotes',json=payload)
+    assert r.status_code==201,r.text
+    profile=c.get(path).json()
+    assert (profile['city'],profile['state'],profile['consumption'])==('Olinda','PE',550)

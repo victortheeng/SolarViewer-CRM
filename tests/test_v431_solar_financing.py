@@ -44,6 +44,11 @@ def test_v431_financing_workflow(monkeypatch):
     q=seller.post('/api/v17/quotes',json={**base,'leadId':lead,'kwp':4.96,'consumption':640,'commercialVersion':2,'pricingMode':'finance','financePending':True,'deferredFinance':True,'customerPricing':True,'systemType':'On-grid','sizingMode':'kwh','phases':'Monofásico 220 V','deliveryCity':'Recife - PE'})
     assert q.status_code==201,q.text
     pid=q.json()['id'];detail=seller.get('/api/v17/quotes/'+pid).json()
+    sale='/api/v23/proposals/'+pid+'/sold'
+    assert seller.post(sale,json={}).status_code==409
+    assert other.post(sale,json={}).status_code==404
+    assert foreign.post(sale,json={}).status_code==404
+    assert seller.post('/api/v17/quotes/'+pid+'/handoff',json={}).status_code==403
     assert detail['price']==detail['customerTotal']==detail['financeOfferTotal']==expected
     assert owner.put('/api/v23/quote-rules',json={'financeServicePct':15}).status_code==200
     assert seller.get('/api/v17/quotes/'+pid).json()['financeOfferTotal']==expected
@@ -52,6 +57,7 @@ def test_v431_financing_workflow(monkeypatch):
     assert other.post(url,json=data).status_code==404
     assert seller.post(url,json={'applicants':[{'birthDate':'1990-01-01','cpf':'00000000000'}]}).status_code==422
     result=seller.post(url,json=data);assert result.status_code==201,result.text
+    assert seller.post(sale,json={}).status_code==409
     assert result.json()['requestedAmount']==expected
     assert seller.post(url,json=data).status_code==409
     assert other.get(url).status_code==404 and foreign.get(url).status_code==404
@@ -76,3 +82,12 @@ def test_v431_financing_workflow(monkeypatch):
     fin=owner.get('/api/r/financings').json()
     assert len(fin)==1 and fin[0]['proposalId']==pid and fin[0]['status']=='Aprovado'
     assert owner.get('/api/r/transactions').json()==[]
+    for _ in range(2):
+        result=seller.post(sale,json={})
+        assert result.status_code==200,result.text
+        assert result.json()=={'ok':True}
+    assert seller.get('/api/r/leads/'+lead).json()['stage']=='Fechado'
+    assert seller.get('/api/v17/quotes/'+pid).json()['status']=='Vendida'
+    assert seller.get('/api/r/transactions').status_code==403
+    assert len(owner.get('/api/r/contracts').json())==1
+    assert len(owner.get('/api/r/transactions').json())==1

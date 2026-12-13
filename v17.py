@@ -5,10 +5,28 @@ from decimal import Decimal, ROUND_HALF_UP
 from fastapi import Depends, HTTPException, Request, UploadFile, File
 from fastapi.responses import Response, FileResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import Column, String, Text, DateTime, Integer, LargeBinary, select, update, delete
+from sqlalchemy import Column, String, Text, DateTime, Integer, LargeBinary, cast, func, select, update, delete
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.exc import IntegrityError
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pdf_templates import Generate
+from municipios_v21 import UF, norm as normalize_city
+
+def fill_lead_from_quote(lead, quote):
+    location=(quote.get('deliveryCity') or '').strip()
+    if location:
+        match=re.fullmatch(r'(.*?)\s*[-/,–—]\s*([a-zA-Z]{2})',location)
+        city=match[1].strip() if match else location
+        state=match[2].upper() if match else ''
+        if state and state not in UF.values():
+            city,state=location,''
+        if not lead.get('city') and not (lead.get('state') and state and lead['state'].upper()!=state):
+            lead['city']=city
+        if state and not lead.get('state') and normalize_city(lead.get('city'))==normalize_city(city):
+            lead['state']=state
+    if not lead.get('consumption') and (quote.get('consumption') or 0)>0:
+        lead['consumption']=quote['consumption']
+
 class ShareDocument(Generate):
     templateId:str|None=Field(default=None,min_length=1,max_length=80)
 
@@ -221,9 +239,22 @@ def install(app,g):
     def snapshot(d,oid,rid):
         s=d.get(Snapshot,rid);return json.loads(s.body) if s and s.org_id==oid else None
     g['v17_snapshot']=snapshot
+    def lead_quote_defaults(d,oid,lead):
+        def complete():return all(lead.get(key) for key in ('city','state','consumption'))
+        if complete():return
+        lead_id=(func.jsonb_extract_path_text(cast(Record.body,JSONB),'leadId')
+                 if d.get_bind().dialect.name=='postgresql' else func.json_extract(Record.body,'$.leadId'))
+        # ORM proposal scope applies before fields are read from historical snapshots.
+        stmt=(select(Record,Snapshot.body).join(Snapshot,Snapshot.id==Record.id)
+              .where(Record.org_id==oid,Record.kind=='proposals',Snapshot.org_id==oid,lead_id==lead['id'])
+              .order_by(Record.created.desc(),Record.id.desc()))
+        for _,body in d.execute(stmt):
+            fill_lead_from_quote(lead,json.loads(body))
+            if complete():break
+    g['v17_lead_quote_defaults']=lead_quote_defaults
     g['sv_ops_handoffs']=lambda d,oid:{x.id:json.loads(x.body) for x in d.scalars(select(Handoff).where(Handoff.org_id==oid))}
-    def safe_quote(d,u,rid):
-        p=get(d,u.org_id,'proposals',rid);s=snapshot(d,u.org_id,rid)
+    def safe_quote(d,u,rid,for_update=False):
+        p=get(d,u.org_id,'proposals',rid,for_update=for_update);s=snapshot(d,u.org_id,rid)
         if s is None:raise HTTPException(404,'Proposta não criada no construtor V17.')
         return p,s
     def is_sold(d,p):
@@ -664,11 +695,14 @@ def install(app,g):
         d.add(Snapshot(id=r.id,org_id=u.org_id,body=json.dumps(s,ensure_ascii=False)))
         if claim:claim.quote_id=r.id
         if not body.standalone and body.leadId:
-            lead=get(d,u.org_id,'leads',body.leadId);ld=json.loads(lead.body)
+            lead=get(d,u.org_id,'leads',body.leadId,for_update=True);ld=json.loads(lead.body)
+            previous=ld.copy()
+            fill_lead_from_quote(ld,s)
             if ld.get('stage') not in ('Perdido','Fechado','Ganho','Venda fechada'):
                 ld['leadBoard']='converted'
                 if ld.get('pipelinePhase') not in ('finance-approved','finance-rejected'):
                     ld.update(stage='Proposta',pipelinePhase='sent')
+            if ld!=previous:
                 lead.body=json.dumps(ld,ensure_ascii=False);lead.updated=utc()
         audit(d,u,u.org_id,'quote.build',{'id':r.id});d.commit();return g['sv351_public_record']('proposals',{**p,'id':r.id},u)
     def discount_json(x):
@@ -819,7 +853,13 @@ def install(app,g):
         return {'id':row.id,'status':'Pendente'}
     @app.post('/api/v17/quotes/{rid}/handoff')
     def handoff(rid:str,c=Depends(ctx)):
-        d,u,_=c;role(u,{'owner','admin','manager'});p,s=safe_quote(d,u,rid)
+        d,u,_=c;role(u,{'owner','admin','manager'});p,s=safe_quote(d,u,rid,for_update=True)
+        result=complete_handoff(d,u,p,s)
+        d.commit()
+        return result
+
+    def complete_handoff(d,u,p,s):
+        rid=p.id
         if s.get('externalService'):raise HTTPException(409,'Proposta avulsa não gera encaminhamento.')
         prev=d.get(Handoff,rid)
         if prev:return json.loads(prev.body)
@@ -874,18 +914,25 @@ def install(app,g):
             if commission_amount:
                 comm=Record(org_id=u.org_id,kind='commissions',body=json.dumps({'name':'Comissão — '+name,'leadId':lid,'proposalId':rid,'sellerId':staff.name,'amount':commission_amount,'saleAmount':sale_value,'commissionMode':mode,'commissionValue':value if mode!='default' else round(100*commission_amount/s['price'],4),'releaseAfterReceipt':rule.get('releaseAfterReceipt',False),'status':'Pendente'},ensure_ascii=False));d.add(comm);d.flush();result['commissions']=comm.id
         g['sv26_admin_init'](d,u.org_id,result['contracts'],lid)
-        claim.body=json.dumps(result);audit(d,u,u.org_id,'quote.handoff',{'id':rid,'records':result});d.commit();return result
+        claim.body=json.dumps(result);audit(d,u,u.org_id,'quote.handoff',{'id':rid,'records':result})
+        return result
     @app.post('/api/v23/proposals/{rid}/sold')
     def sold(rid:str,c=Depends(ctx)):
-        d,u,_=c;role(u,{'owner','admin','manager'});p,s=safe_quote(d,u,rid);ensure_no_pending_discount(d,p);x=json.loads(p.body);a=activity(d,p)
+        d,u,_=c;role(u,{'owner','admin','manager','seller'});p,s=safe_quote(d,u,rid,for_update=True);ensure_no_pending_discount(d,p);x=json.loads(p.body);a=activity(d,p)
         if s.get('externalService'):raise HTTPException(409,'Proposta avulsa não gera venda no funil.')
         if is_sold(d,p):
             prev=d.get(Handoff,rid)
-            if prev:return json.loads(prev.body)
+            if prev:return {'ok':True} if u.role=='seller' else json.loads(prev.body)
             raise HTTPException(409,'Venda já registrada.')
         if x.get('status')!='Aprovada' and a.expires<=utc():raise HTTPException(409,'Renove a proposta antes de registrar venda.')
         if x.get('status') not in {'Rascunho','Enviada','Pendente','Em negociação','Aprovada'}:raise HTTPException(409,'Proposta indisponível.')
-        pdf_bytes(d,p,True);x['status']='Aprovada';p.body=json.dumps(x,ensure_ascii=False);p.updated=utc();lead=get(d,u.org_id,'leads',s['leadId']);ld=json.loads(lead.body);ld['stage']='Fechado';ld['leadBoard']='converted';ld['value']=s['price'];lead.body=json.dumps(ld,ensure_ascii=False);lead.updated=utc();d.flush();result=handoff(rid,c);d.commit();return result
+        lead=get(d,u.org_id,'leads',s['leadId'],for_update=True)
+        pdf_bytes(d,p,True)
+        x['status']='Aprovada';p.body=json.dumps(x,ensure_ascii=False);p.updated=utc()
+        ld=json.loads(lead.body);ld.update(stage='Fechado',leadBoard='converted',value=s['price'])
+        lead.body=json.dumps(ld,ensure_ascii=False);lead.updated=utc()
+        result=complete_handoff(d,u,p,s);d.commit()
+        return {'ok':True} if u.role=='seller' else result
     @app.post('/api/v17/quotes/{rid}/share')
     def share(rid:str,body:ShareDocument|None=None,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager','seller'});p,s=safe_quote(d,u,rid)
