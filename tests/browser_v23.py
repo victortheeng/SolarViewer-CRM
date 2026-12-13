@@ -137,6 +137,12 @@ with sync_playwright() as p:
  assert page.locator('.sv409-overview-tabs a[aria-current]').get_attribute('href')=='#/dashboard'
  page.locator('.sv409-overview-tabs a[href="#/insights"]').click()
  page.wait_for_selector('#v21-report')
+ assert page.locator('.sv439-report-metrics .sv439-report-kpi').count()==4
+ assert page.locator('.sv439-report-panel').count()>=3
+ page.locator('#v21-report [type=submit]').click()
+ page.locator('#v21-report-result .sv439-period-metrics').wait_for()
+ assert page.locator('#v21-report-result .sv439-period-progress').count()==2
+ capture_themes(page,'reports-v439')
  assert page.locator('#side [data-sv424-overview]').get_attribute('aria-current')=='page'
  assert page.locator('.sv409-overview-tabs a[aria-current]').get_attribute('href')=='#/insights'
  assert page.locator('.sv409-overview-tabs').evaluate("el=>!!(el.compareDocumentPosition(document.querySelector('#v21-period'))&Node.DOCUMENT_POSITION_FOLLOWING)")
@@ -228,6 +234,11 @@ with sync_playwright() as p:
  page.evaluate("location.hash='/settings'")
  page.wait_for_selector('[data-sv434-power-config]')
  assert page.locator('[data-sv433-finance-settings]').count()==1
+ page.locator('[data-sv433-finance-settings]').click()
+ page.locator('#sv433-finance-settings-form .sv439-finance-timing').wait_for()
+ assert page.locator('#sv433-finance-settings-form [name=greenColor]').is_visible()
+ assert page.locator('#sv433-finance-settings-form [name=yellow]').is_visible()
+ page.locator('#modal [data-act=close]').click()
  models=page.locator('.settings-grid section').filter(has=page.get_by_role('heading',name='Modelos e identidades',exact=True))
  for title in ('Identidade do CRM','Modelo e configuração de financiamento solar','Modelo de procurações','Identidade dos PDFs','Modelos de propostas'):
   assert models.get_by_text(title,exact=True).count()==1,title
@@ -402,7 +413,14 @@ with sync_playwright() as p:
  assert not page.locator('#sv-account-menu').is_visible()
  assert page.locator('.sv-management-compact').bounding_box()['height'] < 180
  page.locator('[data-v236=rules]').click();page.wait_for_selector('#v236-rules')
- page.locator('#v236-rules [name=laborMode]').select_option('perPanel')
+ assert not page.locator('#v236-rules [name=laborMode]').is_visible()
+ page.locator('#v236-rules [data-sv433-price-choice=perPanel]').click()
+ assert page.locator('#v236-rules [name=laborMode]').input_value()=='perPanel'
+ assert not page.locator('#v236-rules [name=taxBase]').is_visible()
+ page.locator('#v236-rules [data-sv433-price-choice=sale]').click()
+ assert page.locator('#v236-rules [name=taxBase]').input_value()=='sale'
+ assert page.locator('#v236-rules [data-sv433-price-choice=sale]').get_attribute('aria-pressed')=='true'
+ capture_themes(page,'pricing-v439')
  assert page.locator('#v236-rules [name=laborSmallBelow]').is_visible()
  assert page.locator('#v236-rules [name=laborBelowRate]').is_visible()
  assert page.locator('#v236-rules [name=financeServicePct]').is_visible()
@@ -575,7 +593,10 @@ with sync_playwright() as p:
  assert page.locator('.sv-lead-command a[href="#/calendar?from=leads"]').count()==1
  page.locator('.sv-lead-command a[href="#/calendar?from=leads"]').click();page.wait_for_selector('.sv-calendar-panel');page.locator('.page-head a[href="#/leads"]').click();page.wait_for_selector('.sv-lead-command')
  page.locator('.sv-map-launch').click();page.wait_for_selector('.v234-map-view');
- assert page.locator('#modal [data-sv433-map-start]').evaluate("e=>e.clientHeight>=36 && parseFloat(getComputedStyle(e).borderTopLeftRadius)>=8")
+ assert page.locator('#modal .sv434-map-search .br-date-text').count()==2
+ assert page.locator('#modal .sv434-map-search .br-date-text').first.evaluate("e=>e.clientHeight>=36 && parseFloat(getComputedStyle(e).borderTopLeftRadius)>=8")
+ page.locator('#modal .sv434-map-search .br-date-text').first.fill('12122026')
+ assert page.locator('#modal [data-sv433-map-start]').input_value()=='2026-12-12'
  page.locator('[data-map-offline]').click();page.locator('#modal [data-act=close]').click()
  page.locator('.topbar [data-act=quick-search]').click();page.locator('#global-query').fill('Proposta');page.wait_for_selector('[data-sv417-search-nav][href="#/proposals"]');page.locator('#global-query').fill('Cliente antigo V22');page.wait_for_selector('.global-result[data-kind=leads]');assert page.locator('.global-result[data-kind=leads]').count()==1;page.locator('.global-result[data-kind=leads]').click();page.wait_for_selector('[data-sv417-back-search]');assert 'Registros vinculados' in page.locator('#modal').inner_text();page.locator('[data-sv417-back-search]').click();page.wait_for_selector('#global-query');assert page.locator('#global-query').input_value()=='Cliente antigo V22';page.locator('#modal [data-act=close]').click()
  page.locator('#table-search').fill('antigo V22');page.wait_for_function("document.querySelector('.v23-card-open')?.textContent.includes('Cliente antigo V22') && document.querySelectorAll('.v23-card').length===1")
@@ -856,7 +877,13 @@ with sync_playwright() as p:
  seller_page.locator('#modal .modal-head [data-act=close]').click()
  seller_page.locator('.sv-account-trigger').click()
  assert seller_page.locator('#sv-account-menu [data-sv-account-action=settings]').count()==0
- seller_page.locator('.sv-account-trigger').click()
+ seller_page.locator('#sv-account-menu [data-sv-account-action=preferences]').click()
+ seller_page.locator('#modal [data-v439-texture]').select_option('grid')
+ assert seller_page.locator('.layout').get_attribute('data-texture')=='grid'
+ seller_page.locator('#modal [data-act=close]').click()
+ seller_page.evaluate("location.hash='/dashboard'")
+ seller_page.wait_for_selector('.sv-nova-hero')
+ assert seller_page.locator('.layout').get_attribute('data-texture')=='grid'
  def sales_client(email):
   client=TestClient(server.app,base_url='http://testserver')
   login=client.post('/api/auth/login',json={'email':email,'password':'S3nhasupersegura2026!'})
@@ -980,6 +1007,8 @@ with sync_playwright() as p:
  page.locator('.sv434-map-search input[type=search]').wait_for()
  assert not page.locator('#module-summary').is_visible()
  assert page.locator('.sv434-map-search input[type=date]').count()==2
+ assert page.locator('.sv434-map-search .br-date-text').count()==2
+ assert page.locator('.sv434-map-search .br-date-text').first.evaluate("e=>e.clientHeight>=36 && parseFloat(getComputedStyle(e).borderTopLeftRadius)>=8")
  capture_themes(page,'commercial-map')
  page.locator('[data-sv433-tab=list]').click()
  page.locator('#table-search').wait_for()
@@ -1049,6 +1078,8 @@ with sync_playwright() as p:
   card=page.locator('.sv-productivity-card').filter(has_text=data.get('name',data.get('title')))
   card.wait_for()
   assert card.get_by_role('button',name='Editar').is_visible()
+  assert card.locator('.sv439-productivity-bottom footer').get_by_role('button',name='Excluir').is_visible()
+  assert card.locator('.sv439-productivity-bottom footer').evaluate("e=>{const a=e.getBoundingClientRect(),b=e.closest('article').getBoundingClientRect();return a.left>=b.left&&a.right<=b.right&&a.bottom<=b.bottom}")
   if kind=='goals':
    assert card.get_by_role('progressbar').get_attribute('value')=='25'
   capture_themes(page,kind)
