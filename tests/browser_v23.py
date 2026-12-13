@@ -879,7 +879,7 @@ with sync_playwright() as p:
  card=seller_quote('Venda pela proposta')
  pipeline=seller_quote('Venda pelo funil')
  seller_page.evaluate("location.hash='/pipeline'")
- seller_page.wait_for_selector('[data-pipeline-drop=sold]')
+ seller_page.wait_for_selector('[data-sv-stage=sent]')
  seller_page.evaluate("location.hash='/proposals'")
  sale_button=seller_page.locator(f'[data-v23=sold][data-id="{card["id"]}"]')
  sale_button.click()
@@ -887,12 +887,15 @@ with sync_playwright() as p:
  assert sales_seller.get('/api/v17/quotes/'+card['id']).json()['status']=='Vendida'
  seller_page.evaluate("location.hash='/pipeline'")
  lead_id=pipeline['leadId']
+ seller_page.locator('[data-sv-stage=sent]').click()
  seller_page.locator(f'[data-v23=profile][data-id="{lead_id}"]').click()
  seller_page.locator('#modal').get_by_text('Recife, PE',exact=True).wait_for()
  seller_page.locator('#modal [data-act=close]').click()
  seller_page.locator(f'[data-pipeline-move="{lead_id}"]').click()
  seller_page.locator('[data-pipeline-target=sold]').click()
  seller_page.locator(f'[data-pipeline-quote="{pipeline["id"]}"]').click()
+ seller_page.locator(f'[data-pipeline-drop=sold] [data-pipeline-drag="{lead_id}"]').wait_for(state='attached')
+ seller_page.locator('[data-sv-stage=sold]').click()
  seller_page.wait_for_selector(f'[data-pipeline-drop=sold] [data-pipeline-drag="{lead_id}"]')
  seller_page.close()
  assert not errors,errors
