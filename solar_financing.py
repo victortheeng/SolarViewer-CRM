@@ -30,6 +30,7 @@ class Review(BaseModel):
     notes:str=Field(default="",max_length=1500)
 
 class FollowUp(BaseModel):
+    reportTitle:str=Field(default='Relatório de financiamento solar',max_length=100)
     yellow:int=Field(default=2,ge=1,le=90)
     red:int=Field(default=5,ge=2,le=180)
     greenColor:str=Field(default='#42ba8c',pattern=r'^#[0-9a-fA-F]{6}$')
@@ -232,5 +233,5 @@ def install(app,g):
         fields=[('Cliente',x['clientName']),('Proposta',pid),('Titular aprovado',x['approvedName']),('CPF',a['cpf']),('Data de nascimento',a.get('birthDate','—')),('Banco',x['bank']),('Valor da proposta',currency(x['requestedAmount'])),('Valor financiado',currency(x['amount'])),('Desconto na entrada',currency(x.get('entryDiscount',0))),('Entrada',currency(x['entry'])),('Parcelas',f"{x['installments']} × {currency(x['installmentValue'])}"),('Carência',str(x['graceDays'])+' dias'),('Responsável',x['reviewedBy']),('Data',x['updated'][:10]),('Observações',x['notes'] or '—')]
         table=Table([[Paragraph(escape(k),body),Paragraph(escape(str(v)),body)] for k,v in fields],colWidths=[145,350])
         table.setStyle(TableStyle([('ROWBACKGROUNDS',(0,0),(-1,-1),[colors.HexColor('#F3F4F6'),colors.white]),('VALIGN',(0,0),(-1,-1),'TOP'),('TOPPADDING',(0,0),(-1,-1),8),('BOTTOMPADDING',(0,0),(-1,-1),8)]))
-        buf=io.BytesIO();SimpleDocTemplate(buf,pagesize=A4,rightMargin=50,leftMargin=50,topMargin=45,bottomMargin=45).build([Paragraph(escape(brand.get('displayName') or org.name),body),Spacer(1,12),Paragraph('Relatório de financiamento solar',title),Spacer(1,18),table,Spacer(1,14),Paragraph('Registro interno das condições informadas pela instituição financeira. Não substitui o contrato bancário nem representa liberação automática de crédito.',body)])
+        buf=io.BytesIO();SimpleDocTemplate(buf,pagesize=A4,rightMargin=50,leftMargin=50,topMargin=45,bottomMargin=45).build([Paragraph(escape(brand.get('displayName') or org.name),body),Spacer(1,12),Paragraph(escape(setting_view(d,u.org_id)['reportTitle'].strip() or 'Relatório de financiamento solar'),title),Spacer(1,18),table,Spacer(1,14),Paragraph('Registro interno das condições informadas pela instituição financeira. Não substitui o contrato bancário nem representa liberação automática de crédito.',body)])
         return Response(buf.getvalue(),media_type='application/pdf',headers={'Content-Disposition':'inline; filename="financiamento-solar.pdf"','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})

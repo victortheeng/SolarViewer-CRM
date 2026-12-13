@@ -1,0 +1,5 @@
+.sv-confirm{width:min(440px,calc(100% - 28px));padding:22px;border:1px solid var(--sv-border,var(--border));border-radius:14px;background:var(--sv-panel,var(--panel));color:var(--sv-text,var(--text));box-shadow:0 18px 60px #0005}
+.sv-confirm::backdrop{background:#0a121f99}
+.sv-confirm h2{margin:0 0 12px;font-size:18px}
+.sv-confirm p{line-height:1.5;overflow-wrap:anywhere}
+.sv-confirm footer{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:18px}

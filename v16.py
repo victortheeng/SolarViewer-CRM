@@ -472,7 +472,7 @@ def install(app,g,admin_context):
         return Response(base64.b64decode(x.data),media_type=x.mime,headers={'Content-Disposition':"attachment; filename*=UTF-8''"+quote(x.name,safe=''),'X-Content-Type-Options':'nosniff'})
     @app.get('/api/v16/lookup/{kind}/{number}')
     async def lookup(kind:str,number:str,req:Request,c=Depends(ctx)):
-        g['req_role'](c[1],{'owner','admin','manager','seller'})
+        g['req_role'](c[1],{'owner','admin','manager','seller'} | ({'administrative'} if kind=='cep' else set()))
         n=re.sub(r'[.\-/\s]','',number).upper()
         if kind=='cep' and re.fullmatch(r'[0-9]{8}',n):
             urls=[('ViaCEP','https://viacep.com.br/ws/'+n+'/json/')]

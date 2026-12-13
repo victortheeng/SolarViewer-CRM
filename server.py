@@ -1416,7 +1416,7 @@ async def security_headers(request:Request,call_next):
     return response
 
 @app.get('/api/version')
-def app_version():return {'version':'354-dashboard-notifications'}
+def app_version():return {'version':'436-consolidacao-solarviewer'}
 
 @app.get('/api/health')
 def health():return {'status':'ok','app':'SolarViewer CRM','at':utc().isoformat()+'Z'}

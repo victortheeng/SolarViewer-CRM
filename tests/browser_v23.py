@@ -48,6 +48,13 @@ def mount(page,admin=False):
  page.set_content(str(soup),wait_until="domcontentloaded")
  for script in scripts:page.add_script_tag(content=script)
  return page
+def capture_themes(page, name):
+ themes=page.evaluate("()=>[document.documentElement.dataset.theme,document.documentElement.dataset.sidebarTheme]")
+ for theme in ('light','dark'):
+  page.evaluate("theme=>{document.documentElement.dataset.theme=theme;document.documentElement.dataset.sidebarTheme=theme}",theme)
+  page.screenshot(path=str(root/'test-previews'/f'v436-{name}-{theme}.png'),animations='disabled')
+ page.evaluate("themes=>{document.documentElement.dataset.theme=themes[0];document.documentElement.dataset.sidebarTheme=themes[1]}",themes)
+
 with sync_playwright() as p:
  browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH') or None,headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
  # Public landing: CTA contrast, no predefined plans, legacy links and mobile layout.
@@ -145,7 +152,8 @@ with sync_playwright() as p:
  page.wait_for_selector('.sv-nova-hero')
  assert page.locator('.sv409-overview-tabs a[aria-current]').get_attribute('href')=='#/dashboard'
  print('Overview: expand and collapse without navigation, explicit dashboard click, reports and mobile OK',flush=True)
- page.on('dialog',lambda d:d.accept())
+ accept_native_dialog=lambda d:d.accept()
+ page.on('dialog',accept_native_dialog)
  # V434: reference dashboard and independent powers route.
  page.evaluate("location.hash='/dashboard'")
  page.wait_for_selector('.sv434-chart')
@@ -177,6 +185,18 @@ with sync_playwright() as p:
  assert page.locator('.sv434-power-section').count()==4
  assert page.locator('[name=modelMode]').input_value()=='standard'
  assert page.locator('[data-power-intent=preview]').is_visible()
+ assert page.get_by_role('heading', name='Procurações', exact=True).is_visible()
+ assert page.locator('#sv433-power-form [name=cep]').count()==1
+ assert page.locator('#sv433-power-form select[name=estado]').count()==1
+ assert page.locator('#sv433-power-form [name=concessionaria],[name=unidade_consumidora]').count()==0
+ page.locator('#sv433-power-form [name=cidade]').fill('Recife')
+ page.locator('#sv433-power-form [name=cidade]').press('Tab')
+ page.wait_for_function("document.querySelector('#sv433-power-form [name=estado]')?.value==='PE'")
+ page.locator('[data-power-intent=save]').click()
+ page.wait_for_selector('#sv433-power-form',state='detached')
+ page.locator('.sv434-power-column').first.get_by_text('Procuração sem nome').wait_for()
+ page.locator('[data-sv433-power=new]').click()
+ page.wait_for_selector('#sv433-power-form')
  page.locator('#modal [data-act=close]').click()
  for width in (1440,390):
   page.set_viewport_size({'width':width,'height':900})
@@ -188,6 +208,54 @@ with sync_playwright() as p:
  page.evaluate("location.hash='/settings'")
  page.wait_for_selector('[data-sv434-power-config]')
  assert page.locator('[data-sv433-finance-settings]').count()==1
+ models=page.locator('.settings-grid section').filter(has=page.get_by_role('heading',name='Modelos e identidades',exact=True))
+ for title in ('Identidade do CRM','Financiamento solar','Procurações','Identidade dos PDFs','Modelos de propostas'):
+  assert models.get_by_text(title,exact=True).count()==1,title
+ page.evaluate("location.hash='/solarcalc'")
+ page.wait_for_selector('#v240-calc')
+ calc=page.locator('#v240-calc')
+ for mode in ('consumption','panels','area'):
+  calc.locator('[name=mode][value='+mode+']').check()
+  assert calc.locator('[data-v240-system]').get_by_text('Área necessária',exact=True).count()==1
+  assert calc.locator('[data-v240-finance] .sv-econ-graph').is_visible()
+  assert calc.locator('.v240-inputs [name=simTariff]').count()==1
+  assert calc.locator('.v240-finance [name=simTariff]').count()==0
+  assert calc.locator('[data-sv-inv-result]').get_by_text('Máximo estimado',exact=True).count()==1
+ calc.locator('[name=mode][value=consumption]').check()
+ calc.locator('[name=panels]').fill('10')
+ assert '6,200 kWp' in calc.locator('[data-v240-system]').inner_text()
+ calc.locator('.sv-inverter-specs summary').click()
+ for key,value in {'dc':8,'mppts':2,'mpptMin':160,'mpptMax':480,'dcVoltage':600,'current':18,
+                   'shortCurrent':21,'voc':52,'vmpLow':38,'vmpHigh':45,'imp':14,'isc':16}.items():
+  calc.locator('[data-sv-spec='+key+']').fill(str(value))
+ assert calc.locator('[data-sv-inverter-note]').inner_text().startswith('Quantidade dentro')
+ assert calc.locator('[data-sv-inv-result]').get_by_text('Máximo pelos limites informados',exact=True).count()==1
+ calc.locator('[data-sv-spec=current]').fill('13')
+ assert calc.locator('[data-sv-inverter-note]').inner_text().startswith('Quantidade fora')
+ calc.locator('[data-sv-spec=current]').fill('')
+ assert calc.locator('[data-sv-inverter-note]').inner_text().startswith('Estimativa')
+ for path,selector in [('dashboard','.sv434-dashboard'),('powers','.sv434-power-board'),
+                       ('settings','[data-model-settings]'),('solarcalc','#v240-calc'),
+                       ('adminops','.sv-admin-summary'),('proposals','.sv432-proposal-tools')]:
+  page.evaluate("(target)=>location.hash='/'+target",path)
+  page.wait_for_selector(selector)
+  for width,height in [(1920,1080),(1366,768),(1440,900),(1280,720),(768,1024),(390,844)]:
+   page.set_viewport_size({'width':width,'height':height})
+   assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+2"),(path,width)
+  page.set_viewport_size({'width':1440,'height':1000})
+  capture_themes(page,path)
+ page.evaluate("location.hash='/powers'")
+ page.locator('[data-sv433-power=new]').click()
+ page.wait_for_selector('.sv-power-fields-scroll')
+ for width,height in [(1366,768),(1280,720),(390,844)]:
+  page.set_viewport_size({'width':width,'height':height})
+  geometry=page.locator('.sv434-power-footer').evaluate(
+   "e=>[e,e.previousElementSibling,e.parentElement,e.closest('.modal-body'),e.closest('.modal-box')].map(n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return {top:r.top,bottom:r.bottom,display:s.display,maxHeight:s.maxHeight,overflow:s.overflow,flex:s.flex}})"
+  )
+  assert geometry[0]['top']>=geometry[1]['bottom']-1 and geometry[0]['bottom']<=height,(width,geometry)
+ page.set_viewport_size({'width':1440,'height':1000})
+ capture_themes(page,'power-form')
+ page.locator('#modal [data-act=close]').click()
  print('V434 independent powers, dashboard, central settings and responsive layout OK',flush=True)
  # Exercise the actual DOM event and API persistence, not merely the modal markup.
  with server.SessionLocal() as d:
@@ -429,6 +497,12 @@ with sync_playwright() as p:
   page.locator('[data-ft=connect]').click()
   page.wait_for_selector('[data-ft=disconnect]')
   page.locator('[data-ft=disconnect]').click()
+  confirmation=page.get_by_role('dialog',name='Confirmar ação')
+  assert 'Desconectar a Fortlev' in confirmation.inner_text()
+  confirmation.get_by_role('button',name='Cancelar').click()
+  assert page.locator('[data-ft=disconnect]').is_visible()
+  page.locator('[data-ft=disconnect]').click()
+  confirmation.get_by_role('button',name='Confirmar',exact=True).click()
   page.wait_for_selector('#ft-connect',state='detached')
   page.evaluate("location.hash='/marketplace'")
   page.wait_for_selector('#v17-filter')
@@ -814,4 +888,58 @@ with sync_playwright() as p:
  branded.close()
  assert not errors,errors
  print('Company logo and product signature centered at both desktop sizes',flush=True)
+ page.evaluate("location.hash='/proposals'")
+ page.wait_for_selector('[data-sv433-tab=map]')
+ page.locator('[data-sv433-tab=map]').click()
+ page.locator('.sv434-map-search input[type=search]').wait_for()
+ assert not page.locator('#module-summary').is_visible()
+ assert page.locator('.sv434-map-search input[type=date]').count()==2
+ capture_themes(page,'commercial-map')
+ page.locator('[data-sv433-tab=list]').click()
+ page.locator('#table-search').wait_for()
+ assert not page.locator('[data-sv433-map-mount]').is_visible()
+
+ finance_client=TestClient(server.app,base_url='http://testserver')
+ login=finance_client.post('/api/auth/login',json={'email':'test@example.com','password':'S3nhasupersegura2026!'})
+ assert login.status_code==200
+ finance_client.headers['x-csrf-token']=login.json()['csrf']
+ lead=finance_client.post('/api/r/leads',json={'data':{'name':'Cliente financiamento navegador','phone':'81999999999'}})
+ assert lead.status_code==201,lead.text
+ equipment=next(item for item in finance_client.get('/api/r/equipment').json() if item['name']=='Módulo teste 550 W')
+ quote=finance_client.post('/api/v17/quotes',json={
+  'leadId':lead.json()['id'],'kwp':4.5,'items':[{'equipmentId':equipment['id'],'quantity':8}],
+  'commercialVersion':2,'pricingMode':'finance','deferredFinance':True,'customerPricing':True,
+  'systemType':'Híbrido','sizingMode':'kwp','roofType':'Cerâmico','deliveryCity':'Recife - PE','phases':'Monofásico 220 V',
+ })
+ assert quote.status_code==201,quote.text
+ finance_id=quote.json()['id']
+ finance_path='/api/solar-financing/'+finance_id
+ item=finance_client.post(finance_path,json={'applicants':[{'cpf':'52998224725','birthDate':'1985-01-15'}]})
+ assert item.status_code==201,item.text
+ approved=finance_client.patch(finance_path,json={
+  'status':'Aprovado','approvedIndex':0,'approvedName':'Cliente Teste','bank':'Banco de teste',
+  'amount':item.json()['requestedAmount'],'installments':84,'installmentValue':299,'graceDays':0,
+ })
+ assert approved.status_code==200,approved.text
+ page.evaluate("location.hash='/solar-financing'")
+ page.locator('[data-sv431-filter=Aprovado]').click()
+ page.locator('[data-sv431-review="'+finance_id+'"]').click()
+ review=page.locator('#sv431-review')
+ assert review.get_by_text('Banco de teste',exact=True).is_visible()
+ assert review.get_by_text('84 meses',exact=True).is_visible()
+ assert review.get_by_role('link',name='Relatório PDF').is_visible()
+ capture_themes(page,'financing')
+ native_dialogs=[]
+ def record_native_dialog(dialog):
+  native_dialogs.append(dialog.type)
+  dialog.dismiss()
+ page.remove_listener('dialog',accept_native_dialog)
+ page.on('dialog',record_native_dialog)
+ review.get_by_role('button',name='Vendido',exact=True).click()
+ review.wait_for(state='detached')
+ assert not native_dialogs
+ assert finance_client.get(finance_path).json()['saleCompleted']
+ page.remove_listener('dialog',record_native_dialog)
+ print('Commercial map filters, financing cards and direct sale OK',flush=True)
+
  browser.close()

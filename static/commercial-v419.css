@@ -374,3 +374,91 @@ html .layout #side .v16-navbox[data-navgroup="0"]>summary[aria-current="page"]{b
 html[data-accent=purple]:not([data-company-brand=true]){--sv435-purple-light:#47276a;--sv435-purple-mid:#35204d;--sv435-purple-deep:#211434}
 html[data-accent=purple]:not([data-company-brand=true]) .layout .sv-nova-hero{background:radial-gradient(ellipse at 76% 20%,#7547b4 0,transparent 60%),linear-gradient(125deg,var(--sv435-purple-deep),var(--sv435-purple-mid) 57%,var(--sv435-purple-light));}
 html[data-accent=purple][data-sidebar-theme=dark]:not([data-company-brand=true]) .layout[data-texture] #side{--sv-sidebar-gradient:linear-gradient(155deg,var(--sv435-purple-light),var(--sv435-purple-mid) 62%,var(--sv435-purple-deep));background-color:var(--sv435-purple-mid)!important;border-color:color-mix(in srgb,var(--sv435-purple-light) 65%,#946cc8)!important}
+
+/* Shared controls and administrative workflows. */
+#modal .overlay:has(>.modal-box.wide){padding:14px}
+#modal .modal-box.wide{max-height:calc(100dvh - 28px);display:flex;flex-direction:column}
+#modal .modal-box.wide>.modal-head{flex:none}
+#modal .modal-box.wide>.modal-body{min-height:0;overflow:auto;overscroll-behavior:contain}
+#modal .sv434-power-modal{width:min(1080px,calc(100vw - 30px))!important;max-width:1080px!important}
+#modal .modal-box.sv434-power-modal>.modal-body{display:flex;flex-direction:column;overflow:hidden;padding:0}
+.sv434-power-form{display:flex!important;flex:1 1 auto;flex-direction:column;min-height:0;padding:0;gap:0!important}
+.sv-power-fields-scroll{overflow:auto;min-height:0;overscroll-behavior:contain;display:grid;gap:12px;padding:16px}
+.sv434-power-footer{position:static;flex:none;padding:12px 16px;flex-wrap:wrap}
+.sv434-power-form [data-power-custom][hidden]{display:none}
+.sv434-power-form [data-power-address-status]:empty{display:none}
+
+.modal-box:has(#sv431-review){width:min(930px,calc(100vw - 32px));max-width:930px}
+.sv432-finance-hero>div:last-child>small{display:block;margin-top:8px}
+.sv-finance-terms{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));gap:8px}
+.sv-finance-terms>div{min-width:0;display:grid;gap:6px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--sv-input,var(--paper))}
+.sv-finance-terms small{color:var(--muted)}
+.sv-finance-terms strong{overflow-wrap:anywhere}
+.sv-finance-terms .sv434-icon{width:30px;height:30px}
+.sv432-finance-detail .btn,.sv432-finance-detail .sv433-finance-actions{margin-block:0}
+
+.layout[data-page=proposals] .sv432-proposal-tools .module-toolbar{justify-content:flex-start;min-height:0;padding:7px 0 10px;gap:10px;border:0}
+.sv432-proposal-tools .module-toolbar .search{flex:1;max-width:480px}
+.sv432-proposal-tools .module-toolbar>small{margin-left:auto;white-space:nowrap}
+.sv434-map-search .sv433-map-dates{margin:0}
+.sv-map-field{position:relative;display:flex;align-items:center;min-width:0}
+.sv-map-field>svg{position:absolute;left:10px;color:var(--accent);pointer-events:none}
+.sv434-map-search .sv-map-field>input,.ops415-toolbar input,.ops415-toolbar select,.ops415-files input{
+ box-sizing:border-box;min-height:40px;width:100%;min-width:0;padding:8px 12px;
+ border:1px solid var(--sv-border);border-radius:10px;background:var(--sv-input,var(--sv-panel));color:var(--sv-text);font:inherit;
+}
+.sv434-map-search .sv-map-field>input{padding-left:34px}
+.sv434-map-search .sv-map-field>input:focus,.ops415-toolbar :is(input,select):focus{outline:2px solid var(--accent);outline-offset:1px}
+.sv434-map-search label,.ops415-toolbar label{display:grid;gap:5px;min-width:0}
+.ops415-projects .ops-toolbar,.ops415-module .ops-toolbar{align-items:end}
+.ops415-projects .ops-card{border-radius:13px;background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 4%,var(--sv-panel)),var(--sv-panel) 70%)}
+.ops415-projects .ops-track{border-radius:999px;overflow:hidden}
+.ops415-projects .ops-track span{display:block;min-height:6px;border-radius:inherit}
+
+.sv-admin-summary.v15-summary>button{display:flex;justify-content:flex-start;align-items:center;gap:12px;min-height:70px;text-align:left}
+.sv-admin-summary.v15-summary>button strong{display:block;margin-top:4px;font-size:21px}
+.sv-admin-summary.v15-summary>button[aria-pressed=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,var(--sv-panel))}
+.sv-admin-card{background:linear-gradient(130deg,color-mix(in srgb,var(--accent) 5%,var(--sv-panel)),var(--sv-panel) 65%)}
+.sv-admin-empty{display:flex;align-items:center;gap:12px;grid-column:1/-1;min-height:84px}
+.sv-admin-empty p{margin:0}
+:is(.sv434-metrics,.ops415-kpis,.sv-admin-summary,.sv-map-filters)>button{transition:transform .14s,border-color .14s,box-shadow .14s}
+:is(.sv434-metrics,.ops415-kpis,.sv-admin-summary,.sv-map-filters)>button:is(:hover,:focus-visible){border-color:var(--accent);box-shadow:0 3px 15px color-mix(in srgb,var(--accent) 20%,transparent)}
+@media (hover:hover) and (prefers-reduced-motion:no-preference){
+ :is(.sv434-metrics,.ops415-kpis,.sv-admin-summary,.sv-map-filters)>button:hover{transform:translateY(-2px)}
+}
+
+.sv434-settings-actions>a.sv432-system-card,.sv434-settings-actions>button.sv432-system-card{min-height:106px;text-decoration:none}
+.layout[data-page=settings] .settings-grid>section[data-model-settings]{display:block;column-span:all;grid-column:1/-1}
+label:has(>.sv434-upload){gap:8px 13px}
+#modal .sv274-upload:has(>.sv434-upload){gap:8px 14px;flex-wrap:wrap}
+label>.sv434-upload{margin-block-start:4px}
+
+@media(min-width:1001px){
+ html[data-theme=dark][data-accent=purple]:not([data-company-brand=true]) .layout .topbar{background-color:var(--sv435-purple-mid)}
+}
+@media(max-width:650px){
+ .sv-power-fields-scroll{padding:10px}
+ .sv434-power-footer{gap:6px;padding:8px 10px}
+ .sv434-power-footer small{flex-basis:100%}
+ .sv434-power-footer .btn{flex:1 1 auto}
+ .sv432-proposal-tools .module-toolbar{flex-wrap:wrap}
+ .sv432-proposal-tools .module-toolbar .search{flex-basis:100%;max-width:none}
+ .sv434-map-search>.v234-map-search-label{flex-basis:100%}
+ .sv434-map-search .sv433-map-dates{flex:1}
+}
+
+#v240-calc .v240-mode{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#v240-calc .v240-mode label{display:flex;align-items:center;gap:8px;min-width:0;padding:10px;border:1px solid var(--sv-border);border-radius:12px;background:var(--sv-input,var(--sv-panel));cursor:pointer}
+#v240-calc .v240-mode label:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--sv-panel))}
+#v240-calc .v240-mode label span{display:grid;gap:3px;overflow-wrap:anywhere}
+#v240-calc .v240-mode label small{color:var(--muted)}
+#v240-calc :is(.sv-inverter-specs,.sv-calc-finance){border:1px solid var(--sv-border);border-radius:12px;padding:11px 14px;margin:8px 0}
+#v240-calc :is(.sv-inverter-specs,.sv-calc-finance) summary{cursor:pointer;font-weight:600}
+#v240-calc :is(.sv-inverter-specs,.sv-calc-finance) .v240-fields{margin-top:12px}
+#v240-calc .sv-capacity{width:100%;margin:12px 0}
+@media(max-width:520px){
+ #v240-calc .v240-mode label{gap:4px;padding:7px;font-size:12px}
+ #v240-calc .v240-mode label small{font-size:10px}
+}
+.content[data-proposal-tab=map]>:not(.page-head,.sv433-proposal-tabs,.sv433-map-mount){display:none!important}
+.sv-power-preview{width:100%;height:min(54dvh,540px);border:1px solid var(--sv-border);border-radius:10px;background:var(--sv-input)}
