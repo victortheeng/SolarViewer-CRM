@@ -119,7 +119,7 @@ def install(app,g):
 
     @app.get('/api/proposal-grid/city-state')
     def city_state(city:str,c=Depends(g['context'])):
-        auth(c);q=norm(city[:140])
+        g['req_role'](c[1],{'owner','admin','manager','seller','administrative'});q=norm(city[:140])
         if not q:return {'matches':[]}
         try:rows=load_rows() or []
         except (OSError,ValueError,KeyError):rows=[]

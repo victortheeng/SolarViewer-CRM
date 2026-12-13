@@ -6,10 +6,10 @@ from contract_pdf_v290 import pdf_template_keys, fill_pdf
 from urllib.parse import urlparse, quote
 from pathlib import Path
 from datetime import timedelta, date
-from fastapi import Depends, HTTPException, Request, UploadFile, File
+from fastapi import Depends, HTTPException, Request, UploadFile, File, Form
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import Column, String, DateTime, Text, LargeBinary, select, func
+from sqlalchemy import Column, String, DateTime, Text, LargeBinary, select, func, update, delete
 from sqlalchemy.orm import defer
 from sqlalchemy.exc import IntegrityError
 from PIL import Image, ImageOps
@@ -828,13 +828,13 @@ def install(app,g):
     # Procurações have their own documents and signing jobs; they never change contracts.
     power_fields={'nome','cpf','rg','rg_issuer','rg_issue_date','email','telefone','endereco','cidade','estado','cep','empresa','cnpj','procurador','cpf_procurador','rg_procurador','endereco_procurador','concessionaria','codigo_cliente','unidade_consumidora','data','apelido_unidade','numero_instalacao','documento_procurador'}
     class PowerInput(BaseModel):
-        modelMode:str=Field(default='custom',pattern='^(standard|custom)$')
+        modelMode:str=Field(default='standard',pattern='^(standard|custom)$')
         leadId:str=Field(default='',max_length=100)
         fields:dict[str,str]=Field(default_factory=dict,max_length=30)
     class AttorneyInput(BaseModel):
         name:str=Field(min_length=2,max_length=160)
         document:str=Field(min_length=11,max_length=24)
-        address:str=Field(min_length=5,max_length=500)
+        address:str=Field(default='',max_length=500)
     def power_role(u):role(u,managers)
     def attorneys(d,oid):
         return [{'id':r.id,**json.loads(crypto().decrypt(r.body))} for r in d.scalars(select(PowerAttorney).where(PowerAttorney.org_id==oid).limit(200))]
@@ -843,18 +843,31 @@ def install(app,g):
         d,u,_=c;power_role(u)
         vals={k:v.strip() for k,v in b.model_dump().items()}
         if len(re.sub(r'\D','',vals['document'])) not in (11,14):raise HTTPException(422,'Informe CPF ou CNPJ do procurador.')
-        if not vals['name'] or not vals['address']:raise HTTPException(422,'Informe nome e endereço.')
+        if not vals['name']:raise HTTPException(422,'Informe o nome do procurador.')
         x=PowerAttorney(id=secrets.token_hex(16),org_id=u.org_id,body=crypto().encrypt(json.dumps(vals,ensure_ascii=False).encode()))
         d.add(x);audit(d,u,u.org_id,'power.attorney_created',{'id':x.id});d.commit();return {'id':x.id,**vals}
+    def power_title(d,oid):
+        return g['read_secret'](d,oid,'power_standard_title') or 'PROCURAÇÃO PARTICULAR'
+
     def power_model(d,oid):
         model=d.get(PowerTemplate,oid)
         return {'name':model.name,'variables':json.loads(model.variables)} if model else None
+    def power_lead_scope(d,u):
+        return g['sv351_visible_lead_ids'](d,u.org_id) if u.role!='administrative' else None
+
+    def power_lead(d,u,lid):
+        if not lid:return
+        visible=power_lead_scope(d,u)
+        if visible is not None and lid not in visible:
+            raise HTTPException(404,'Lead não encontrado.')
+        g['get_record'](d,u.org_id,'leads',lid)
+
     def power_find(d,u,rid,lock=False):
         stmt=select(PowerDocument).where(PowerDocument.org_id==u.org_id,PowerDocument.id==rid)
         if lock:stmt=stmt.with_for_update()
         row=d.scalar(stmt)
         if not row:raise HTTPException(404,'Procuração não encontrada.')
-        if row.lead_id and u.role!='administrative':g['get_record'](d,u.org_id,'leads',row.lead_id)
+        power_lead(d,u,row.lead_id)
         return row
     def power_values(row):return json.loads(crypto().decrypt(row.body))
     def power_view(row,detail=False):
@@ -865,7 +878,7 @@ def install(app,g):
     @app.get('/api/sv26/powers')
     def list_powers(q:str='',c=Depends(ctx)):
         d,u,_=c;power_role(u)
-        visible=g['sv351_visible_lead_ids'](d,u.org_id) if u.role!='administrative' else None
+        visible=power_lead_scope(d,u)
         rows=d.scalars(select(PowerDocument).where(PowerDocument.org_id==u.org_id).order_by(PowerDocument.updated.desc()).limit(1000))
         needle=q.strip().casefold()[:100];digits=re.sub(r'\D','',needle)
         items=[]
@@ -875,58 +888,86 @@ def install(app,g):
                 fields=power_values(x)
                 if needle not in (fields.get('nome','')+' '+x.id).casefold() and not (len(digits)>=4 and digits in re.sub(r'\D','',fields.get('cpf',''))):continue
             items.append(power_view(x))
-        return {'items':items,'template':power_model(d,u.org_id),'signatureConfigured':bool(click_config(d,u.org_id).get('token')),'companyName':click_config(d,u.org_id).get('company_legal_name',''),'attorneys':attorneys(d,u.org_id)}
+        return {'items':items,'template':power_model(d,u.org_id),'standardTitle':power_title(d,u.org_id),'signatureConfigured':bool(click_config(d,u.org_id).get('token')),'companyName':click_config(d,u.org_id).get('company_legal_name',''),'attorneys':attorneys(d,u.org_id)}
     @app.get('/api/sv26/power-leads')
     def power_leads(q:str='',c=Depends(ctx)):
         d,u,_=c;power_role(u);needle=q.strip().casefold()[:100]
         if len(needle)<2:return []
-        out=[]
+        out=[];visible=power_lead_scope(d,u)
         for r in d.scalars(select(R).where(R.org_id==u.org_id,R.kind=='leads').order_by(R.updated.desc()).execution_options(yield_per=250)):
+            if visible is not None and r.id not in visible:continue
             x=g['serialize'](r)
             if needle not in (str(x.get('name',''))+' '+r.id).casefold():continue
             out.append({'id':r.id,'nome':str(x.get('name') or ''),'email':str(x.get('email') or ''),'telefone':str(x.get('phone') or ''),'endereco':str(x.get('address') or ''),'cidade':str(x.get('city') or ''),'estado':str(x.get('state') or ''),'cep':str(x.get('cep') or ''),'cpf':str(x.get('cpf') or x.get('document') or ''),'codigo_cliente':str(x.get('customerCode') or ''),'unidade_consumidora':str(x.get('unitNumber') or '')})
             if len(out)>=50:break
         return out
     @app.post('/api/sv26/power-template')
-    async def upload_power_template(file:UploadFile=File(...),c=Depends(ctx)):
+    async def upload_power_template(
+        file:UploadFile|None=File(None),standardTitle:str|None=Form(None,max_length=100),
+        removeTemplate:bool=Form(False),c=Depends(ctx)
+    ):
         d,u,_=c;role(u,{'owner','admin'})
-        name=(file.filename or '').replace(chr(92),'/').split('/')[-1][:180]
-        if not name.lower().endswith(('.pdf','.docx')):raise HTTPException(422,'Selecione PDF preenchível ou DOCX com variáveis.')
-        raw=await file.read(5*1024*1024+1)
-        if len(raw)>5*1024*1024:raise HTTPException(413,'Modelo acima de 5 MB.')
-        try:keys=pdf_template_keys(raw) if name.lower().endswith('.pdf') else template_keys(raw)
-        except TemplateError as e:raise HTTPException(422,str(e)) from None
-        if not keys or set(keys)-power_fields:raise HTTPException(422,'Variáveis desconhecidas: '+', '.join(sorted(set(keys)-power_fields)[:10]))
-        d.merge(PowerTemplate(org_id=u.org_id,name=name,data=crypto().encrypt(raw),variables=json.dumps(keys,ensure_ascii=False)))
-        audit(d,u,u.org_id,'power.template',{});d.commit();return power_model(d,u.org_id)
-    def power_prepare(d,u,b):
-        model=d.get(PowerTemplate,u.org_id)
-        if b.modelMode=='custom' and not model:raise HTTPException(409,'Importe um modelo nas configurações ou utilize o padrão.')
-        if b.leadId:g['get_record'](d,u.org_id,'leads',b.leadId)
-        if set(b.fields)-power_fields or any(len(v)>500 for v in b.fields.values()):raise HTTPException(422,'Confira os campos da procuração.')
-        vals={k:v.strip() for k,v in b.fields.items()}
+        if file and removeTemplate:raise HTTPException(422,'Escolha importar ou remover o modelo.')
+        if file:
+            name=(file.filename or '').replace(chr(92),'/').split('/')[-1][:180]
+            if not name.lower().endswith(('.pdf','.docx')):raise HTTPException(422,'Selecione PDF preenchível ou DOCX com variáveis.')
+            raw=await file.read(5*1024*1024+1)
+            if len(raw)>5*1024*1024:raise HTTPException(413,'Modelo acima de 5 MB.')
+            try:keys=pdf_template_keys(raw) if name.lower().endswith('.pdf') else template_keys(raw)
+            except TemplateError as e:raise HTTPException(422,str(e)) from None
+            if not keys or set(keys)-power_fields:raise HTTPException(422,'Variáveis desconhecidas: '+', '.join(sorted(set(keys)-power_fields)[:10]))
+            d.merge(PowerTemplate(org_id=u.org_id,name=name,data=crypto().encrypt(raw),variables=json.dumps(keys,ensure_ascii=False)))
+        elif removeTemplate:
+            d.execute(delete(PowerTemplate).where(PowerTemplate.org_id==u.org_id))
+        if standardTitle is not None:
+            Secret=g['SecretSetting']
+            key='power_standard_title'
+            title=' '.join(standardTitle.split())
+            row=d.scalar(select(Secret).where(Secret.org_id==u.org_id,Secret.key==key))
+            encrypted=crypto().encrypt(title.encode()).decode()
+            if row:row.encrypted_value=encrypted
+            else:d.add(Secret(org_id=u.org_id,key=key,encrypted_value=encrypted))
+        audit(d,u,u.org_id,'power.template',{});d.commit()
+        return {**(power_model(d,u.org_id) or {}),'standardTitle':power_title(d,u.org_id)}
+    def power_draft(d,u,b):
+        power_lead(d,u,b.leadId)
+        if set(b.fields)-power_fields or any(len(v)>500 for v in b.fields.values()):
+            raise HTTPException(422,'Confira os campos da procuração.')
+        return {**{k:v.strip() for k,v in b.fields.items()},'_modelMode':b.modelMode}
+
+    def power_prepare(d,u,fields,sign=False):
+        vals=fields.copy()
+        mode=vals.get('_modelMode','custom')
+        model=d.get(PowerTemplate,u.org_id) if mode=='custom' else None
+        if mode=='custom' and not model:
+            raise HTTPException(409,'Importe um modelo nas configurações ou utilize o padrão.')
         vals['nome']=clicksign_person_name(vals.get('nome'),'cliente')
         if not cpf_valid(vals.get('cpf','')):raise HTTPException(422,'CPF do cliente inválido.')
-        if not valid_email(vals.get('email','')):raise HTTPException(422,'E-mail inválido.')
-        vals['telefone']=clicksign_company_phone(vals.get('telefone'))
-        vals['_modelMode']=b.modelMode
+        if sign:
+            if not valid_email(vals.get('email','')):raise HTTPException(422,'E-mail do cliente inválido.')
+            try:vals['telefone']=clicksign_company_phone(vals.get('telefone'))
+            except HTTPException:raise HTTPException(422,'Informe o WhatsApp do cliente com DDD e 9 dígitos.') from None
         vals['data']=vals.get('data') or utc().strftime('%d/%m/%Y')
         vals['empresa']=vals.get('empresa') or (click_config(d,u.org_id).get('company_legal_name') or '')
-        if b.modelMode=='standard':
+        if mode=='standard':
             from xml.sax.saxutils import escape
             from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
             from reportlab.lib.styles import getSampleStyleSheet
             from reportlab.lib.pagesizes import A4
-            keys=['endereco','cidade','estado','procurador','documento_procurador','endereco_procurador']
+            keys=['endereco','cidade','estado','procurador','documento_procurador']
             missing=[k for k in keys if not vals.get(k)]
             if missing:raise HTTPException(422,'Preencha: '+', '.join(missing))
             buf=io.BytesIO();styles=getSampleStyleSheet()
             val=lambda k:escape(vals.get(k,''))
-            story=[Paragraph('PROCURAÇÃO PARTICULAR',styles['Title']),Spacer(1,18),
+            unit=' | '.join(label+': '+val(key) for key,label in (
+                ('concessionaria','Concessionária'),('codigo_cliente','Código do cliente'),
+                ('unidade_consumidora','Unidade consumidora'),('numero_instalacao','Instalação')
+            ) if vals.get(key))
+            story=[Paragraph(escape(power_title(d,u.org_id)),styles['Title']),Spacer(1,18),
                 Paragraph('<b>OUTORGANTE:</b> '+val('nome')+', CPF '+val('cpf')+', residente em '+val('endereco')+', '+val('cidade')+'/'+val('estado')+'.',styles['BodyText']),Spacer(1,12),
-                Paragraph('<b>OUTORGADO:</b> '+val('procurador')+', CPF/CNPJ '+val('documento_procurador')+', endereço '+val('endereco_procurador')+'.',styles['BodyText']),Spacer(1,12),
-                Paragraph('<b>PODERES:</b> Representar o outorgante perante a distribuidora de energia elétrica exclusivamente para solicitar informações, protocolar documentos e acompanhar a solicitação de conexão de micro ou minigeração distribuída referente à unidade informada abaixo. Não autoriza movimentação financeira, contratação de dívidas, alteração de titularidade ou substabelecimento.',styles['BodyText']),Spacer(1,12),
-                Paragraph('Concessionária: '+val('concessionaria')+' | Código do cliente: '+val('codigo_cliente')+' | Unidade consumidora: '+val('unidade_consumidora')+' | Instalação: '+val('numero_instalacao'),styles['BodyText']),Spacer(1,20),
+                Paragraph('<b>OUTORGADO:</b> '+val('procurador')+', CPF/CNPJ '+val('documento_procurador')+(', endereço '+val('endereco_procurador') if vals.get('endereco_procurador') else '')+'.',styles['BodyText']),Spacer(1,12),
+                Paragraph('<b>PODERES:</b> Representar o outorgante perante a distribuidora de energia elétrica exclusivamente para solicitar informações, protocolar documentos e acompanhar a solicitação de conexão de micro ou minigeração distribuída para a unidade do endereço informado. Não autoriza movimentação financeira, contratação de dívidas, alteração de titularidade ou substabelecimento.',styles['BodyText']),Spacer(1,12),
+                *([Paragraph(unit,styles['BodyText']),Spacer(1,20)] if unit else []),
                 Paragraph(val('cidade')+'/'+val('estado')+', '+val('data')+'.',styles['BodyText']),Spacer(1,40),Paragraph('______________________________________',styles['Normal']),Paragraph(val('nome')+' — Outorgante',styles['Normal'])]
             SimpleDocTemplate(buf,pagesize=A4,title='Procuração particular').build(story)
             return vals,buf.getvalue()
@@ -937,8 +978,8 @@ def install(app,g):
         return vals,pdf
     @app.post('/api/sv26/powers',status_code=201)
     def create_power(b:PowerInput,c=Depends(ctx)):
-        d,u,_=c;power_role(u);vals,pdf=power_prepare(d,u,b);now=utc()
-        x=PowerDocument(id=secrets.token_hex(16),org_id=u.org_id,lead_id=b.leadId or None,body=crypto().encrypt(json.dumps(vals,ensure_ascii=False).encode()),pdf=crypto().encrypt(pdf),status='draft',created=now,updated=now)
+        d,u,_=c;power_role(u);vals=power_draft(d,u,b);now=utc()
+        x=PowerDocument(id=secrets.token_hex(16),org_id=u.org_id,lead_id=b.leadId or None,body=crypto().encrypt(json.dumps(vals,ensure_ascii=False).encode()),pdf=crypto().encrypt(b''),status='draft',created=now,updated=now)
         d.add(x);audit(d,u,u.org_id,'power.created',{'id':x.id});d.commit();return power_view(x,True)
     @app.get('/api/sv26/powers/{rid}')
     def get_power(rid:str,c=Depends(ctx)):
@@ -947,29 +988,51 @@ def install(app,g):
     def edit_power(rid:str,b:PowerInput,c=Depends(ctx)):
         d,u,_=c;power_role(u);x=power_find(d,u,rid,True)
         if x.status!='draft':raise HTTPException(409,'Procuração enviada não pode ser alterada.')
-        vals,pdf=power_prepare(d,u,b);x.lead_id=b.leadId or None;x.body=crypto().encrypt(json.dumps(vals,ensure_ascii=False).encode());x.pdf=crypto().encrypt(pdf);x.updated=utc()
+        vals=power_draft(d,u,b)
+        changed=d.execute(update(PowerDocument).where(
+            PowerDocument.id==rid,PowerDocument.org_id==u.org_id,PowerDocument.status=='draft',
+            PowerDocument.body==x.body
+        ).values(lead_id=b.leadId or None,body=crypto().encrypt(json.dumps(vals,ensure_ascii=False).encode()),
+                 pdf=crypto().encrypt(b''),updated=utc()))
+        if changed.rowcount!=1:raise HTTPException(409,'Rascunho alterado. Reabra a procuração.')
         audit(d,u,u.org_id,'power.edited',{'id':rid});d.commit();return power_view(x,True)
     @app.delete('/api/sv26/powers/{rid}')
     def delete_power(rid:str,c=Depends(ctx)):
         d,u,_=c;power_role(u);x=power_find(d,u,rid,True)
         if x.status!='draft':raise HTTPException(409,'Somente rascunhos podem ser excluídos.')
-        d.delete(x);audit(d,u,u.org_id,'power.deleted',{'id':rid});d.commit();return {'ok':True}
+        removed=d.execute(delete(PowerDocument).where(
+            PowerDocument.id==rid,PowerDocument.org_id==u.org_id,PowerDocument.status=='draft',
+            PowerDocument.body==x.body
+        ))
+        if removed.rowcount!=1:raise HTTPException(409,'Rascunho alterado. Reabra a procuração.')
+        audit(d,u,u.org_id,'power.deleted',{'id':rid});d.commit();return {'ok':True}
     @app.get('/api/sv26/powers/{rid}/pdf')
     def power_pdf(rid:str,signed:bool=False,c=Depends(ctx)):
         d,u,_=c;power_role(u);x=power_find(d,u,rid);raw=x.signed_pdf if signed else x.pdf
         if not raw:raise HTTPException(404,'PDF assinado ainda indisponível.')
-        return Response(crypto().decrypt(raw),media_type='application/pdf',headers={'Content-Disposition':'inline; filename="procuracao'+('-assinada' if signed else '')+'.pdf"','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
+        pdf=crypto().decrypt(raw)
+        if not signed and x.status=='draft' and not pdf:
+            _,pdf=power_prepare(d,u,power_values(x))
+        return Response(pdf,media_type='application/pdf',headers={'Content-Disposition':'inline; filename="procuracao'+('-assinada' if signed else '')+'.pdf"','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
     @app.post('/api/sv26/powers/{rid}/send')
     def send_power(rid:str,c=Depends(ctx)):
         d,u,_=c;power_role(u);x=power_find(d,u,rid,True);cfg=click_config(d,u.org_id)
         if not cfg.get('token') or cfg.get('mode')!='production':raise HTTPException(409,'Configure a Clicksign antes do envio.')
         if x.status!='draft':raise HTTPException(409,'Já existe uma tentativa de assinatura. Confira o estado antes de qualquer novo envio.')
-        vals=power_values(x);digits=re.sub(r'\D','',vals['cpf']);masked=digits[:3]+'.'+digits[3:6]+'.'+digits[6:9]+'-'+digits[9:]
+        saved=power_values(x)
         pdf=crypto().decrypt(x.pdf)
+        if pdf:
+            # Preserve PDFs rendered and stored by earlier releases.
+            vals=saved
+        else:
+            vals,pdf=power_prepare(d,u,saved,sign=True)
+        digits=re.sub(r'\D','',vals['cpf']);masked=digits[:3]+'.'+digits[3:6]+'.'+digits[6:9]+'-'+digits[9:]
         # Atomic state change also protects SQLite and concurrent browser clicks.
-        from sqlalchemy import update
-        changed=d.execute(update(PowerDocument).where(PowerDocument.id==rid,PowerDocument.org_id==u.org_id,PowerDocument.status=='draft').values(status='creating',updated=utc()))
-        if changed.rowcount!=1:d.rollback();raise HTTPException(409,'Envio já iniciado.')
+        changed=d.execute(update(PowerDocument).where(
+            PowerDocument.id==rid,PowerDocument.org_id==u.org_id,PowerDocument.status=='draft',
+            PowerDocument.body==x.body
+        ).values(status='creating',pdf=crypto().encrypt(pdf),updated=utc()))
+        if changed.rowcount!=1:raise HTTPException(409,'Procuração alterada ou envio já iniciado.')
         audit(d,u,u.org_id,'power.send_started',{'id':rid});d.commit()
         try:
             x.envelope=cs_id(cs_request(cfg,'POST','/envelopes',cs_payload('envelopes',{'name':'Procuração SolarViewer '+rid,'auto_close':True})));d.commit()
