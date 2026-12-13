@@ -674,6 +674,19 @@ with sync_playwright() as p:
   page.locator('#v17-quote [data-v21=kits]').click();page.wait_for_selector('.ft-kit-card')
   page.locator('#v17-quote [data-ft-quote-open]').first.click();page.wait_for_selector('.ft-focus-head:has-text("Kit selecionado")')
   page.locator('[data-v18=quote-next]').click();page.wait_for_selector('#v17-quote[data-step="2"]')
+  summary=page.locator('[data-sv400-client-summary]')
+  assert summary.is_visible()
+  assert summary.locator('small').all_text_contents()==['Cliente','Consumo','Potência','Município']
+  assert summary.evaluate(r"""el => {
+   const luminance = color => color.match(/\d+(?:\.\d+)?/g).slice(0,3)
+     .map(Number).map(c => c/255).map(c => c <= .04045 ? c/12.92 : ((c+.055)/1.055)**2.4)
+     .reduce((sum,c,i) => sum + c*[.2126,.7152,.0722][i],0);
+   const bg = luminance(getComputedStyle(el).backgroundColor);
+   return [...el.querySelectorAll('small,strong')].every(node => {
+    const style = getComputedStyle(node), fg = luminance(style.color);
+    return Number(style.opacity) === 1 && (Math.max(bg,fg)+.05)/(Math.min(bg,fg)+.05) >= 4.5;
+   });
+  }""")
   fin=page.locator('#v17-quote #v17-total');assert fin.is_visible()
   assert page.locator('#v17-quote #v17-cost').is_visible()
   assert not page.locator('#v17-quote [data-sv-qfin-preview]').is_visible()
@@ -843,6 +856,47 @@ with sync_playwright() as p:
  seller_page.locator('#modal .modal-head [data-act=close]').click()
  seller_page.locator('.sv-account-trigger').click()
  assert seller_page.locator('#sv-account-menu [data-sv-account-action=settings]').count()==0
+ seller_page.locator('.sv-account-trigger').click()
+ def sales_client(email):
+  client=TestClient(server.app,base_url='http://testserver')
+  login=client.post('/api/auth/login',json={'email':email,'password':'S3nhasupersegura2026!'})
+  assert login.status_code==200,login.text
+  client.headers['x-csrf-token']=login.json()['csrf']
+  return client
+ sales_owner=sales_client('test@example.com')
+ sales_seller=sales_client('seller-browser@example.com')
+ catalog='/api/proposal-policy/services'
+ services=sales_owner.get(catalog).json()
+ saved=sales_owner.put(catalog,json=[*services,{'name':'Visita navegador','unit':'visita','price':300,'active':True}])
+ assert saved.status_code==200,saved.text
+ def seller_quote(name):
+  quote=sales_seller.post('/api/v17/quotes',json={
+   'quickClient':{'name':name,'phone':'81999999999'},'kwp':0,'commercialVersion':2,'pricingMode':'cash',
+   'deliveryCity':'Recife - PE','services':[{'name':'Visita navegador','quantity':1}],
+  })
+  assert quote.status_code==201,quote.text
+  return quote.json()
+ card=seller_quote('Venda pela proposta')
+ pipeline=seller_quote('Venda pelo funil')
+ seller_page.evaluate("location.hash='/pipeline'")
+ seller_page.wait_for_selector('[data-sv-stage=sent]')
+ seller_page.evaluate("location.hash='/proposals'")
+ sale_button=seller_page.locator(f'[data-v23=sold][data-id="{card["id"]}"]')
+ sale_button.click()
+ sale_button.wait_for(state='detached')
+ assert sales_seller.get('/api/v17/quotes/'+card['id']).json()['status']=='Vendida'
+ seller_page.evaluate("location.hash='/pipeline'")
+ lead_id=pipeline['leadId']
+ seller_page.locator('[data-sv-stage=sent]').click()
+ seller_page.locator(f'[data-v23=profile][data-id="{lead_id}"]').click()
+ seller_page.locator('#modal').get_by_text('Recife, PE',exact=True).wait_for()
+ seller_page.locator('#modal [data-act=close]').click()
+ seller_page.locator(f'[data-pipeline-move="{lead_id}"]').click()
+ seller_page.locator('[data-pipeline-target=sold]').click()
+ seller_page.locator(f'[data-pipeline-quote="{pipeline["id"]}"]').click()
+ seller_page.locator(f'[data-pipeline-drop=sold] [data-pipeline-drag="{lead_id}"]').wait_for(state='attached')
+ seller_page.locator('[data-sv-stage=sold]').click()
+ seller_page.wait_for_selector(f'[data-pipeline-drop=sold] [data-pipeline-drag="{lead_id}"]')
  seller_page.close()
  assert not errors,errors
  print('Seller restricted routes: actual browser navigation OK',flush=True)

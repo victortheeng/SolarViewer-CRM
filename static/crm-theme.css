@@ -25,6 +25,7 @@ html .layout .content :is(.module-toolbar,.v23-search,.ops-toolbar){border-color
 html #modal :is(.v231-form-section,.v238-section) > h3:not(.sv408-section-title){color:var(--accent)}
 html #modal .v236-quote .sv399-section-title svg{background:var(--accent-soft);padding:6px;width:30px;height:30px;border-radius:8px}
 html #modal .v236-quote .sv400-client-summary{background:var(--sv-brand-fill);color:var(--sv-brand-fill-ink)}
+html #modal .v236-quote .sv400-client-summary small{color:inherit;opacity:1;font-weight:600}
 html #modal .v236-quote .sv400-kit-filters{background:var(--sv-ui-tint);border:1px solid var(--sv-ui-border)}
 html #modal .v236-quote .sv400-kit-filters label{color:var(--accent)}
 html #modal .v236-quote[data-step="2"] #v236-total{border-color:var(--sv-ui-border);background:var(--sv-ui-tint)}

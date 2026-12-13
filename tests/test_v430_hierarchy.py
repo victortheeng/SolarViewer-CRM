@@ -1,3 +1,4 @@
+import json
 import uuid
 from fastapi.testclient import TestClient
 import server
@@ -58,6 +59,20 @@ def test_v430_commercial_hierarchy():
     check(sup,("sup","a","b"))
     check(other_sup,("other_sup","c"))
     check(a,("a",));check(b,("b",));check(c,("c",));check(solo,("solo",))
+    assert a.post("/api/v23/proposals/"+ids["sup"]+"/sold",json={}).status_code==404
+    assert b.post("/api/v23/proposals/"+ids["a"]+"/sold",json={}).status_code==404
+
+    # A historical proposal from a supervisor must not supply fields to a seller
+    # who can read the lead but cannot read that proposal.
+    assert a.patch("/api/r/leads/"+lead,json={"data":{"city":"","state":"","consumption":0}}).status_code==200
+    with server.SessionLocal() as d:
+        table=server.Base.metadata.tables["v17_quote_snapshots"]
+        snapshot=d.execute(table.select().where(table.c.id==ids["a"])).mappings().one()
+        body=json.loads(snapshot["body"]);body.update(deliveryCity="",consumption=0)
+        d.execute(table.update().where(table.c.id==ids["a"]).values(body=json.dumps(body)))
+        d.commit()
+    assert not a.get("/api/r/leads/"+lead).json().get("city")
+    assert sup.get("/api/r/leads/"+lead).json()["city"]=="Recife"
     # The seller is free to request a discount without a supervisor.
     assert owner.put("/api/v23/quote-rules",json={"maxDiscountPct":10}).status_code==200
     request=solo.post("/api/v17/quotes/"+ids["solo"]+"/discount-request",json={"percent":1,"reason":"Negociação do cliente"})
@@ -65,6 +80,7 @@ def test_v430_commercial_hierarchy():
     assert request.json()["supervisorId"] in (gid,peerid)
     assert sup.get("/api/v17/discount-requests").json()==[]
     assert any(x["id"]==request.json()["id"] for x in gerente.get("/api/v17/discount-requests").json())
+    assert solo.post("/api/v23/proposals/"+ids["solo"]+"/sold",json={}).status_code==409
     # Reassign a seller and verify the previous supervisor loses access.
     r=owner.patch("/api/team/"+bid,json={"supervisorId":osid});assert r.status_code==200,r.text
     check(sup,("sup","a"));check(other_sup,("other_sup","b","c"))

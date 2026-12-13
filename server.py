@@ -442,8 +442,9 @@ def serialize(r:Record):
 def add_audit(d:Session,u:User|None,org_id:str,action:str,detail:Any):
     d.add(Audit(org_id=org_id,user_id=u.id if u else None,action=action,detail=json.dumps(detail,ensure_ascii=False)[:4000]))
 
-def get_record(d:Session,org_id:str,kind:str,rid:str):
-    r=d.scalar(select(Record).where(Record.id==rid,Record.org_id==org_id,Record.kind==kind))
+def get_record(d:Session,org_id:str,kind:str,rid:str,*,for_update=False):
+    stmt=select(Record).where(Record.id==rid,Record.org_id==org_id,Record.kind==kind)
+    r=d.scalar(stmt.with_for_update().execution_options(populate_existing=True) if for_update else stmt)
     if not r: raise HTTPException(404,'Registro não encontrado')
     return r
 
@@ -668,7 +669,7 @@ def create_record(kind:str,body:DataBody,ctx=Depends(context)):
     if kind in {'transactions','commissions','financings'} and set(data)&{'commissionId','financingId','transactionId','releasedOn'}:raise HTTPException(422,'Vínculos financeiros são gerados pelo sistema.')
     if kind=='transactions' and data.get('type') not in {'Entrada','Saída'}:raise HTTPException(422,'Selecione Entrada ou Saída.')
     if kind=='leads':
-        if u.role=='seller' and data.get('stage') in ('Fechado','Ganho','Venda fechada'):raise HTTPException(403,'O supervisor confirma a venda.')
+        if u.role=='seller' and data.get('stage') in ('Fechado','Ganho','Venda fechada'):raise HTTPException(403,'Use o registro de venda da proposta.')
         data.setdefault('owner',u.name)
         data.setdefault('stage','Novo lead')
         if data.get('stage')=='Perdido' and not str(data.get('lossReason') or '').strip():raise HTTPException(422,'Informe o motivo do arquivamento.')
@@ -704,6 +705,8 @@ def create_record(kind:str,body:DataBody,ctx=Depends(context)):
 def one_record(kind:str,rid:str,ctx=Depends(context)):
     d,u,s=ctx;read_kind(kind,u)
     result=serialize(get_record(d,u.org_id,kind,rid))
+    if kind=='leads' and kind_allowed('proposals',u):
+        v17_lead_quote_defaults(d,u.org_id,result)
     if kind=='equipment' and not sv_catalog_allowed(d,u.org_id,result):raise HTTPException(404,'Equipamento não disponível no catálogo comercial.')
     if kind=='workorders' and u.role=='technician' and result.get('technician') not in (u.id,u.email,u.name):raise HTTPException(404,'Registro não encontrado')
     return sv351_public_record(kind,result,u)
@@ -717,7 +720,7 @@ def edit_record(kind:str,rid:str,body:DataBody,ctx=Depends(context)):
     if kind=='proposals' and old.get('externalService'):raise HTTPException(409,'Documento avulso; gere uma nova proposta para alterar o escopo.')
     incoming=clean(kind,body.data,partial=True)
     if kind=='leads' and old.get('stage') in ('Fechado','Ganho','Venda fechada') and 'stage' in incoming and incoming['stage']!=old['stage']:raise HTTPException(409,'Venda concluída; preserve o histórico financeiro.')
-    if kind=='leads' and u.role=='seller' and incoming.get('stage') in ('Fechado','Ganho','Venda fechada') and incoming.get('stage')!=old.get('stage'):raise HTTPException(403,'O supervisor confirma a venda.')
+    if kind=='leads' and u.role=='seller' and incoming.get('stage') in ('Fechado','Ganho','Venda fechada') and incoming.get('stage')!=old.get('stage'):raise HTTPException(403,'Use o registro de venda da proposta.')
     if kind=='purchases' and 'transactionId' in incoming and incoming['transactionId']!=old.get('transactionId'):raise HTTPException(422,'Vínculo financeiro gerado pelo sistema.')
     if kind=='transactions' and ('purchaseId' in incoming and incoming['purchaseId']!=old.get('purchaseId') or old.get('purchaseId') and any(old.get(k)!=v for k,v in incoming.items() if k not in ('due','method','bankAccount'))):raise HTTPException(409,'Lançamento de compra vinculado; use a baixa financeira.')
     if kind in {'transactions','commissions','financings'}:
@@ -1416,7 +1419,7 @@ async def security_headers(request:Request,call_next):
     return response
 
 @app.get('/api/version')
-def app_version():return {'version':'437-acabamento-crm'}
+def app_version():return {'version':'438-localizacao-e-venda'}
 
 @app.get('/api/health')
 def health():return {'status':'ok','app':'SolarViewer CRM','at':utc().isoformat()+'Z'}
