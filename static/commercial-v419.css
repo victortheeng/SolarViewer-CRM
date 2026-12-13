@@ -555,3 +555,12 @@ html[data-theme=dark][data-sidebar-theme=dark][data-accent=purple]:not([data-com
 .sv-financing-model-form>section{grid-row:1}
 .sv-financing-model-form>details summary{cursor:pointer;font-weight:650}
 .sv-financing-model-form>details .sv433-finance-config{margin-top:12px}
+#modal .modal-box:has(.sv272-work)>.modal-head{padding:14px 20px}
+#modal .modal-box:has(.sv272-work)>.modal-body{padding:14px 20px}
+#modal .sv272-work .sv276-pending ul{grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:4px 14px}
+@media(min-width:1000px){
+ #modal .sv-contract-columns .sv-contract-person{grid-column:1;grid-row:1}
+ #modal .sv-contract-columns .sv-contract-units{grid-column:1;grid-row:2}
+ #modal .sv-contract-columns .sv-contract-docs{grid-column:2;grid-row:1/span 2}
+ #modal .sv-contract-columns .sv-contract-docs .sv274-doc-list{grid-template-columns:1fr}
+}
