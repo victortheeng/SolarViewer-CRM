@@ -8,12 +8,15 @@ from reportlab.pdfgen import canvas
 
 def test_v407_imported_standalone_never_creates_lead():
     c,_,_=account();other,_,_=account()
-    body={'name':'Cliente avulso','phone':'81999999999','kwp':6.2,'consumption':800,'panels':10,'moduleWatts':620,'moduleModel':'Ronma 620 Wp','inverter':'Marca 5 kW','inverterKw':5,'deliveryCity':'Recife - PE','phases':'Monofásico 220 V','roofType':'Fibrocimento','price':12345,'reviewed':True}
+    body={'requestId':'v448-imported-quote-0001','name':'Cliente avulso','phone':'81999999999','kwp':6.2,'consumption':800,'panels':10,'moduleWatts':620,'moduleModel':'Ronma 620 Wp','inverter':'Marca 5 kW','inverterKw':5,'deliveryCity':'Recife - PE','phases':'Monofásico 220 V','roofType':'Fibrocimento','price':12345,'reviewed':True}
     assert c.post('/api/v17/standalone/imported',json={**body,'reviewed':False}).status_code==422
     assert c.post('/api/v17/standalone/imported',json={**body,'kwp':8}).status_code==422
     assert c.post('/api/v17/standalone/imported',json={**body,'inverterKw':2}).status_code==422
     r=c.post('/api/v17/standalone/imported',json=body);assert r.status_code==201,r.text
     rid=r.json()['id'];q=c.get('/api/v17/quotes/'+rid).json()
+    retry=c.post('/api/v17/standalone/imported',json=body);assert retry.status_code==201 and retry.json()['id']==rid
+    assert c.post('/api/v17/standalone/imported',json={**body,'price':9999}).status_code==409
+    assert len(c.get('/api/r/proposals').json())==1
     assert q['standaloneSolar'] and q['leadId'] is None and q['price']==12345
     assert c.get('/api/r/leads').json()==[]
     assert c.get('/api/proposals/'+rid+'/pdf').content.startswith(b'%PDF')
@@ -59,3 +62,18 @@ def test_v407_official_kit_standalone_optional_payment(monkeypatch):
     assert r.json()['leadId'] is None and r.json()['paymentTerms']==''
     assert c.get('/api/r/leads').json()==[]
     assert c.get('/api/proposals/'+r.json()['id']+'/pdf').content.startswith(b'%PDF')
+
+
+def test_v448_external_service_creation_retry():
+    c,_,_=account()
+    body={'requestId':'v448-service-creation-0001','name':'Cliente de teste','services':[{'name':'Serviço de teste','quantity':1,'saleUnitPrice':100,'unit':'serviço'}]}
+    a=c.post('/api/v17/service-proposals',json=body)
+    assert a.status_code==201,a.text
+    b=c.post('/api/v17/service-proposals',json=body)
+    assert b.status_code==201,b.text
+    assert a.json()['id']==b.json()['id']
+    assert c.get(b.json()['path']).content.startswith(b'%PDF')
+    assert c.post('/api/v17/service-proposals',json={**body,'name':'Outro cliente'}).status_code==409
+    assert len(c.get('/api/r/proposals').json())==1
+    new=c.post('/api/v17/service-proposals',json={**body,'requestId':'v448-service-creation-0002'})
+    assert new.status_code==201 and new.json()['id']!=a.json()['id']

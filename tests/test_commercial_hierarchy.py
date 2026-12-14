@@ -18,6 +18,7 @@ def test_team_isolation_and_costs():
     # Expand the test plan only; never modify production data.
     with server.SessionLocal() as d:
         d.get(server.Org,oid).plan='pro';d.get(server.ManualSubscription,oid).plan='pro';d.commit()
+    gerente,gid=login(owner,'Gerente','admin')
     manager,mid=login(owner,'Supervisor A','manager')
     seller,sid=login(owner,'Vendedor A','seller',mid)
     manager2,mid2=login(owner,'Supervisor B','manager')
@@ -55,13 +56,16 @@ def test_team_isolation_and_costs():
     # Use a stored supplier candidate, not a manual component, for the seller workflow.
     import json,time
     kid='ftk-'+uuid.uuid4().hex
-    candidate={'id':kid,'fortlevReference':'TEST-KIT-600','name':'Kit oficial teste','module':'Módulo 600 Wp','inverter':'Microinversor 600 W','kind':'Kit','price':500,'stock':1,'power':600,'panels':1,'expiresAt':time.time()+900,'selection':{'power':.6,'phase':1,'voltage':'220','system':'On-grid','city':'Recife','surface':None},'components':[{'name':'Módulo 600 Wp','kind':'Módulo','quantity':1,'power':600},{'name':'Microinversor 600 W','kind':'Inversor','quantity':1,'power':600}]}
+    candidate={'id':kid,'name':'Kit oficial teste','module':'Módulo 600 Wp','inverter':'Microinversor 600 W','kind':'Kit','price':500,'stock':1,'power':600,'panels':1,'expiresAt':time.time()+900,'selection':{'power':.6,'phase':1,'voltage':'220','system':'On-grid','city':'Recife','surface':None},'components':[{'name':'Módulo 600 Wp','kind':'Módulo','quantity':1,'power':600},{'name':'Microinversor 600 W','kind':'Inversor','quantity':1,'power':600}]}
     with server.SessionLocal() as d:
         d.execute(server.Base.metadata.tables['fortlev_quote_candidate'].insert().values(id=kid,org_id=oid,body=json.dumps(candidate)));d.commit()
     assert 'price' in seller.post('/api/v17/price-preview',json={'items':[{'equipmentId':kid,'quantity':1}]}).json()
     quote={'leadId':aid,'kwp':.6,'items':[{'equipmentId':kid,'quantity':1}],'commercialVersion':2,'pricingMode':'cash','phases':'Monofásico 220 V','roofType':'Laje','deliveryCity':'Recife','sizingMode':'kwp','systemType':'On-grid','discountPct':1}
     assert seller.post('/api/v17/quotes',json=quote).status_code==403
+    assert manager.post('/api/v17/quotes',json=quote).status_code==403
     quote['discountPct']=0
+    for field in ('discount','extraDiscount'):
+        assert seller.post('/api/v17/quotes',json={**quote,field:1}).status_code==403
     created=seller.post('/api/v17/quotes',json=quote)
     assert created.status_code==201,created.text
     qid=created.json()['id']
@@ -77,26 +81,28 @@ def test_team_isolation_and_costs():
     r=seller.post('/api/v17/quotes/'+qid+'/discount-request',json={'percent':1,'reason':'Negociação com cliente'})
     assert r.status_code==201,r.text
     rid=r.json()['id']
-    assert any(x['category']=='Descontos' for x in manager.get('/api/notifications').json()['items'])
+    assert not any(x['category']=='Descontos' for x in manager.get('/api/notifications').json()['items'])
+    assert any(x['category']=='Descontos' and x['pending'] for x in gerente.get('/api/notifications').json()['items'])
     assert any(x['category']=='Descontos' and x['pending'] for x in owner.get('/api/notifications').json()['items'])
     assert not any(x['category']=='Descontos' for x in manager2.get('/api/notifications').json()['items'])
     assert seller.post('/api/v17/quotes/'+qid+'/share',json={}).status_code==409
     assert not other.get('/api/v17/discount-requests').json()
     assert not manager2.get('/api/v17/discount-requests').json()
-    assert manager2.post('/api/v17/discount-requests/'+rid+'/decision',json={'approve':True}).status_code==404
+    assert manager2.post('/api/v17/discount-requests/'+rid+'/decision',json={'approve':True}).status_code==403
     assert other.get('/api/v17/quotes/'+qid).status_code==404
     assert seller.post('/api/v17/discount-requests/'+rid+'/decision',json={'approve':True}).status_code==403
-    assert manager.post('/api/v17/discount-requests/'+rid+'/decision',json={'approve':True}).status_code==200
+    assert manager.post('/api/v17/discount-requests/'+rid+'/decision',json={'approve':True}).status_code==403
+    assert gerente.post('/api/v17/discount-requests/'+rid+'/decision',json={'approve':True}).status_code==200
     assert any('Desconto aprovado' in x['detail'] for x in seller.get('/api/notifications').json()['items'])
     assert any('Desconto aprovado' in x['detail'] and not x['pending'] for x in owner.get('/api/notifications').json()['items'])
     updated=seller.get('/api/v17/quotes/'+qid).json()
     assert updated['price']<q['price']
     assert owner.get('/api/v17/quotes/'+qid).json()['costBreakdown']['logistics']==100
-    assert manager.post('/api/v17/discount-requests/'+rid+'/decision',json={'approve':True}).status_code==409
+    assert gerente.post('/api/v17/discount-requests/'+rid+'/decision',json={'approve':True}).status_code==409
 
     rejected=seller.post('/api/v17/quotes/'+qid+'/discount-request',json={'percent':2,'reason':'Segunda negociação'})
     assert rejected.status_code==201,rejected.text
-    decision=manager.post('/api/v17/discount-requests/'+rejected.json()['id']+'/decision',json={'approve':False,'reason':'Fora da negociação'})
+    decision=owner.post('/api/v17/discount-requests/'+rejected.json()['id']+'/decision',json={'approve':False,'reason':'Fora da negociação'})
     assert decision.status_code==200,decision.text
     assert decision.json()['status']=='rejected'
     assert seller.get('/api/v17/quotes/'+qid).json()['price']==updated['price']
