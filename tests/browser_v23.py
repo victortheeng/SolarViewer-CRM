@@ -1109,11 +1109,11 @@ with sync_playwright() as p:
  bv=review.locator('[data-sv444-bank="Banco BV"]')
  bv.locator('[data-sv444-term="60"]').fill('299')
  bv.locator('[data-sv444-term="84"]').fill('249')
- bv.locator('input[value="60"][name^="grace-"]').check()
+ bv.locator('.sv444-grace label:has(input[value="60"])').click()
  review.locator('[data-sv444-add="Santander"]').click()
  san=review.locator('[data-sv444-bank="Santander"]')
  san.locator('[data-sv444-term="48"]').fill('320')
- san.locator('input[value="90"][name^="grace-"]').check()
+ san.locator('.sv444-grace label:has(input[value="90"])').click()
  review.locator('[data-sv444-add="Banco BV"]').click()
  assert bv.locator('[data-sv444-term="60"]').input_value()=='299'
  assert review.locator('input[name=approvedName]').count()==0
@@ -1134,7 +1134,7 @@ with sync_playwright() as p:
  card.locator('[data-sv-dec-credit]').click()
  page.locator('[data-sv444-choice][data-bank="Banco BV"][data-term="84"]').click()
  page.locator('[data-sv444-confirm]').click()
- page.wait_for_function("document.querySelector('[data-sv444-choice][data-bank=\"Banco BV\"][data-term=\"84\"]')?.getAttribute('aria-pressed')==='true'")
+ page.locator('[data-sv444-choice][data-bank="Banco BV"][data-term="84"]').get_by_text('por mês · Selecionado',exact=True).wait_for()
  assert finance_client.get(finance_path).json()['selectedOffer']=={'bank':'Banco BV','installments':84}
  page.locator('#modal [data-act=close]').first.click()
  page.evaluate("location.hash='/solar-financing'")
