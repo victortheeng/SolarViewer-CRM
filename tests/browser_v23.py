@@ -689,6 +689,7 @@ with sync_playwright() as p:
   page.wait_for_function("document.querySelector('[data-sv427-catalog-status]').textContent.includes('Catálogo regional carregado')")
   assert drawer.locator('.sv427-photo').count()>=3
   assert page.locator('#v17-quote .sv428-info').count()==1
+  assert page.locator('#v17-quote .ft-kits').evaluate("el=>Boolean(el.compareDocumentPosition(document.querySelector('#v17-quote .sv419-manual'))&Node.DOCUMENT_POSITION_FOLLOWING)")
   assert drawer.locator('[data-sv425-freight]').count()==0
   assert drawer.locator('[data-sv425-status]').evaluate("el=>el.closest('.sv427-footer')!==null")
   mod=page.locator('.sv425-line:has-text("Módulo Fortlev teste")');assert mod.locator('[data-sv425-qty]').input_value()=='9'
@@ -753,6 +754,7 @@ with sync_playwright() as p:
   assert not page.locator('#v17-quote [data-sv-qfin-preview]').is_visible()
   original=fin.inner_text()
   page.locator('#v17-quote [name=discountPct]').fill('1');assert fin.inner_text()!=original
+  assert page.locator('#v17-quote [name=fortlevReference]').count()==0
   page.locator('#v17-quote [name=discountPct]').fill('0');assert fin.inner_text()==original
   assert 'finance' in page.locator('#v17-quote [name=pricingMode] option').evaluate_all('(els)=>els.map(e=>e.value)')
   page.locator('[data-sv400-mode=finance]').click()
@@ -913,7 +915,7 @@ with sync_playwright() as p:
   seller_page.wait_for_function("location.hash==='#/dashboard' && !!document.querySelector('.sv-nova-hero')")
   assert not seller_page.locator('.side [data-nav='+blocked+']').count(),blocked
  seller_page.evaluate("location.hash='/proposals'");seller_page.wait_for_selector('[data-v18=new-quote]');assert seller_page.locator('.sv-qfin-list').count()==0
- seller_page.locator('[data-v18=new-quote]').click();seller_page.wait_for_selector('#v17-quote');assert seller_page.locator('.sv419-manual').count()==0
+ seller_page.locator('[data-v18=new-quote]').click();seller_page.wait_for_selector('#v17-quote');assert seller_page.locator('.sv419-manual').count()==0;assert seller_page.locator('#v17-quote [name=discountPct]').get_attribute('type')=='hidden'
  seller_page.locator('#modal .modal-head [data-act=close]').click()
  seller_page.locator('.sv-account-trigger').click()
  assert seller_page.locator('#sv-account-menu [data-sv-account-action=settings]').count()==0
