@@ -166,3 +166,48 @@ def test_v431_financing_workflow(monkeypatch):
     assert seller.post(sale2,json={}).status_code==200
     assert seller.post(sale2,json={}).status_code==200
     assert seller.post(url2+'/choose',json={'bank':'Banco BV','installments':36}).status_code==409
+
+
+def test_v447_financing_report_visual_layout():
+    import base64,fitz
+    from io import BytesIO
+    from PIL import Image,ImageDraw
+    from financing_report_v444 import make_report,_logo_image
+    im=Image.new('RGBA',(400,200),(0,0,0,0))
+    ImageDraw.Draw(im).rectangle((140,80,259,119),fill=(231,99,27,255))
+    buf=BytesIO();im.save(buf,format='PNG')
+    logo=base64.b64encode(buf.getvalue()).decode()
+    assert _logo_image(logo).getSize()==(120,40)
+    white=Image.new('RGB',(400,200),'white')
+    ImageDraw.Draw(white).rectangle((140,80,259,119),fill=(231,99,27))
+    raw=BytesIO();white.save(raw,format='PNG')
+    assert _logo_image(base64.b64encode(raw.getvalue()).decode()).getSize()==(120,40)
+    brand={'displayName':'Empresa Solar V447','color':'#D6ED29','secondaryColor':'#EB631B','logo':logo}
+    x={'clientName':'Cliente Teste','requestedAmount':10160.05,'notes':'CPF confidencial 52998224725'}
+    snap={'kwp':5.58,'panels':9}
+    terms=[{'installments':i,'installmentValue':float(i*10)} for i in (12,24,36,48,60,72,84,96)]
+    offer={'bank':'Solfácil','amount':10160.05,'entry':0,'graceDays':60,'terms':terms,'entryDiscount':0}
+    def render(offers):
+        return fitz.open(stream=make_report(x,offers,snap,brand,'Empresa','Relatório de financiamento solar'),filetype='pdf')
+    with render([offer]) as doc:
+        assert len(doc)==1
+        page=doc[0];assert page.get_pixmap().width>0
+        assert len(page.search_for('12 parcelas'))==1
+        first=[page.search_for(str(i)+' parcelas')[0] for i in (12,24,36)]
+        assert max(r.y0 for r in first)-min(r.y0 for r in first)<1
+        assert first[0].x0<first[1].x0<first[2].x0
+        assert page.search_for('48 parcelas')[0].y0>first[0].y0
+        assert '52998224725' not in page.get_text()
+        imgs=page.get_image_info();assert imgs and imgs[0]['bbox'][2]-imgs[0]['bbox'][0]>120
+        assert 'Este relatório não substitui o contrato bancário.' in page.get_text().replace('\n',' ')
+    banks=['Banco BV','Santander','Solfácil','Sicredi','Sol Agora']
+    with render([{**offer,'bank':bank,'entryDiscount':100} for bank in banks]) as doc:
+        assert 2<=len(doc)<=5
+        for bank in banks:
+            pages=[p for p in doc if bank in p.get_text()]
+            assert len(pages)==1
+            assert '96 parcelas' in pages[0].get_text()
+        for p in doc:
+            assert p.get_pixmap().width>0
+            for x0,y0,x1,y1,*_ in p.get_text('blocks'):
+                assert 0<=x0<x1<=p.rect.width and 0<=y0<y1<=p.rect.height
