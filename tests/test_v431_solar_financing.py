@@ -72,11 +72,26 @@ def test_v431_financing_workflow(monkeypatch):
         table=server.Base.metadata.tables['sv431_solar_financing']
         row=d.execute(select(table).where(table.c.id==pid)).mappings().one()
         assert '52998224725' not in row['applicants'] and '1990-02-10' not in row['body']
+    # Additional applicants are accepted without overwriting earlier records.
+    extra={'applicants':[{'birthDate':'1991-03-01','cpf':'12345678909'}]}
+    assert seller.post(url,json=extra).status_code==201
+    assert seller.get(url).json()['applicantCount']==3
+    assert seller.post(url,json=extra).status_code==409
+    assert other.post(url,json=extra).status_code==404
+    assert admin.patch(url,json={'status':'Recusado','notes':'Crédito não aprovado'}).status_code==200
+    summary='/api/solar-financing/dashboard-summary'
+    assert next(x for x in seller.get(summary).json() if x['id']==pid)['status']=='Recusado'
+    assert not any(x['id']==pid for x in other.get(summary).json())
+    assert seller.post(url,json=extra).status_code==201
+    assert seller.get(url).json()['status']=='Em análise'
+    assert seller.get(url).json()['applicantCount']==3
+    assert len(admin.get(url).json()['applicants'])==3
     assert admin.patch(url,json={'status':'Em análise'}).status_code==200
     approval={'status':'Aprovado','approvedIndex':1,'approvedName':'Pessoa Teste B','bank':'Banco teste','amount':expected,'installments':60,'installmentValue':250,'graceDays':30}
     r=admin.patch(url,json=approval);assert r.status_code==200,r.text
     assert r.json()['approvedName']=='Pessoa Teste B'
     assert admin.patch(url,json=approval).status_code==409
+    assert seller.post(url,json=extra).status_code==409
     pdf=admin.get(url+'/report');assert pdf.status_code==200,pdf.text[:300];assert pdf.content.startswith(b'%PDF')
     assert seller.get(url+'/report').status_code==403
     fin=owner.get('/api/r/financings').json()
