@@ -71,8 +71,8 @@ def install(app,g):
             for n in (g['sv354_admin_notices'](c) if g['module_enabled'](d,u.org_id,'adminops') else []):add((n['id'],n['message']),n['route'],'Documentação',n['name'],today,n['message'],'high')
         if u.role in {'owner','admin','manager','seller'}:
             for x in (g['sv354_discount_notices'](c) if g['module_enabled'](d,u.org_id,'proposals') else []):
-                if x['status']=='pending' and u.role in ('owner','manager'):label='Desconto aguardando aprovação do supervisor' if u.role=='owner' else 'Desconto aguardando sua aprovação'
-                elif x['status'] in ('approved','rejected') and u.role in ('owner','seller'):label='Desconto aprovado' if x['status']=='approved' else 'Desconto reprovado'
+                if x['status']=='pending' and u.role in ('owner','admin'):label='Desconto aguardando sua aprovação'
+                elif x['status'] in ('approved','rejected') and u.role in ('owner','admin','seller'):label='Desconto aprovado' if x['status']=='approved' else 'Desconto reprovado'
                 else:continue
                 day=(x.get('decidedAt') or x['created'])[:10]
                 if x['status']!='pending' and day<(date.fromisoformat(today)-timedelta(days=30)).isoformat():continue
