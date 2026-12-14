@@ -1089,11 +1089,26 @@ with sync_playwright() as p:
  finance_path='/api/solar-financing/'+finance_id
  item=finance_client.post(finance_path,json={'applicants':[{'cpf':'52998224725','birthDate':'1985-01-15'}]})
  assert item.status_code==201,item.text
+ page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.sv434-dashboard')
+ page.evaluate("location.hash='/proposals'");page.wait_for_selector('[data-sv-dec-credit="'+finance_id+'"]')
+ card=page.locator('article').filter(has=page.locator('[data-sv-dec-credit="'+finance_id+'"]'))
+ assert card.locator('.sv443-finance-status.pending').inner_text()=='Em análise'
+ card.locator('[data-sv-dec-credit]').click()
+ page.wait_for_selector('#sv431-intake')
+ page.locator('#sv431-intake [data-sv431-cpf]').fill('11144477735')
+ page.locator('#sv431-intake .br-date-text').fill('01011990')
+ assert page.locator('#sv431-intake [data-sv432-birth]').input_value()=='1990-01-01'
+ page.locator('#sv431-intake button[type=submit]').click()
+ page.locator('#sv431-intake').wait_for(state='detached')
+ assert finance_client.get(finance_path).json()['applicantCount']==2
  approved=finance_client.patch(finance_path,json={
   'status':'Aprovado','approvedIndex':0,'approvedName':'Cliente Teste','bank':'Banco de teste',
   'amount':item.json()['requestedAmount'],'installments':84,'installmentValue':299,'graceDays':0,
  })
  assert approved.status_code==200,approved.text
+ page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.sv434-dashboard')
+ page.evaluate("location.hash='/proposals'");page.wait_for_selector('[data-sv-dec-credit="'+finance_id+'"]')
+ assert card.locator('.sv443-finance-status.approved').inner_text()=='Aprovado'
  page.evaluate("location.hash='/solar-financing'")
  page.locator('[data-sv431-filter=Aprovado]').click()
  page.locator('[data-sv431-review="'+finance_id+'"]').click()

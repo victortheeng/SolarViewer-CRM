@@ -52,7 +52,7 @@ def install(app,g):
     reviewers={'owner','admin','administrative'}
     class Case(Base):
         __tablename__='sv431_solar_financing'
-        id=Column(String,primary_key=True) # proposal ID, one application per quote
+        id=Column(String,primary_key=True) # proposal ID, one consolidated credit case per quote
         org_id=Column(String,nullable=False,index=True)
         body=Column(Text,nullable=False)
         applicants=Column(Text,nullable=False)
@@ -86,7 +86,7 @@ def install(app,g):
         except HTTPException:raise
         except Exception:raise HTTPException(503,'Dados protegidos indisponíveis.') from None
     def view(row,u,detail=False,d=None):
-        x=json.loads(row.body);out={**x,'id':row.id}
+        x=json.loads(row.body);out={**x,'id':row.id};out.pop('previousReviews',None)
         if d is not None and x.get('status')=='Aprovado':
             prop=d.scalar(select(R).where(R.org_id==u.org_id,R.kind=='proposals',R.id==row.id))
             lead=d.scalar(select(R).where(R.org_id==u.org_id,R.kind=='leads',R.id==x.get('leadId')))
@@ -152,6 +152,10 @@ def install(app,g):
         out=[]
         for r in d.scalars(select(Case).where(Case.org_id==u.org_id)):
             if r.id not in proposals:continue
+            try:g['get_record'](d,u.org_id,'proposals',r.id)
+            except HTTPException as e:
+                if e.status_code in (403,404):continue
+                raise
             x=json.loads(r.body)
             out.append({'id':r.id,'status':x.get('status'),'saleCompleted':bool(g['sv_cf_is_sold'](d,proposals[r.id]))})
         return out
@@ -166,9 +170,26 @@ def install(app,g):
         snap=g['v17_snapshot'](d,u.org_id,pid)
         if not snap or snap.get('externalService') or snap.get('proposalType')=='services' or snap.get('commercialVersion')!=2:raise HTTPException(422,'Selecione uma proposta solar vinculada ao cliente.')
         if g['sv_cf_is_sold'](d,p):raise HTTPException(409,'Venda já concluída.')
-        if d.get(Case,pid) or g['sv_cf_active_financing'](d,u.org_id,pid):raise HTTPException(409,'Já existe uma solicitação para esta proposta.')
+        row=d.scalar(select(Case).where(Case.id==pid,Case.org_id==u.org_id).with_for_update())
+        if g['sv_cf_active_financing'](d,u.org_id,pid):raise HTTPException(409,'Já existe crédito aprovado para esta proposta.')
         f=cipher();a=[{'birthDate':x.birthDate.isoformat(),'cpf':cpf_digits(x.cpf)} for x in b.applicants]
         if any(x.birthDate>=date.today() or x.birthDate.year<1900 for x in b.applicants) or len({x['cpf'] for x in a})!=len(a):raise HTTPException(422,'Informe datas de nascimento válidas e CPFs distintos.')
+        if row:
+            x=json.loads(row.body)
+            if x['status']=='Aprovado':raise HTTPException(409,'A aprovação registrada deve ser preservada.')
+            old=people(row);known={p['cpf']:p for p in old}
+            if any(p['cpf'] in known and known[p['cpf']]['birthDate']!=p['birthDate'] for p in a):raise HTTPException(422,'Confira a data de nascimento do solicitante já cadastrado.')
+            added=[p for p in a if p['cpf'] not in known]
+            if not added and x['status']!='Recusado':raise HTTPException(409,'Solicitante já cadastrado nesta análise.')
+            combined=old+added
+            if len(combined)>10:raise HTTPException(422,'Até 10 solicitantes por proposta.')
+            if x['status']=='Recusado':
+                x.setdefault('previousReviews',[]).append({k:x.get(k) for k in ('status','notes','reviewedBy','updated')})
+                x.update(status='Em análise',notes='')
+            x.update(applicantCount=len(combined),updated=g['utc']().isoformat()+'Z')
+            row.body=json.dumps(x,ensure_ascii=False);row.applicants=f.encrypt(json.dumps(combined,ensure_ascii=False).encode()).decode()
+            g['add_audit'](d,u,u.org_id,'solar_financing.resubmit',{'proposalId':pid,'addedCount':len(added)});d.commit()
+            return view(row,u)
         lead=json.loads(g['get_record'](d,u.org_id,'leads',snap['leadId']).body)
         total,_=financing_offer(snap,g['v236_quote_rules'](d,u.org_id))
         x={'proposalId':pid,'leadId':snap['leadId'],'clientName':lead.get('name','Cliente'),'sellerName':u.name,'submittedBy':u.id,'requestedAmount':float(total),'applicantCount':len(a),'status':'Em análise','created':g['utc']().isoformat()+'Z','notes':''}

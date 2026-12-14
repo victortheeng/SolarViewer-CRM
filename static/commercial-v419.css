@@ -658,7 +658,7 @@ html :is(.layout,#modal) .sv439-texture-label select{width:100%;min-height:40px;
 #app .layout[data-page=proposals] .v234-map-marker>span{display:block;width:7px;height:7px;background:white;border-radius:50%}
 .sv441-kit-loading{min-height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:24px 16px;border:1px solid var(--sv-border);border-radius:14px;background:radial-gradient(ellipse at 50% 45%,color-mix(in srgb,var(--accent) 9%,var(--sv-panel)),var(--sv-panel) 72%);color:var(--sv-text)}
 .sv441-kit-brand{display:flex;align-items:center;justify-content:center;max-width:100%;min-height:34px}
-.sv441-kit-brand img.company-logo{width:auto;height:auto;max-width:100%;width:280px;height:100px;max-height:100px;object-fit:contain;border:0;background:transparent;padding:0;border-radius:0}
+.sv441-kit-brand img.company-logo{width:auto;height:auto;max-width:100%;width:320px;height:120px;max-height:120px;object-fit:contain;border:0;background:transparent;padding:0;border-radius:0}
 .sv441-kit-name{font-size:16px;font-weight:700;overflow-wrap:anywhere}
 .sv441-solar-orbit{display:grid;place-items:center;width:66px;height:66px;position:relative;border-radius:50%;background:color-mix(in srgb,var(--accent) 9%,transparent);color:var(--accent)}
 .sv441-solar-orbit::before{content:'';position:absolute;inset:0;border:2px solid color-mix(in srgb,var(--accent) 18%,transparent);border-top-color:var(--accent);border-radius:50%;animation:sv441-orbit 1.4s linear infinite}
@@ -666,3 +666,9 @@ html :is(.layout,#modal) .sv439-texture-label select{width:100%;min-height:40px;
 .sv441-kit-loading strong{font-size:15px}.sv441-kit-loading small{color:var(--sv-muted);max-width:340px}
 @keyframes sv441-orbit{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.sv441-solar-orbit::before,.sv441-solar-orbit svg{animation:none}}
+
+/* V443: non-interactive financing status in the existing proposal action row. */
+.sv443-finance-status{display:inline-flex;align-items:center;justify-content:center;align-self:center;white-space:nowrap;font-size:10px;font-weight:700;line-height:1.2;padding:6px 7px;border:1px solid currentColor;border-radius:7px;pointer-events:none;cursor:default}
+.sv443-finance-status.pending{color:#eab54d;background:rgba(234,181,77,.10)}
+.sv443-finance-status.approved{color:#42ba8c;background:rgba(66,186,140,.10)}
+.sv443-finance-status.refused{color:#ef6464;background:rgba(239,100,100,.10)}
