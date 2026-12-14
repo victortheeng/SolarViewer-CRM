@@ -93,7 +93,9 @@ def test_v431_financing_workflow(monkeypatch):
     assert admin.patch(url,json=approval).status_code==409
     assert seller.post(url,json=extra).status_code==409
     pdf=admin.get(url+'/report');assert pdf.status_code==200,pdf.text[:300];assert pdf.content.startswith(b'%PDF')
-    assert seller.get(url+'/report').status_code==403
+    assert seller.get(url+'/report').status_code==200
+    assert seller.get(url+'/report?internal=true').status_code==403
+    assert foreign.get(url+'/report').status_code==404
     fin=owner.get('/api/r/financings').json()
     assert len(fin)==1 and fin[0]['proposalId']==pid and fin[0]['status']=='Aprovado'
     assert owner.get('/api/r/transactions').json()==[]
@@ -106,3 +108,42 @@ def test_v431_financing_workflow(monkeypatch):
     assert seller.get('/api/r/transactions').status_code==403
     assert len(owner.get('/api/r/contracts').json())==1
     assert len(owner.get('/api/r/transactions').json())==1
+
+    # New multi-bank approval: no name, no finance record until an option is selected.
+    from pypdf import PdfReader
+    from io import BytesIO
+    lead2=record(seller,'leads',{'name':'Cliente multi banco'})
+    quote2=seller.post('/api/v17/quotes',json={**base,'leadId':lead2,'kwp':4.96,'consumption':640,'commercialVersion':2,'pricingMode':'finance','financePending':True,'deferredFinance':True,'customerPricing':True,'systemType':'On-grid','sizingMode':'kwh','phases':'Monofásico 220 V','deliveryCity':'Recife - PE'})
+    assert quote2.status_code==201,quote2.text
+    pid2=quote2.json()['id'];url2='/api/solar-financing/'+pid2;sale2='/api/v23/proposals/'+pid2+'/sold'
+    r=seller.post(url2,json=data);assert r.status_code==201,r.text
+    total=r.json()['requestedAmount'];original=seller.get('/api/proposals/'+pid2+'/pdf?original=true')
+    assert original.status_code==200
+    detail=admin.get(url2).json();assert detail['kwp']==4.96 and detail['panels']==8
+    assert admin.get(url2+'/proposal').status_code==200
+    assert other.get(url2+'/proposal').status_code==404
+    o1={'bank':'Banco BV','approvedIndex':0,'amount':total,'entry':0,'entryDiscount':0,'graceDays':60,'terms':[{'installments':36,'installmentValue':450},{'installments':60,'installmentValue':300}]}
+    o2={'bank':'Santander','approvedIndex':1,'amount':round(total-1000,2),'entry':1000,'entryDiscount':100,'graceDays':120,'terms':[{'installments':48,'installmentValue':320}]}
+    body={'status':'Aprovado','offers':[o1,o2],'notes':'Observação interna: 52998224725'}
+    assert admin.patch(url2,json={**body,'offers':[o1,{**o2,'graceDays':45}]}).status_code==422
+    r=admin.patch(url2,json=body);assert r.status_code==200,r.text
+    assert r.json()['multiBank'] and len(r.json()['offers'])==2
+    assert len(owner.get('/api/r/financings').json())==1
+    assert seller.post(sale2,json={}).status_code==409
+    report=seller.get(url2+'/report');assert report.status_code==200,report.text[:200]
+    report_pdf=PdfReader(BytesIO(report.content));report_text=' '.join(p.extract_text() for p in report_pdf.pages)
+    assert 'Banco BV' in report_text and 'Santander' in report_text and '52998224725' not in report_text and '1990-02-10' not in report_text
+    base_pdf=PdfReader(BytesIO(original.content));combined=seller.get('/api/proposals/'+pid2+'/pdf');assert combined.status_code==200
+    combined_pdf=PdfReader(BytesIO(combined.content));assert len(combined_pdf.pages)==len(base_pdf.pages)+len(report_pdf.pages)
+    link=seller.post('/api/v17/quotes/'+pid2+'/share',json={});assert link.status_code==200,link.text
+    shared=seller.get(link.json()['path']);assert shared.status_code==200
+    assert 'Santander' in ' '.join(p.extract_text() for p in PdfReader(BytesIO(shared.content)).pages)
+    assert other.post(url2+'/choose',json={'bank':'Santander','installments':48}).status_code==404
+    assert seller.post(url2+'/choose',json={'bank':'Santander','installments':60}).status_code==422
+    chosen=seller.post(url2+'/choose',json={'bank':'Banco BV','installments':36});assert chosen.status_code==200,chosen.text
+    chosen=seller.post(url2+'/choose',json={'bank':'Santander','installments':48});assert chosen.status_code==200,chosen.text
+    assert chosen.json()['selectedOffer']=={'bank':'Santander','installments':48}
+    fin2=[x for x in owner.get('/api/r/financings').json() if x['proposalId']==pid2];assert len(fin2)==1 and fin2[0]['bank']=='Santander' and fin2[0]['entry']==900
+    assert seller.post(sale2,json={}).status_code==200
+    assert seller.post(sale2,json={}).status_code==200
+    assert seller.post(url2+'/choose',json={'bank':'Banco BV','installments':36}).status_code==409
