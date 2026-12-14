@@ -315,6 +315,13 @@ def install(app,g):
         writer=PdfWriter();writer.append(io.BytesIO(raw));writer.append(io.BytesIO(report))
         buf=io.BytesIO();writer.write(buf);return buf.getvalue()
     g['sv444_append_finance']=append_report
+    @app.get('/api/solar-financing/{pid}/proposal')
+    def linked_proposal(pid:str,c=Depends(ctx)):
+        d,u,_=c;role(u,commercial|reviewers);check_case(d,u,pid)
+        p=d.scalar(select(R).where(R.org_id==u.org_id,R.kind=='proposals',R.id==pid))
+        if not p:raise HTTPException(404,'Proposta não encontrada.')
+        raw=g['v238_pdf_bytes'](d,p);d.commit()
+        return Response(raw,media_type='application/pdf',headers={'Content-Disposition':'inline; filename="proposta.pdf"','Cache-Control':'private, no-store'})
     @app.get('/api/solar-financing/{pid}/report')
     def report(pid:str,internal:bool=False,c=Depends(ctx)):
         d,u,_=c;role(u,commercial|reviewers);row=check_case(d,u,pid)
