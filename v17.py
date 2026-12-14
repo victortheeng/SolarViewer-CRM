@@ -42,6 +42,7 @@ class ExternalServiceLine(ServiceLine):
     unit:str=Field(default='serviço',pattern='^(projeto|placa|serviço|visita|unidade)$')
 class ExternalServiceQuote(BaseModel):
     name:str=Field(min_length=1,max_length=160)
+    phone:str=Field(default='',max_length=40)
     company:str=Field(default='',max_length=160)
     city:str=Field(default='',max_length=140)
     services:list[ExternalServiceLine]=Field(min_length=1,max_length=30)
@@ -465,7 +466,9 @@ def install(app,g):
         total=sum((cent(s['total']) for s in services+materials),Decimal(0))
         if total<=0 or total>Decimal('1000000000'):raise HTTPException(422,'Valor total inválido.')
         company=' '.join(body.company.split())
-        p={'externalService':True,'proposalType':'services','recipientName':name,'recipientCompany':company,'recipientCity':body.city.strip(),'clientName':name+(' — '+company if company else ''),'sellerName':u.name,'sellerUserId':u.id,'leadId':None,'kwp':0,'panels':0,'consumption':0,'price':float(total),'serviceTotal':float(total),'serviceCostPending':True,'status':'Rascunho','paymentTerms':body.paymentTerms.strip(),'notes':body.notes.strip()}
+        phone=body.phone.strip()
+        if phone and (not re.fullmatch(r'[+0-9() .-]+',phone) or not 10<=len(re.sub(r'\D','',phone))<=15):raise HTTPException(422,'Informe um telefone válido com DDD.')
+        p={'externalService':True,'proposalType':'services','recipientName':name,'recipientCompany':company,'recipientPhone':phone,'recipientCity':body.city.strip(),'clientName':name+(' — '+company if company else ''),'sellerName':u.name,'sellerUserId':u.id,'leadId':None,'kwp':0,'panels':0,'consumption':0,'price':float(total),'serviceTotal':float(total),'serviceCostPending':True,'status':'Rascunho','paymentTerms':body.paymentTerms.strip(),'notes':body.notes.strip()}
         row=Record(org_id=u.org_id,kind='proposals',body=json.dumps(p,ensure_ascii=False));d.add(row);d.flush();init_validity(d,row)
         snap={**p,'id':row.id,'items':[],'services':services,'materials':materials,'equipmentTotal':0,'quotedAt':utc().isoformat()+'Z'}
         d.add(Snapshot(id=row.id,org_id=u.org_id,body=json.dumps(snap,ensure_ascii=False)));d.flush()

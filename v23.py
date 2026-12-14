@@ -1,5 +1,5 @@
 """Commercial follow-ups and compact cash management. Existing records remain intact."""
-import json,csv,io
+import json,csv,io,re
 from datetime import date,datetime,timedelta
 from fastapi import Depends,HTTPException
 from fastapi.responses import Response
@@ -203,10 +203,23 @@ def install(app,g):
             g['read_kind']('proposals',u)
             for p in d.scalars(select(R).where(R.org_id==u.org_id,R.kind=='proposals').order_by(R.created.desc())):
                 q=serial(p);lid=q.get('leadId')
-                if lid:linked.setdefault(lid,[]).append({'id':p.id,'created':q.get('created'),'status':q.get('status'),'sold':bool(g['sv_cf_is_sold'](d,p)),'price':q.get('price') or 0})
+                if lid:linked.setdefault(lid,[]).append({'id':p.id,'created':q.get('created'),'status':q.get('status'),'sold':bool(g['sv_cf_is_sold'](d,p)),'price':q.get('price') or 0,'deliveryCity':q.get('deliveryCity')})
         try: cities=load_rows() or []
         except (OSError,ValueError): cities=[]
         index={(city_norm(x['city']),x['uf']):x for x in cities}
+        by_city={}
+        for city in cities:by_city.setdefault(city_norm(city['city']),[]).append(city)
+        def resolve_city(value,state=''):
+            value=str(value or '').strip();state=str(state or '').strip().upper()
+            m=re.fullmatch(r'(.+?)\s*[-/,]\s*([A-Za-z]{2})',value)
+            if m:
+                value=m[1].strip()
+                if state and state!=m[2].upper():return None
+                state=m[2].upper()
+            key=city_norm(value)
+            if state:return index.get((key,state))
+            matches=by_city.get(key,[])
+            return matches[0] if len(matches)==1 else None
         leads=[]
         for r in d.scalars(select(R).where(R.org_id==u.org_id,R.kind=='leads').execution_options(yield_per=250)):
             x=serial(r);point=None;precision=None
@@ -216,7 +229,9 @@ def install(app,g):
                 if -35<=lat<=6 and -75<=lon<=-28:point=[lat,lon];precision='Coordenadas registradas'
             except (ValueError,TypeError):pass
             if point is None:
-                city=index.get((city_norm(x.get('city') or ''),str(x.get('state') or '').upper()))
+                city=resolve_city(x.get('city'),x.get('state'))
+                if city is None and scope=='proposals':
+                    city=next((c for q in linked.get(r.id,[]) if (c:=resolve_city(q.get('deliveryCity')))),None)
                 if city:point=[city['latitude'],city['longitude']];precision='Centro do município (aproximado)'
             leads.append({**{k:x.get(k) for k in ('id','name','address','city','state','stage','pipelineStage','leadBoard','firstMeeting','lastContactAt','created')},'point':point,'precision':precision,**({'proposals':linked[r.id]} if scope=='proposals' else {})})
         return {'leads':leads,'municipalitiesAvailable':bool(cities)}
