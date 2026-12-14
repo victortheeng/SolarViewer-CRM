@@ -1095,6 +1095,14 @@ with sync_playwright() as p:
  assert card.locator('.sv443-finance-status.pending').inner_text()=='Em análise'
  card.locator('[data-sv-dec-credit]').click()
  page.wait_for_selector('#sv431-intake')
+ intake=page.locator('#sv431-intake')
+ assert intake.locator('.sv446-status strong').inner_text()=='Em análise'
+ assert 'Os registros anteriores serão preservados.' in intake.locator('.sv446-status').inner_text()
+ assert intake.locator('.sv446-status').evaluate("el=>el.getBoundingClientRect().top-el.previousElementSibling.getBoundingClientRect().bottom>=14")
+ for width in (390,1440):
+  page.set_viewport_size({'width':width,'height':900})
+  assert intake.evaluate("el=>el.scrollWidth<=el.clientWidth+2")
+ capture_themes(page,'financing-intake-v446')
  page.locator('#sv431-intake [data-sv431-cpf]').fill('11144477735')
  page.locator('#sv431-intake .br-date-text').fill('01011990')
  assert page.locator('#sv431-intake [data-sv432-birth]').input_value()=='1990-01-01'
