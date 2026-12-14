@@ -370,6 +370,7 @@ def install(app,g):
         return render_company(d,t,rec,body.custom)
     g['sv299_render_proposal_template']=render_proposal
     @app.post('/api/pdf-templates/{tid}/proposal/{rid}')
-    def generate(tid:str,rid:str,body:Generate,c=Depends(ctx)):
+    def generate(tid:str,rid:str,body:Generate,original:bool=False,c=Depends(ctx)):
         d,u,_=c;raw=render_proposal(d,u,tid,rid,body)
+        if not original:raw=g['sv444_append_finance'](d,u.org_id,rid,raw)
         return Response(raw,media_type='application/pdf',headers={'Content-Disposition':'attachment; filename="proposta-personalizada.pdf"','Cache-Control':'private, no-store'})
