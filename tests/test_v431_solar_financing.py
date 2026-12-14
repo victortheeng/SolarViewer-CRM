@@ -143,6 +143,8 @@ def test_v431_financing_workflow(monkeypatch):
     chosen=seller.post(url2+'/choose',json={'bank':'Banco BV','installments':36});assert chosen.status_code==200,chosen.text
     chosen=seller.post(url2+'/choose',json={'bank':'Santander','installments':48});assert chosen.status_code==200,chosen.text
     assert chosen.json()['selectedOffer']=={'bank':'Santander','installments':48}
+    retry=seller.post(url2+'/choose',json={'bank':'Santander','installments':48});assert retry.status_code==200,retry.text
+    assert retry.json()['financingId']==chosen.json()['financingId']
     fin2=[x for x in owner.get('/api/r/financings').json() if x['proposalId']==pid2];assert len(fin2)==1 and fin2[0]['bank']=='Santander' and fin2[0]['entry']==900
     assert seller.post(sale2,json={}).status_code==200
     assert seller.post(sale2,json={}).status_code==200
