@@ -1133,6 +1133,7 @@ with sync_playwright() as p:
  assert card.locator('.sv443-finance-status.approved').inner_text()=='Aprovado'
  card.locator('[data-sv-dec-credit]').click()
  approved_view=page.locator('[data-sv444-view]')
+ approved_view.locator('.sv445-hero .sv444-facts').wait_for(state='visible')
  assert approved_view.locator('.sv445-hero .sv444-facts').count()==1
  assert approved_view.locator('.sv445-hero').evaluate("el=>el.getBoundingClientRect().bottom<el.parentElement.querySelector('.sv444-docs').getBoundingClientRect().top-12")
  assert approved_view.locator('.sv444-terms').first.evaluate("el=>getComputedStyle(el).gridTemplateColumns.split(' ').length")==3
@@ -1143,7 +1144,7 @@ with sync_playwright() as p:
  # A server conflict must release the confirm button and preserve the selected option.
  page.evaluate("""()=>{const old=window.fetch;window.sv445TestFetch=old;window.fetch=async(p,o)=>String(p).endsWith('/choose')?new Response(JSON.stringify({detail:'A confirmação está ocupada. Tente novamente em instantes.'}),{status:409,headers:{'Content-Type':'application/json'}}):old(p,o)}""")
  page.locator('[data-sv444-confirm]').click()
- approved_view.locator('[data-sv445-choice-error]').get_by_text('A confirmação está ocupada. Tente novamente em instantes.',exact=True).wait_for()
+ page.wait_for_function("document.querySelector('[data-sv445-choice-error]')?.textContent === 'A confirmação está ocupada. Tente novamente em instantes.'")
  assert approved_view.locator('[data-sv444-confirm]').is_enabled()
  assert approved_view.locator('[data-sv444-confirm]').get_attribute('aria-busy') is None
  page.evaluate("()=>{window.fetch=window.sv445TestFetch;delete window.sv445TestFetch}")
