@@ -252,6 +252,13 @@ with sync_playwright() as p:
  page.evaluate("location.hash='/solarcalc'")
  page.wait_for_selector('#v240-calc')
  calc=page.locator('#v240-calc')
+ assert page.locator('.page-head a[href="#/proposals"]').is_visible()
+ calc.locator('[name=consumption]').fill('500')
+ assert calc.locator('[name=panels]').input_value()=='7'
+ calc.locator('[name=consumption]').fill('800')
+ assert calc.locator('[name=panels]').input_value()=='10'
+ assert '800,0 kWh' in calc.locator('[data-v240-system]').inner_text()
+ calc.locator('[name=consumption]').fill('500')
  for mode in ('consumption','panels','area'):
   calc.locator('[name=mode][value='+mode+']').check()
   assert calc.locator('[data-v240-system]').get_by_text('Área necessária',exact=True).count()==1
@@ -460,7 +467,7 @@ with sync_playwright() as p:
   assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+2"),width
   assert page.locator('.page-head [data-sv407-standalone]').count()==0
   assert page.locator('.page-head [data-sv-service-quote]').is_visible()
- page.locator('.page-head [data-sv-service-quote]').click();page.wait_for_selector('#sv-service-quote');assert page.locator('#sv-service-quote [name=name]').is_visible();assert not page.locator('#sv-service-quote [name=kwp]').count();assert page.locator('[data-sv422-service]').count()==9;page.locator('[data-sv422-service]').first.check();page.locator('[data-sv422-value] [data-qty]').fill('10');page.locator('[data-sv422-value] [data-price]').fill('100');assert '1.000,00' in page.locator('[data-service-quote-total]').inner_text();assert page.locator('.sv424-service-footer button[type=submit]').is_visible();assert page.locator('.sv422-service-modal').evaluate('el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight+1}');page.locator('#modal .modal-head [data-act=close]').click()
+ page.locator('.page-head [data-sv-service-quote]').click();page.wait_for_selector('#sv-service-quote');assert page.locator('#sv-service-quote [name=name]').is_visible();assert page.locator('#sv-service-quote [name=phone]').is_visible();page.locator('#sv-service-quote [name=phone]').fill('(81) 99999-9999');assert not page.locator('#sv-service-quote [name=kwp]').count();assert page.locator('[data-sv422-service]').count()==9;page.locator('[data-sv422-service]').first.check();page.locator('[data-sv422-value] [data-qty]').fill('10');page.locator('[data-sv422-value] [data-price]').fill('100');assert '1.000,00' in page.locator('[data-service-quote-total]').inner_text();assert page.locator('.sv424-service-footer button[type=submit]').is_visible();assert page.locator('.sv422-service-modal').evaluate('el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight+1}');page.locator('#modal .modal-head [data-act=close]').click()
  page.set_viewport_size({'width':1440,'height':1000})
 
  print('Personal pending indicator under user, read persistence and test controls removed OK',flush=True)
@@ -617,7 +624,7 @@ with sync_playwright() as p:
  page.evaluate("location.hash='/leads'");page.wait_for_selector('[data-v22-page=next]');assert page.locator('.v23-card').count()==100
  assert page.locator('[data-sv-dec-agenda]').count()==0
  assert page.locator('.sv-lead-command a[href="#/calendar?from=leads"]').count()==1
- page.locator('.sv-lead-command a[href="#/calendar?from=leads"]').click();page.wait_for_selector('.sv-calendar-panel');page.locator('.page-head a[href="#/leads"]').click();page.wait_for_selector('.sv-lead-command')
+ page.locator('.sv-lead-command a[href="#/calendar?from=leads"]').click();page.wait_for_selector('.sv-calendar-panel');assert page.locator('.head-actions [data-act=new]').count()==0;assert page.locator('.head-actions [data-v23=appointment]').count()==1;page.locator('.page-head a[href="#/leads"]').click();page.wait_for_selector('.sv-lead-command')
  page.locator('.sv-map-launch').click();page.wait_for_selector('.v234-map-view');
  assert page.locator('#modal .sv434-map-search .br-date-text').count()==2
  assert page.locator('#modal .sv434-map-search .br-date-text').first.evaluate("e=>e.clientHeight>=36 && parseFloat(getComputedStyle(e).borderTopLeftRadius)>=8")
@@ -1054,6 +1061,23 @@ with sync_playwright() as p:
  })
  assert quote.status_code==201,quote.text
  finance_id=quote.json()['id']
+ service=finance_client.post('/api/v17/service-proposals',json={'name':'Contato de teste V441','phone':'(81) 99999-9999','services':[{'name':'Instalação','unit':'placa','quantity':2,'saleUnitPrice':100}]})
+ assert service.status_code==201,service.text
+ assert finance_client.get('/api/v17/quotes/'+service.json()['id']).json()['recipientPhone']=='(81) 99999-9999'
+ points=finance_client.get('/api/v23/lead-map?scope=proposals').json()['leads']
+ located=next(p for p in points if p['id']==lead.json()['id'])
+ assert located['point']==[-8.05,-34.9],located
+ page.evaluate("location.hash='/dashboard'")
+ page.wait_for_selector('.sv434-dashboard')
+ page.evaluate("location.hash='/proposals'")
+ page.wait_for_selector('[data-sv433-tab=map]')
+ page.locator('[data-sv433-tab=map]').click()
+ page.locator('.sv434-map-search').wait_for()
+ page.locator('[data-map-select="'+lead.json()['id']+'"]').click()
+ marker=page.locator('[data-map-lead="'+lead.json()['id']+'"]')
+ marker.wait_for()
+ assert marker.evaluate("el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.width>=24&&r.height>=24&&el.contains(hit)}")
+ page.locator('[data-sv433-tab=list]').click()
  finance_path='/api/solar-financing/'+finance_id
  item=finance_client.post(finance_path,json={'applicants':[{'cpf':'52998224725','birthDate':'1985-01-15'}]})
  assert item.status_code==201,item.text
