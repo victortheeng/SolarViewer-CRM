@@ -1132,10 +1132,28 @@ with sync_playwright() as p:
  page.wait_for_selector('[data-sv-dec-credit="'+finance_id+'"]')
  assert card.locator('.sv443-finance-status.approved').inner_text()=='Aprovado'
  card.locator('[data-sv-dec-credit]').click()
+ approved_view=page.locator('[data-sv444-view]')
+ approved_view.locator('.sv445-hero .sv444-facts').wait_for(state='visible')
+ assert approved_view.locator('.sv445-hero .sv444-facts').count()==1
+ assert approved_view.locator('.sv445-hero').evaluate("el=>el.getBoundingClientRect().bottom<el.parentElement.querySelector('.sv444-docs').getBoundingClientRect().top-12")
+ assert approved_view.locator('.sv444-terms').first.evaluate("el=>getComputedStyle(el).gridTemplateColumns.split(' ').length")==3
+ page.set_viewport_size({'width':390,'height':900})
+ assert approved_view.locator('.sv444-terms').first.evaluate("el=>getComputedStyle(el).gridTemplateColumns.split(' ').length")==2
+ page.set_viewport_size({'width':1440,'height':900})
  page.locator('[data-sv444-choice][data-bank="Banco BV"][data-term="84"]').click()
+ # A server conflict must release the confirm button and preserve the selected option.
+ page.evaluate("""()=>{const old=window.fetch;window.sv445TestFetch=old;window.fetch=async(p,o)=>String(p).endsWith('/choose')?new Response(JSON.stringify({detail:'A confirmação está ocupada. Tente novamente em instantes.'}),{status:409,headers:{'Content-Type':'application/json'}}):old(p,o)}""")
+ page.locator('[data-sv444-confirm]').click()
+ page.wait_for_function("document.querySelector('[data-sv445-choice-error]')?.textContent === 'A confirmação está ocupada. Tente novamente em instantes.'")
+ assert approved_view.locator('[data-sv444-confirm]').is_enabled()
+ assert approved_view.locator('[data-sv444-confirm]').get_attribute('aria-busy') is None
+ page.evaluate("()=>{window.fetch=window.sv445TestFetch;delete window.sv445TestFetch}")
  page.locator('[data-sv444-confirm]').click()
  page.locator('[data-sv444-choice][data-bank="Banco BV"][data-term="84"]').get_by_text('por mês · Selecionado',exact=True).wait_for()
  assert finance_client.get(finance_path).json()['selectedOffer']=={'bank':'Banco BV','installments':84}
+ assert approved_view.locator('[data-sv444-confirm]').is_disabled()
+ assert approved_view.locator('[data-sv445-choice-state]').inner_text()=='Condição confirmada'
+ assert approved_view.locator('[data-sv444-confirm]').get_attribute('aria-busy') is None
  page.locator('#modal [data-act=close]').first.click()
  page.evaluate("location.hash='/solar-financing'")
  page.locator('[data-sv431-filter=Aprovado]').click()

@@ -2209,11 +2209,14 @@ async function sv431Intake(id){
 const sv444Banks=[['Banco BV','BV','#2761cc'],['Santander','S','#df2736'],['Solfácil','SF','#d79524'],['Sicredi','SI','#47983c'],['Sol Agora','SA','#168d84']];
 const sv444Terms=[12,24,36,48,60,72,84,96];
 function sv444BankMark(name){const b=sv444Banks.find(b=>b[0]===name)||[name,name.slice(0,2).toUpperCase(),'#627187'];return '<span class="sv444-bank-mark" style="--bank-color:'+b[2]+'">'+esc(b[1])+'</span>'}
-function sv444Facts(x){return '<div class="sv444-facts"><div><small>Valor da proposta</small><strong>'+BRL(x.requestedAmount)+'</strong></div><div><small>Potência</small><strong>'+num(x.kwp,2)+' kWp</strong></div><div><small>Módulos</small><strong>'+num(x.panels)+' placas</strong></div></div>'}
+function sv444Facts(x){return '<div class="sv444-facts sv445-overview-facts"><div><small>Valor da proposta</small><strong>'+BRL(x.requestedAmount)+'</strong></div><div><small>Potência</small><strong>'+num(x.kwp,2)+' kWp</strong></div><div><small>Módulos</small><strong>'+num(x.panels)+' placas</strong></div></div>'}
+function sv445Hero(x,review=false){return '<section class="sv445-hero"><div class="sv445-hero-top"><div><small>'+esc(review?x.sellerName||'Cliente':'Cliente')+'</small><h3>'+esc(x.clientName)+'</h3></div>'+badge(sv432Status(x))+'</div>'+sv444Facts(x)+'</section>'}
 function sv444ReportLinks(x){const base='/api/solar-financing/'+encodeURIComponent(x.id||x.proposalId);return '<div class="sv444-docs"><a class="btn outline" href="'+base+'/proposal" target="_blank" rel="noopener">'+uiIcon('proposals',17)+' Proposta original</a>'+(x.status==='Aprovado'?'<a class="btn outline" href="'+base+'/report" target="_blank" rel="noopener">'+uiIcon('documents',17)+' Relatório PDF</a>':'')+'</div>'}
+function sv445Applicants(x){return '<section class="sv445-applicant-section"><div class="sv445-section-heading"><strong>Solicitantes cadastrados</strong><small>'+x.applicants.length+' solicitante(s)</small></div><div class="sv444-applicants">'+x.applicants.map((a,i)=>'<div><span class="sv434-icon">'+uiIcon('contacts',18)+'</span><span><b>Solicitante '+(i+1)+'</b><small>'+esc(a.cpf)+(a.birthDate?' · '+esc(fmtDate(a.birthDate)):'')+'</small></span></div>').join('')+'</div></section>'}
+function sv445ChoiceLabel(c){return c?esc(c.bank)+' · '+num(c.installments)+' parcelas':'Nenhuma condição selecionada'}
 function sv444Approved(x,commercial=false){
- const chosen=x.selectedOffer;
- return '<div class="sv444-approved">'+(x.offers||[]).map(o=>'<article class="sv444-offer"><div class="sv444-bank-heading">'+sv444BankMark(o.bank)+'<div><strong>'+esc(o.bank)+'</strong><small>Solicitante '+(o.approvedIndex+1)+'</small></div>'+badge('Aprovado')+'</div><div class="sv444-facts"><div><small>Crédito aprovado</small><strong>'+BRL(o.amount)+'</strong></div><div><small>Entrada líquida</small><strong>'+BRL(o.entry)+'</strong></div><div><small>Carência</small><strong>'+num(o.graceDays)+' dias</strong></div></div>'+(o.entryDiscount?'<small class="sub">Desconto na entrada: '+BRL(o.entryDiscount)+'</small>':'')+'<div class="sv444-terms">'+o.terms.map(t=>{const selected=chosen?.bank===o.bank&&chosen?.installments===t.installments;return '<'+(commercial&&!x.saleCompleted?'button type="button"':'div')+' class="sv444-term '+(selected?'selected':'')+'" '+(commercial&&!x.saleCompleted?'data-sv444-choice data-bank="'+esc(o.bank)+'" data-term="'+t.installments+'" aria-pressed="'+!!selected+'"':'')+'><small>'+t.installments+' parcelas</small><strong>'+BRL(t.installmentValue)+'</strong><small>por mês'+(selected?' · Selecionado':'')+'</small></'+(commercial&&!x.saleCompleted?'button':'div')+'>'}).join('')+'</div></article>').join('')+'</div>'+(commercial&&!x.saleCompleted?'<p class="sub">Selecione a condição escolhida pelo cliente e confirme abaixo.</p><button class="btn primary" type="button" data-sv444-confirm="'+esc(x.id)+'" disabled>Confirmar condição escolhida</button>':'');
+ const chosen=x.selectedOffer,editable=commercial&&!x.saleCompleted,offers=x.offers||[];
+ return '<section class="sv445-approved-section"><div class="sv445-section-heading"><strong>Condições aprovadas</strong><small>'+offers.length+' instituição(ões)</small></div><div class="sv444-approved">'+offers.map(o=>'<article class="sv444-offer"><div class="sv444-bank-heading">'+sv444BankMark(o.bank)+'<div><strong>'+esc(o.bank)+'</strong><small>Titular: Solicitante '+(o.approvedIndex+1)+'</small></div><span class="sv445-bank-ok" aria-label="Aprovado">'+uiIcon('security',23)+'</span></div><div class="sv444-facts sv445-bank-facts">'+[['transactions','Crédito aprovado',BRL(o.amount)],['financings','Entrada líquida',BRL(o.entry)],['appointments','Carência',num(o.graceDays)+' dias']].map(([ic,label,value])=>'<div>'+uiIcon(ic,19)+'<small>'+label+'</small><strong>'+esc(value)+'</strong></div>').join('')+'</div>'+(o.entryDiscount?'<small class="sub">Desconto na entrada: '+BRL(o.entryDiscount)+'</small>':'')+'<div class="sv445-terms-head"><strong>Opções de parcelamento</strong><small>'+ (editable?'Selecione a condição escolhida pelo cliente.':'Condições liberadas pela instituição.')+'</small></div><div class="sv444-terms">'+o.terms.map(t=>{const selected=chosen?.bank===o.bank&&chosen?.installments===t.installments;return '<'+(editable?'button type="button"':'div')+' class="sv444-term '+(selected?'selected':'')+'" '+(editable?'data-sv444-choice data-bank="'+esc(o.bank)+'" data-term="'+t.installments+'" aria-pressed="'+!!selected+'"':'')+'><span class="sv445-term-top"><small>'+t.installments+' parcelas</small>'+(editable?'<span class="sv445-choice-dot" aria-hidden="true"></span>':'')+'</span><strong>'+BRL(t.installmentValue)+'</strong><small data-sv445-term-note>por mês'+(selected?' · Selecionado':'')+'</small></'+(editable?'button':'div')+'>'}).join('')+'</div></article>').join('')+'</div>'+(editable?'<div class="sv445-choice-footer"><div><small data-sv445-choice-state>'+ (chosen?'Condição confirmada':'Condição selecionada')+'</small><strong data-sv445-choice-summary>'+sv445ChoiceLabel(chosen)+'</strong><small data-sv445-choice-error role="status"></small></div><button class="btn primary" type="button" data-sv444-confirm="'+esc(x.id)+'" disabled>Confirmar condição</button></div>':'')+'</section>';
 }
 function sv444Editor(x){
  const existing=(x.offers||[]).map(o=>({...o,entry:Number(o.entry||0)+Number(o.entryDiscount||0)}));
@@ -2242,19 +2245,52 @@ function sv444Collect(f){
  return $$('[data-sv444-bank]',f).map(n=>{const yes=$('input[name="entry-'+CSS.escape(n.dataset.sv444Bank)+'"]:checked',n)?.value==='yes';return {bank:n.dataset.sv444Bank,approvedIndex:Number($('input[name="holder-'+CSS.escape(n.dataset.sv444Bank)+'"]:checked',n)?.value),amount:Number($('[data-sv444-amount]',n).value),entry:yes?Number($('[data-sv444-entry]',n).value):0,entryDiscount:yes?Number($('[data-sv444-discount]',n).value):0,graceDays:Number($('input[name="grace-'+CSS.escape(n.dataset.sv444Bank)+'"]:checked',n)?.value),terms:$$('[data-sv444-term]',n).filter(el=>el.value!=='').map(el=>({installments:Number(el.dataset.sv444Term),installmentValue:Number(el.value)}))}});
 }
 async function sv444ShowApproved(x){
- modal('<div class="form sv432-finance-detail sv444-detail" data-sv444-view><div class="sv432-finance-hero"><div><small>Financiamento solar</small><h3>'+esc(x.clientName)+'</h3></div>'+badge('Aprovado')+'</div>'+sv444Facts(x)+sv444ReportLinks(x)+sv444Approved(x,!!x.multiBank)+(x.notes?'<div class="panel pad"><strong>Observações do administrativo</strong><p>'+esc(x.notes)+'</p></div>':'')+'</div>','Financiamento solar',true);
+ modal('<div class="form sv432-finance-detail sv444-detail sv445-detail" data-sv444-view>'+sv445Hero(x)+sv444ReportLinks(x)+sv445Applicants(x)+sv444Approved(x,!!x.multiBank)+(x.notes?'<div class="panel pad"><strong>Observações do administrativo</strong><p>'+esc(x.notes)+'</p></div>':'')+'</div>','Financiamento solar',true);
 }
 async function sv431Review(id,edit=false){
  const x=await api('/api/solar-financing/'+encodeURIComponent(id)),done=x.status==='Aprovado'&&!edit,editor=sv444Editor(x);
- modal('<form id="sv431-review" class="form sv432-finance-detail sv444-detail" data-id="'+esc(id)+'"><div class="sv432-finance-hero"><div><small>'+esc(x.sellerName)+'</small><h3>'+esc(x.clientName)+'</h3></div>'+badge(sv432Status(x))+'</div>'+sv444Facts(x)+sv444ReportLinks(x)+'<div class="panel pad sv444-applicants"><strong>Solicitantes cadastrados</strong>'+x.applicants.map((a,i)=>'<div><span class="sv434-icon">'+uiIcon('contacts',18)+'</span><span><b>Solicitante '+(i+1)+'</b><small>'+esc(a.cpf)+' · '+esc(a.birthDate?fmtDate(a.birthDate):'Data não cadastrada')+'</small></span></div>').join('')+'</div>'+(done?(x.multiBank?sv444Approved(x,v23Editable()):svFinanceTerms(x))+(x.notes?'<p class="sub">'+esc(x.notes)+'</p>':'')+'<div class="sv434-finance-buttons">'+(x.multiBank&&!x.saleCompleted?'<button type="button" class="btn outline" data-sv444-edit="'+esc(id)+'">Complementar aprovação</button>':'')+sv433FinanceActions(x)+'</div>':'<label>Situação<select name="status"><option '+(x.status==='Em análise'?'selected':'')+'>Em análise</option><option '+(x.status==='Aprovado'?'selected':'')+'>Aprovado</option><option value="Recusado" '+(x.status==='Recusado'?'selected':'')+'>Reprovado</option></select></label>'+editor.html+'<label>Observações para o vendedor<textarea name="notes" maxlength="1500">'+esc(x.notes||'')+'</textarea></label><button type="submit" class="btn primary">Salvar análise e enviar ao vendedor</button>')+'</form>','Análise de financiamento',true);
+ modal('<form id="sv431-review" class="form sv432-finance-detail sv444-detail sv445-detail" data-id="'+esc(id)+'">'+sv445Hero(x,true)+sv444ReportLinks(x)+sv445Applicants(x)+(done?(x.multiBank?sv444Approved(x,v23Editable()):svFinanceTerms(x))+(x.notes?'<p class="sub">'+esc(x.notes)+'</p>':'')+'<div class="sv434-finance-buttons">'+(x.multiBank&&!x.saleCompleted?'<button type="button" class="btn outline" data-sv444-edit="'+esc(id)+'">Complementar aprovação</button>':'')+sv433FinanceActions(x)+'</div>':'<label>Situação<select name="status"><option '+(x.status==='Em análise'?'selected':'')+'>Em análise</option><option '+(x.status==='Aprovado'?'selected':'')+'>Aprovado</option><option value="Recusado" '+(x.status==='Recusado'?'selected':'')+'>Reprovado</option></select></label>'+editor.html+'<label>Observações para o vendedor<textarea name="notes" maxlength="1500">'+esc(x.notes||'')+'</textarea></label><button type="submit" class="btn primary">Salvar análise e enviar ao vendedor</button>')+'</form>','Análise de financiamento',true);
  if(!done)editor.init($('#sv431-review'));
+}
+// Keep confirmation local to the active dialog. A slow network must never leave it blocked.
+async function sv445TimedApi(path,options={},ms=20000){
+ const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),ms);
+ try{return await api(path,{...options,signal:ctrl.signal})}finally{clearTimeout(timer)}
+}
+function sv445PaintChoice(root,selected,confirmed){
+ $$('[data-sv444-choice]',root).forEach(n=>{const yes=n.dataset.bank===selected.bank&&Number(n.dataset.term)===selected.installments;n.classList.toggle('selected',yes);n.setAttribute('aria-pressed',String(yes));$('[data-sv445-term-note]',n).textContent='por mês'+(yes&&confirmed?' · Selecionado':'')});
+ const b=$('[data-sv444-confirm]',root);b.dataset.bank=selected.bank;b.dataset.term=selected.installments;
+ $('[data-sv445-choice-summary]',root).textContent=selected.bank+' · '+selected.installments+' parcelas';
+ $('[data-sv445-choice-state]',root).textContent=confirmed?'Condição confirmada':'Condição selecionada';
+ b.disabled=confirmed;b.textContent=confirmed?'Condição confirmada':'Confirmar condição';
+ $('[data-sv445-choice-error]',root).textContent='';
 }
 document.addEventListener('click',async e=>{
  const edit=e.target.closest('[data-sv444-edit]'),choice=e.target.closest('[data-sv444-choice]'),confirm=e.target.closest('[data-sv444-confirm]');if(!edit&&!choice&&!confirm)return;e.preventDefault();
- try{if(edit)return await sv431Review(edit.dataset.sv444Edit,true);
- if(choice){const root=choice.closest('.sv444-detail');$$('[data-sv444-choice]',root).forEach(n=>{n.classList.toggle('selected',n===choice);n.setAttribute('aria-pressed',String(n===choice))});const b=$('[data-sv444-confirm]',root);b.dataset.bank=choice.dataset.bank;b.dataset.term=choice.dataset.term;b.disabled=false;return}
- confirm.disabled=true;const x=await request('/api/solar-financing/'+encodeURIComponent(confirm.dataset.sv444Confirm)+'/choose',{bank:confirm.dataset.bank,installments:Number(confirm.dataset.term)});toast('Condição escolhida registrada.');if(route==='solar-financing'){await load('solar-financing');renderApp();await sv431Review(x.id)}else await sv444ShowApproved(x)
- }catch(err){toast(err.message,true);if(confirm)confirm.disabled=false}
+ const root=(edit||choice||confirm).closest('.sv444-detail');if(root?.dataset.sv445Busy==='1')return;
+ if(edit){try{await sv431Review(edit.dataset.sv444Edit,true)}catch(err){toast(err.message,true)}return}
+ if(choice){sv445PaintChoice(root,{bank:choice.dataset.bank,installments:Number(choice.dataset.term)},false);return}
+ if(confirm.disabled||!confirm.dataset.bank||!confirm.dataset.term)return;
+ const id=confirm.dataset.sv444Confirm,path='/api/solar-financing/'+encodeURIComponent(id),selected={bank:confirm.dataset.bank,installments:Number(confirm.dataset.term)};
+ root.dataset.sv445Busy='1';confirm.disabled=true;confirm.textContent='Confirmando…';confirm.setAttribute('aria-busy','true');
+ const controls=$$('[data-sv444-choice],[data-sv444-edit],[data-sv433-finance-sold]',root);controls.forEach(n=>n.disabled=true);
+ const errBox=$('[data-sv445-choice-error]',root);errBox.textContent='';let saved=false;
+ try{
+  let result;
+  try{result=await sv445TimedApi(path+'/choose',{method:'POST',body:JSON.stringify(selected)})}
+  catch(err){
+   if(err.name!=='AbortError'&&!(err instanceof TypeError))throw err;
+   // The server may have committed before the network failed. Reconcile without duplicating credit.
+   try{result=await sv445TimedApi(path,{},6000)}catch{}
+   if(result?.selectedOffer?.bank!==selected.bank||result?.selectedOffer?.installments!==selected.installments)throw Error('Não foi possível confirmar o salvamento. Confira a condição registrada ou tente novamente.');
+  }
+  if(result?.selectedOffer?.bank!==selected.bank||result?.selectedOffer?.installments!==selected.installments)throw Error('O servidor não confirmou a condição selecionada.');
+  saved=true;sv354NoticeAt=0;
+  if(staged.solarFinancing)staged.solarFinancing=staged.solarFinancing.map(x=>x.id===id?{...x,...result}:x);
+  if(root.isConnected)sv445PaintChoice(root,selected,true);
+  toast('Condição escolhida registrada.');
+ }catch(err){if(root.isConnected){errBox.textContent=err.message||'Falha ao confirmar. Tente novamente.';toast(errBox.textContent,true)}}
+ finally{delete root.dataset.sv445Busy;controls.forEach(n=>n.disabled=false);confirm.removeAttribute('aria-busy');confirm.disabled=saved;confirm.textContent=saved?'Condição confirmada':'Confirmar condição'}
 });
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-sv-dec-credit],[data-sv431-filter],[data-sv431-review],[data-sv431-add],[data-sv431-remove]');if(!b)return;
