@@ -982,9 +982,11 @@ def export_csv(kind:str,ctx=Depends(context)):
     return StreamingResponse(b,media_type='text/csv; charset=utf-8',headers={'Content-Disposition':f'attachment; filename="solarviewer-{kind}.csv"'})
 
 @app.get('/api/proposals/{rid}/pdf')
-def quote_pdf(rid:str,ctx=Depends(context)):
+def quote_pdf(rid:str,original:bool=False,ctx=Depends(context)):
     d,u,s=ctx;req_role(u,{'owner','admin','manager','seller'});p=get_record(d,u.org_id,'proposals',rid)
-    raw=v238_pdf_bytes(d,p);d.commit()
+    raw=v238_pdf_bytes(d,p)
+    if not original:raw=sv444_append_finance(d,u.org_id,rid,raw)
+    d.commit()
     return Response(raw,media_type='application/pdf',headers={'Content-Disposition':f'attachment; filename="proposta-{rid[:8]}.pdf"','Cache-Control':'private, no-store'})
 
 @app.get('/api/v16/brand/preview.pdf')

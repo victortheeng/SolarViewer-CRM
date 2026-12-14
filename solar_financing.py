@@ -17,7 +17,24 @@ class Applicant(BaseModel):
 class Intake(BaseModel):
     applicants:list[Applicant]=Field(min_length=1,max_length=10)
 
+BANKS=('Banco BV','Santander','Solfácil','Sicredi','Sol Agora')
+TERMS=(12,24,36,48,60,72,84,96)
+class Term(BaseModel):
+    installments:int
+    installmentValue:float=Field(gt=0,le=1e9)
+class Offer(BaseModel):
+    bank:str=Field(max_length=100)
+    approvedIndex:int=Field(ge=0,le=9)
+    amount:float=Field(gt=0,le=1e9)
+    entry:float=Field(default=0,ge=0,le=1e9)
+    entryDiscount:float=Field(default=0,ge=0,le=1e9)
+    graceDays:int
+    terms:list[Term]=Field(min_length=1,max_length=8)
+class Choice(BaseModel):
+    bank:str
+    installments:int
 class Review(BaseModel):
+    offers:list[Offer]|None=Field(default=None,max_length=5)
     status:str=Field(pattern="^(Em análise|Aprovado|Recusado)$")
     approvedIndex:int|None=Field(default=None,ge=0,le=9)
     approvedName:str=Field(default='',max_length=160)
@@ -87,6 +104,10 @@ def install(app,g):
         except Exception:raise HTTPException(503,'Dados protegidos indisponíveis.') from None
     def view(row,u,detail=False,d=None):
         x=json.loads(row.body);out={**x,'id':row.id};out.pop('previousReviews',None)
+        if d is not None:
+            snap=g['v17_snapshot'](d,u.org_id,row.id) or {}
+            out.update(kwp=snap.get('kwp',0),panels=snap.get('panels',0))
+        out['offers']=offers_for(x);out['multiBank']='offers' in x
         if d is not None and x.get('status')=='Aprovado':
             prop=d.scalar(select(R).where(R.org_id==u.org_id,R.kind=='proposals',R.id==row.id))
             lead=d.scalar(select(R).where(R.org_id==u.org_id,R.kind=='leads',R.id==x.get('leadId')))
@@ -97,6 +118,17 @@ def install(app,g):
             out['applicants']=a if u.role in reviewers else [{'cpf':'***.***.***-'+p['cpf'][-2:]} for p in a]
         elif u.role not in reviewers:out.pop('notes',None)
         return out
+    def offers_for(x):
+        if 'offers' in x:return x['offers']
+        if x.get('status')!='Aprovado' or not x.get('bank'):return []
+        return [{k:x.get(k,0) for k in ('bank','approvedIndex','amount','entry','entryDiscount','graceDays')}|{'terms':[{'installments':x.get('installments'),'installmentValue':x.get('installmentValue')}]}]
+    def require_choice(d,oid,pid):
+        row=d.scalar(select(Case).where(Case.id==pid,Case.org_id==oid))
+        if row:
+            x=json.loads(row.body)
+            if x.get('offers') and not x.get('selectedOffer'):
+                raise HTTPException(409,'Selecione o banco e o parcelamento escolhido pelo cliente antes de registrar a venda.')
+    g['sv444_require_finance_choice']=require_choice
     def contract_prefill(d,oid,pid,client_name):
         row=d.scalar(select(Case).where(Case.id==pid,Case.org_id==oid))
         if not row:return {}
@@ -201,9 +233,32 @@ def install(app,g):
     @app.patch('/api/solar-financing/{pid}')
     def review(pid:str,b:Review,c=Depends(ctx)):
         d,u,_=c;role(u,reviewers);row=check_case(d,u,pid,True);x=json.loads(row.body)
-        if x['status']=='Aprovado':raise HTTPException(409,'Aprovação registrada; preserve o histórico financeiro.')
+        if x['status']=='Aprovado' and (b.offers is None or b.status!='Aprovado' or 'offers' not in x):raise HTTPException(409,'Aprovação registrada; preserve o histórico financeiro.')
         p=g['get_record'](d,u.org_id,'proposals',pid)
         if g['sv_cf_is_sold'](d,p):raise HTTPException(409,'Venda já concluída.')
+        if b.status=='Aprovado' and b.offers is not None:
+            if not b.offers:raise HTTPException(422,'Informe ao menos um banco aprovado.')
+            if len({o.bank for o in b.offers})!=len(b.offers):raise HTTPException(422,'Não repita bancos.')
+            applicants=people(row);total=cents(x['requestedAmount']);offers=[]
+            for o in b.offers:
+                if o.bank not in BANKS or o.approvedIndex>=len(applicants) or o.graceDays not in (30,60,90,120):raise HTTPException(422,'Confira banco, titular e carência.')
+                amount,entry,discount=map(cents,(o.amount,o.entry,o.entryDiscount))
+                if amount<=0 or discount>entry or amount+entry!=total:raise HTTPException(422,'Crédito e entrada prevista devem somar o valor da proposta; desconto não pode superar a entrada.')
+                if len({t.installments for t in o.terms})!=len(o.terms) or any(t.installments not in TERMS or cents(t.installmentValue)<=0 for t in o.terms):raise HTTPException(422,'Confira os parcelamentos.')
+                offers.append({'bank':o.bank,'approvedIndex':o.approvedIndex,'amount':float(amount),'entry':float(entry-discount),'entryDiscount':float(discount),'graceDays':o.graceDays,'terms':[{'installments':t.installments,'installmentValue':float(cents(t.installmentValue))} for t in sorted(o.terms,key=lambda t:t.installments)]})
+            active=g['sv_cf_active_financing'](d,u.org_id,pid)
+            if active and active.id!=x.get('financingId'):raise HTTPException(409,'Já existe crédito registrado para esta proposta.')
+            selected=x.get('selectedOffer')
+            if selected:
+                old=next((o for o in x.get('offers',[]) if o['bank']==selected['bank']),None)
+                new=next((o for o in offers if o['bank']==selected['bank']),None)
+                if old!=new:raise HTTPException(409,'Preserve a condição selecionada pelo vendedor.')
+            now=g['utc']().isoformat()+'Z'
+            x.update(status='Aprovado',offers=offers,notes=b.notes.strip(),reviewedBy=u.name,updated=now,approvedAt=x.get('approvedAt') or now)
+            row.body=json.dumps(x,ensure_ascii=False)
+            g['sv_cf_sync_pipeline'](d,u,{'leadId':x['leadId'],'status':'Aprovado'})
+            g['add_audit'](d,u,u.org_id,'solar_financing.review',{'proposalId':pid,'status':'Aprovado','bankCount':len(offers)});d.commit()
+            return view(row,u,True,d)
         x.update(status=b.status,notes=b.notes.strip(),reviewedBy=u.name,updated=g['utc']().isoformat()+'Z')
         if b.status=='Aprovado':
             a=people(row)
@@ -212,7 +267,7 @@ def install(app,g):
             if not 0<amount<=sale or discount>sale-amount:raise HTTPException(422,'Confira o crédito e o desconto sobre a entrada.')
             if b.installments not in (12,24,36,48,60,72,84):raise HTTPException(422,'Selecione um prazo de 12 a 84 parcelas.')
             approved_name=' '.join(b.approvedName.split()) or a[b.approvedIndex].get('name','')
-            if len(approved_name)<2:raise HTTPException(422,'Informe o nome do titular confirmado pelo banco.')
+            # Older integrations may still supply a name; it is no longer required.
             sale-=discount
             if g['sv_cf_active_financing'](d,u.org_id,pid):raise HTTPException(409,'Já existe crédito registrado para esta proposta.')
             x.update(approvedIndex=b.approvedIndex,approvedName=approved_name,entryDiscount=float(discount),approvedAt=g['utc']().isoformat()+'Z',bank=b.bank.strip(),amount=float(amount),entry=float(sale-amount),installments=b.installments,installmentValue=float(cents(b.installmentValue)),graceDays=b.graceDays)
@@ -226,9 +281,56 @@ def install(app,g):
         row.body=json.dumps(x,ensure_ascii=False)
         g['add_audit'](d,u,u.org_id,'solar_financing.review',{'proposalId':pid,'status':b.status});d.commit()
         return view(row,u,True,d)
+    @app.post('/api/solar-financing/{pid}/choose')
+    def choose(pid:str,b:Choice,c=Depends(ctx)):
+        d,u,_=c;role(u,commercial)
+        p=g['get_record'](d,u.org_id,'proposals',pid,for_update=True)
+        row=check_case(d,u,pid,True);x=json.loads(row.body)
+        if g['sv_cf_is_sold'](d,p) or x.get('status')!='Aprovado' or not x.get('offers'):raise HTTPException(409,'Condição indisponível para seleção.')
+        offer=next((o for o in x['offers'] if o['bank']==b.bank),None)
+        term=next((t for t in offer['terms'] if t['installments']==b.installments),None) if offer else None
+        if not term:raise HTTPException(422,'Selecione uma condição aprovada.')
+        r=g['sv_cf_active_financing'](d,u.org_id,pid)
+        if r and (r.id!=x.get('financingId') or json.loads(r.body).get('transactionId') or g['sv_cf_state'](d,u.org_id,'financings',json.loads(r.body))=='Liberado'):raise HTTPException(409,'Crédito já vinculado; preserve o histórico financeiro.')
+        fin={'name':'Financiamento — '+x['clientName'],'leadId':x['leadId'],'proposalId':pid,'saleAmount':float(cents(offer['amount'])+cents(offer['entry'])),'amount':offer['amount'],'entry':offer['entry'],'bank':offer['bank'],'installments':term['installments'],'rate':None,'status':'Aprovado','notes':'Condição selecionada pelo vendedor.'}
+        if r:r.body=json.dumps(fin,ensure_ascii=False)
+        else:
+            r=R(id=str(uuid.uuid4()),org_id=u.org_id,kind='financings',body=json.dumps(fin,ensure_ascii=False));d.add(r);d.flush()
+        x.update({k:offer[k] for k in ('approvedIndex','bank','amount','entry','entryDiscount','graceDays')},**term,selectedOffer=b.model_dump(),financingId=r.id)
+        row.body=json.dumps(x,ensure_ascii=False)
+        g['sv_cf_sync_pipeline'](d,u,fin);g['add_audit'](d,u,u.org_id,'solar_financing.choose',{'proposalId':pid,'bank':b.bank,'installments':b.installments});d.commit()
+        return view(row,u,True,d)
+    def commercial_report(d,oid,pid):
+        row=d.scalar(select(Case).where(Case.id==pid,Case.org_id==oid))
+        if not row:return None
+        x=json.loads(row.body)
+        if x.get('status')!='Aprovado':return None
+        from financing_report_v444 import make_report
+        snap=g['v17_snapshot'](d,oid,pid) or {}
+        return make_report(x,offers_for(x),snap,g['v16_brand'](d,oid),d.get(g['Org'],oid).name,setting_view(d,oid)['reportTitle'])
+    def append_report(d,oid,pid,raw):
+        report=commercial_report(d,oid,pid)
+        if not report:return raw
+        from pypdf import PdfWriter
+        writer=PdfWriter();writer.append(io.BytesIO(raw));writer.append(io.BytesIO(report))
+        buf=io.BytesIO();writer.write(buf);return buf.getvalue()
+    g['sv444_append_finance']=append_report
+    @app.get('/api/solar-financing/{pid}/proposal')
+    def linked_proposal(pid:str,c=Depends(ctx)):
+        d,u,_=c;role(u,commercial|reviewers);check_case(d,u,pid)
+        p=d.scalar(select(R).where(R.org_id==u.org_id,R.kind=='proposals',R.id==pid))
+        if not p:raise HTTPException(404,'Proposta não encontrada.')
+        raw=g['v238_pdf_bytes'](d,p);d.commit()
+        return Response(raw,media_type='application/pdf',headers={'Content-Disposition':'inline; filename="proposta.pdf"','Cache-Control':'private, no-store'})
     @app.get('/api/solar-financing/{pid}/report')
-    def report(pid:str,c=Depends(ctx)):
-        d,u,_=c;role(u,reviewers);row=check_case(d,u,pid);x=json.loads(row.body)
+    def report(pid:str,internal:bool=False,c=Depends(ctx)):
+        d,u,_=c;role(u,commercial|reviewers);row=check_case(d,u,pid)
+        if not internal or 'offers' in json.loads(row.body):
+            pdf=commercial_report(d,u.org_id,pid)
+            if not pdf:raise HTTPException(409,'Registre a aprovação para emitir o relatório.')
+            return Response(pdf,media_type='application/pdf',headers={'Content-Disposition':'inline; filename="financiamento-solar.pdf"','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
+        role(u,reviewers)
+        x=json.loads(row.body)
         if x['status']!='Aprovado':raise HTTPException(409,'Registre a aprovação para emitir o relatório.')
         a=people(row)[x['approvedIndex']]
         from reportlab.lib import colors

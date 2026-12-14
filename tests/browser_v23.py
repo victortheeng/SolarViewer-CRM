@@ -1101,20 +1101,48 @@ with sync_playwright() as p:
  page.locator('#sv431-intake button[type=submit]').click()
  page.locator('#sv431-intake').wait_for(state='detached')
  assert finance_client.get(finance_path).json()['applicantCount']==2
- approved=finance_client.patch(finance_path,json={
-  'status':'Aprovado','approvedIndex':0,'approvedName':'Cliente Teste','bank':'Banco de teste',
-  'amount':item.json()['requestedAmount'],'installments':84,'installmentValue':299,'graceDays':0,
- })
- assert approved.status_code==200,approved.text
- page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.sv434-dashboard')
- page.evaluate("location.hash='/proposals'");page.wait_for_selector('[data-sv-dec-credit="'+finance_id+'"]')
+ page.evaluate("location.hash='/solar-financing'")
+ page.locator('[data-sv431-review="'+finance_id+'"]').click()
+ review=page.locator('#sv431-review')
+ review.locator('select[name=status]').select_option('Aprovado')
+ review.locator('[data-sv444-add="Banco BV"]').click()
+ bv=review.locator('[data-sv444-bank="Banco BV"]')
+ bv.locator('[data-sv444-term="60"]').fill('299')
+ bv.locator('[data-sv444-term="84"]').fill('249')
+ bv.locator('.sv444-grace label:has(input[value="60"])').click()
+ review.locator('[data-sv444-add="Santander"]').click()
+ san=review.locator('[data-sv444-bank="Santander"]')
+ san.locator('[data-sv444-term="48"]').fill('320')
+ san.locator('.sv444-grace label:has(input[value="90"])').click()
+ review.locator('[data-sv444-add="Banco BV"]').click()
+ assert bv.locator('[data-sv444-term="60"]').input_value()=='299'
+ assert review.locator('input[name=approvedName]').count()==0
+ for width in (1440,390):
+  page.set_viewport_size({'width':width,'height':900})
+  assert review.evaluate('el=>el.scrollWidth<=el.clientWidth+2')
+ page.set_viewport_size({'width':1440,'height':900})
+ capture_themes(page,'financing-editor')
+ review.locator('button[type=submit]').click()
+ review.locator('.sv444-approved').wait_for()
+ approved=finance_client.get(finance_path).json()
+ assert approved['status']=='Aprovado' and len(approved['offers'])==2
+ assert review.get_by_role('link',name='Relatório PDF').is_visible()
+ page.locator('#modal [data-act=close]').first.click()
+ page.evaluate("location.hash='/proposals'")
+ page.wait_for_selector('[data-sv-dec-credit="'+finance_id+'"]')
  assert card.locator('.sv443-finance-status.approved').inner_text()=='Aprovado'
+ card.locator('[data-sv-dec-credit]').click()
+ page.locator('[data-sv444-choice][data-bank="Banco BV"][data-term="84"]').click()
+ page.locator('[data-sv444-confirm]').click()
+ page.locator('[data-sv444-choice][data-bank="Banco BV"][data-term="84"]').get_by_text('por mês · Selecionado',exact=True).wait_for()
+ assert finance_client.get(finance_path).json()['selectedOffer']=={'bank':'Banco BV','installments':84}
+ page.locator('#modal [data-act=close]').first.click()
  page.evaluate("location.hash='/solar-financing'")
  page.locator('[data-sv431-filter=Aprovado]').click()
  page.locator('[data-sv431-review="'+finance_id+'"]').click()
  review=page.locator('#sv431-review')
- review.get_by_text('Banco de teste',exact=True).wait_for(state='visible')
- assert review.get_by_text('84 meses',exact=True).is_visible()
+ review.get_by_text('Banco BV',exact=True).wait_for(state='visible')
+ assert review.get_by_text('84 parcelas',exact=True).is_visible()
  assert review.get_by_role('link',name='Relatório PDF').is_visible()
  capture_themes(page,'financing')
  native_dialogs=[]

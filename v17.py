@@ -867,6 +867,7 @@ def install(app,g):
         prev=d.get(Handoff,rid)
         if prev:return json.loads(prev.body)
         if json.loads(p.body).get('status')!='Aprovada':raise HTTPException(409,'Aprove a proposta antes de encaminhar.')
+        if 'sv444_require_finance_choice' in g:g['sv444_require_finance_choice'](d,u.org_id,rid)
         pdf_bytes(d,p,True)
         lead=serial(get(d,u.org_id,'leads',s['leadId']));claim=Handoff(id=rid,org_id=u.org_id,body='{}');d.add(claim)
         try:d.flush()
@@ -978,6 +979,7 @@ def install(app,g):
     def public_pdf(req:Request,d=Depends(db)):
         l,p,s=access(d,req);stored=d.get(SharedPDF,l.digest)
         raw=stored.content if stored and stored.org_id==l.org_id and stored.quote_id==p.id else pdf_bytes(d,p,True)
+        raw=g['sv444_append_finance'](d,l.org_id,p.id,raw)
         d.commit()
         return Response(raw,media_type='application/pdf',headers={'Cache-Control':'private, no-store','Content-Disposition':'inline; filename="proposta.pdf"','X-Content-Type-Options':'nosniff'})
     @app.get('/proposta/{token}.pdf')
@@ -988,7 +990,7 @@ def install(app,g):
         a=activity(d,p);now=utc()
         if not a.last_view or (now-a.last_view).total_seconds()>5:a.views=(a.views or 0)+1
         a.last_view=now;a.last_active=now;d.commit()
-        return Response(stored.content,media_type='application/pdf',headers={'Cache-Control':'private, no-store','Content-Disposition':'inline; filename="proposta.pdf"','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow, noarchive'})
+        return Response(g['sv444_append_finance'](d,l.org_id,p.id,stored.content),media_type='application/pdf',headers={'Cache-Control':'private, no-store','Content-Disposition':'inline; filename="proposta.pdf"','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow, noarchive'})
     @app.post('/api/v17/public/quote/accept')
     def accept_disabled(req:Request,d=Depends(db)):
         access(d,req)
