@@ -258,6 +258,13 @@ with sync_playwright() as p:
  calc.locator('[name=consumption]').fill('800')
  assert calc.locator('[name=panels]').input_value()=='10'
  assert '800,0 kWh' in calc.locator('[data-v240-system]').inner_text()
+ # The commercial reference is 80 kWh per panel even for a company configured with 550 Wp modules.
+ for watts in (550, 620, 700):
+  calc.locator('[name=moduleWatts]').evaluate('(el,w)=>{el.value=String(w);el.dispatchEvent(new Event("input",{bubbles:true}))}',watts)
+  assert calc.locator('[name=panels]').input_value()=='10'
+  assert '800,0 kWh' in calc.locator('[data-v240-system]').inner_text()
+  assert f'{watts/100:.3f}'.replace('.',',')+' kWp' in calc.locator('[data-v240-system]').inner_text()
+ calc.locator('[name=moduleWatts]').evaluate('(el)=>{el.value="620";el.dispatchEvent(new Event("input",{bubbles:true}))}')
  calc.locator('[name=consumption]').fill('500')
  for mode in ('consumption','panels','area'):
   calc.locator('[name=mode][value='+mode+']').check()
