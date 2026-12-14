@@ -84,8 +84,8 @@ def make_report(x,offers,snap,brand,org_name,title):
         if logo:
             lw,lh=logo.getSize();scale=min(164/lw,49/lh)
             c.drawImage(logo,M,top-lh*scale,width=lw*scale,height=lh*scale,mask='auto')
-            text(name,M,top-lh*scale-5,260,9,color=muted)
-            header_bottom=top-lh*scale-19
+            name_h=text(name,M,top-lh*scale-5,300,9,color=muted)
+            header_bottom=top-lh*scale-5-name_h-3
         else:
             header_bottom=top-text(name,M,top,300,19,True)-8
         text('CRÉDITO SOLAR',W-M-165,top-3,165,10,True,align=2)
