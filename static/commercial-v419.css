@@ -786,3 +786,33 @@ html #modal .form.sv445-detail>*{margin-block:0!important;min-width:0}
 
 #modal .sv445-choice-footer .btn:disabled:not([aria-busy=true]){cursor:default;opacity:.75}
 #modal .sv445-detail .sv444-term:disabled:not([aria-busy=true]){cursor:default}
+
+/* V446 — financing request only. Preserve the approved-financing dialog. */
+html #modal .modal-body:has(>#sv431-intake.sv446-intake){padding:24px 28px}
+html #modal #sv431-intake.sv446-intake{display:flex!important;flex-direction:column!important;gap:20px!important;min-width:0}
+#modal #sv431-intake.sv446-intake>*{margin:0!important;min-width:0}
+#modal .sv446-intake .sv432-finance-hero{padding:18px;gap:16px;border-radius:14px}
+#modal .sv446-intake .sv432-finance-hero>div:last-child{text-align:right}
+#modal .sv446-intake .sv432-finance-hero small{margin:0;opacity:1;color:var(--sv-muted)}
+#modal .sv446-status{display:flex;align-items:flex-start;gap:12px;padding:15px 16px;border:1px solid color-mix(in srgb,#b98117 48%,var(--sv-border));border-radius:12px;background:color-mix(in srgb,#e5ab31 10%,var(--sv-panel));color:var(--sv-text)}
+#modal .sv446-status-icon{width:38px;height:38px;flex:0 0 38px;border-radius:9px;display:grid;place-items:center;background:color-mix(in srgb,#e5ab31 18%,var(--sv-panel));color:#a0680b}
+html[data-theme=dark] #modal .sv446-status-icon{color:#f2bc55}
+#modal .sv446-status strong{font-size:15px;line-height:1.4}
+#modal .sv446-status p{margin:4px 0 0;font-size:13px;color:var(--sv-text);line-height:1.5}
+#modal .sv446-rejected{border-color:color-mix(in srgb,#d94b4b 50%,var(--sv-border));background:color-mix(in srgb,#d94b4b 9%,var(--sv-panel))}
+#modal .sv446-rejected .sv446-status-icon{color:#db5353;background:color-mix(in srgb,#d94b4b 14%,var(--sv-panel))}
+#modal .sv446-applicants{display:grid;gap:12px}
+#modal .sv446-section-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#modal .sv446-section-heading strong{font-size:15px}
+#modal .sv446-section-heading small{color:var(--sv-muted);font-size:12px}
+#modal .sv446-intake [data-sv431-applicants]{display:grid;gap:12px}
+#modal .sv446-intake .sv431-applicant{padding:16px;border-radius:12px;display:grid;gap:12px;margin:0}
+#modal .sv446-intake .sv431-applicant .panel-head{margin:0;padding:0}
+#modal .sv446-intake .sv432-fields{gap:12px}
+#modal .sv446-intake [data-sv431-add]{justify-self:start;min-height:36px}
+#modal .sv446-intake-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;padding-top:16px;border-top:1px solid var(--sv-border)}
+#modal .sv446-privacy{display:flex;align-items:flex-start;gap:8px;flex:1;min-width:200px;color:var(--sv-muted)}
+#modal .sv446-privacy svg{flex:none;color:var(--accent);margin-top:2px}
+#modal .sv446-privacy p{margin:0;line-height:1.5;font-size:12px;color:var(--sv-text)}
+#modal .sv446-intake-footer .btn{min-height:42px;padding:10px 16px}
+@media(max-width:600px){html #modal .modal-body:has(>#sv431-intake.sv446-intake){padding:16px}html #modal #sv431-intake.sv446-intake{gap:16px!important}#modal .sv446-intake .sv432-finance-hero{padding:14px}#modal .sv446-intake .sv432-finance-hero>div:last-child{text-align:left}#modal .sv446-intake .sv431-applicant{padding:12px}#modal .sv446-intake-footer .btn{width:100%}}
