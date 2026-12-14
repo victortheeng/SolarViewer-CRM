@@ -130,7 +130,24 @@ def test_v431_financing_workflow(monkeypatch):
     assert r.json()['multiBank'] and len(r.json()['offers'])==2
     assert len(owner.get('/api/r/financings').json())==1
     assert seller.post(sale2,json={}).status_code==409
+    # Brand of the PDF is independent of the CRM theme; both configured document colors and logo are rendered.
+    import base64,fitz
+    from PIL import Image
+    raw_logo=BytesIO();Image.new('RGB',(80,40),'green').save(raw_logo,format='PNG')
+    assert owner.post('/api/v16/brand',json={'displayName':'Empresa Solar V446','color':'#D6ED29','secondaryColor':'#EB631B','crmColor':'#5432AB','logo':base64.b64encode(raw_logo.getvalue()).decode()}).status_code==200
     report=seller.get(url2+'/report');assert report.status_code==200,report.text[:200]
+    with fitz.open(stream=report.content,filetype='pdf') as branded:
+        assert branded[0].get_images()
+        assert 'Empresa Solar V446' in branded[0].get_text()
+        fills=[d.get('fill') for page in branded for d in page.get_drawings() if d.get('fill')]
+        for rgb in ((214,237,41),(235,99,27)):
+            assert any(all(abs(a-b/255)<.002 for a,b in zip(fill,rgb)) for fill in fills)
+        # Render actual report to ensure all pages are valid and content fits the page.
+        for page in branded:
+            assert page.get_pixmap().width>0
+            for x0,y0,x1,y1,*_ in page.get_text('blocks'):
+                assert 0<=x0<x1<=page.rect.width and 0<=y0<y1<=page.rect.height
+
     report_pdf=PdfReader(BytesIO(report.content));report_text=' '.join(p.extract_text() for p in report_pdf.pages)
     assert 'Banco BV' in report_text and 'Santander' in report_text and '52998224725' not in report_text and '1990-02-10' not in report_text
     base_pdf=PdfReader(BytesIO(original.content));combined=seller.get('/api/proposals/'+pid2+'/pdf');assert combined.status_code==200
