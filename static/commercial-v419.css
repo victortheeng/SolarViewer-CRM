@@ -783,3 +783,6 @@ html #modal .form.sv445-detail>*{margin-block:0!important;min-width:0}
 #modal .sv445-detail .sv444-editor:not([hidden]){gap:16px}
 #modal .sv445-detail [data-sv444-offers]{gap:14px}
 @media(max-width:620px){html #modal .modal-body:has(>.sv445-detail){padding:16px}html #modal .form.sv445-detail{gap:16px!important}#modal .sv445-hero{padding:14px;gap:12px}#modal .sv445-hero-top h3{font-size:19px}#modal .sv445-detail .sv444-facts{gap:8px}#modal .sv445-detail .sv444-facts strong{font-size:13px}#modal .sv445-detail .sv444-facts small{font-size:10px}#modal .sv445-detail article.sv444-offer{padding:14px;gap:14px}#modal .sv445-detail .sv444-terms{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}#modal .sv445-detail .sv444-term{padding:10px}#modal .sv445-detail .sv444-term strong{font-size:15px}#modal .sv445-choice-footer .btn{width:100%}}
+
+#modal .sv445-choice-footer .btn:disabled:not([aria-busy=true]){cursor:default;opacity:.75}
+#modal .sv445-detail .sv444-term:disabled:not([aria-busy=true]){cursor:default}
