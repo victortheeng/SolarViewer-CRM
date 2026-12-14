@@ -6,8 +6,8 @@ from xml.sax.saxutils import escape
 from fastapi import Depends,HTTPException,UploadFile,File
 from fastapi.responses import Response
 from pydantic import BaseModel,Field
-from sqlalchemy import Column,String,Text,LargeBinary,select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import Column,String,Text,LargeBinary,select,text
+from sqlalchemy.exc import IntegrityError,OperationalError
 from commercial_finance import cents,financing_offer
 
 class Applicant(BaseModel):
@@ -284,6 +284,18 @@ def install(app,g):
     @app.post('/api/solar-financing/{pid}/choose')
     def choose(pid:str,b:Choice,c=Depends(ctx)):
         d,u,_=c;role(u,commercial)
+        try:
+            if d.get_bind().dialect.name=='postgresql':
+                d.execute(text("SET LOCAL lock_timeout = '5s'"))
+                d.execute(text("SET LOCAL statement_timeout = '12s'"))
+            return choose_condition(d,u,pid,b)
+        except OperationalError as e:
+            d.rollback()
+            code=getattr(e.orig,'sqlstate',None) or getattr(e.orig,'pgcode',None)
+            if code in ('55P03','57014','40P01','40001') or 'database is locked' in str(e.orig).lower():
+                raise HTTPException(409,'A confirmação está ocupada. Tente novamente em instantes.') from None
+            raise
+    def choose_condition(d,u,pid,b):
         p=g['get_record'](d,u.org_id,'proposals',pid,for_update=True)
         row=check_case(d,u,pid,True);x=json.loads(row.body)
         if g['sv_cf_is_sold'](d,p) or x.get('status')!='Aprovado' or not x.get('offers'):raise HTTPException(409,'Condição indisponível para seleção.')
@@ -293,13 +305,17 @@ def install(app,g):
         r=g['sv_cf_active_financing'](d,u.org_id,pid)
         if r and (r.id!=x.get('financingId') or json.loads(r.body).get('transactionId') or g['sv_cf_state'](d,u.org_id,'financings',json.loads(r.body))=='Liberado'):raise HTTPException(409,'Crédito já vinculado; preserve o histórico financeiro.')
         fin={'name':'Financiamento — '+x['clientName'],'leadId':x['leadId'],'proposalId':pid,'saleAmount':float(cents(offer['amount'])+cents(offer['entry'])),'amount':offer['amount'],'entry':offer['entry'],'bank':offer['bank'],'installments':term['installments'],'rate':None,'status':'Aprovado','notes':'Condição selecionada pelo vendedor.'}
+        if r and x.get('selectedOffer')==b.model_dump():
+            out=view(row,u,True,d);d.commit();return out
         if r:r.body=json.dumps(fin,ensure_ascii=False)
         else:
             r=R(id=str(uuid.uuid4()),org_id=u.org_id,kind='financings',body=json.dumps(fin,ensure_ascii=False));d.add(r);d.flush()
         x.update({k:offer[k] for k in ('approvedIndex','bank','amount','entry','entryDiscount','graceDays')},**term,selectedOffer=b.model_dump(),financingId=r.id)
         row.body=json.dumps(x,ensure_ascii=False)
-        g['sv_cf_sync_pipeline'](d,u,fin);g['add_audit'](d,u,u.org_id,'solar_financing.choose',{'proposalId':pid,'bank':b.bank,'installments':b.installments});d.commit()
-        return view(row,u,True,d)
+        # Approval already advanced the lead; choosing a term must not rewrite or lock the lead again.
+        g['add_audit'](d,u,u.org_id,'solar_financing.choose',{'proposalId':pid,'bank':b.bank,'installments':b.installments})
+        out=view(row,u,True,d);d.commit()
+        return out
     def commercial_report(d,oid,pid):
         row=d.scalar(select(Case).where(Case.id==pid,Case.org_id==oid))
         if not row:return None
