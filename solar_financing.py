@@ -107,7 +107,7 @@ def install(app,g):
         if d is not None:
             snap=g['v17_snapshot'](d,u.org_id,row.id) or {}
             out.update(kwp=snap.get('kwp',0),panels=snap.get('panels',0))
-        out['offers']=offers_for(x)
+        out['offers']=offers_for(x);out['multiBank']='offers' in x
         if d is not None and x.get('status')=='Aprovado':
             prop=d.scalar(select(R).where(R.org_id==u.org_id,R.kind=='proposals',R.id==row.id))
             lead=d.scalar(select(R).where(R.org_id==u.org_id,R.kind=='leads',R.id==x.get('leadId')))
