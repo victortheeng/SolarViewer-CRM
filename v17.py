@@ -41,6 +41,7 @@ class ExternalServiceLine(ServiceLine):
     saleUnitPrice:float|None=Field(default=None,ge=0,le=1e8,allow_inf_nan=False)
     unit:str=Field(default='serviço',pattern='^(projeto|placa|serviço|visita|unidade)$')
 class ExternalServiceQuote(BaseModel):
+    requestId:str|None=Field(default=None,min_length=16,max_length=100)
     name:str=Field(min_length=1,max_length=160)
     phone:str=Field(default='',max_length=40)
     company:str=Field(default='',max_length=160)
@@ -54,6 +55,7 @@ class QuickClient(BaseModel):
     name:str=Field(min_length=1,max_length=160)
     phone:str=Field(min_length=8,max_length=40)
 class ImportedSolarQuote(BaseModel):
+    requestId:str|None=Field(default=None,min_length=16,max_length=100)
     name:str=Field(min_length=1,max_length=160)
     phone:str=Field(min_length=8,max_length=40)
     kwp:float=Field(gt=0,le=1000)
@@ -446,9 +448,32 @@ def install(app,g):
         a.shared=utc()
         return '/proposta-servico/'+token+'.pdf'
 
+    def claim_creation(d,u,body,kind):
+        # Scope the request key to the organization, actor and creation endpoint.
+        # Keep it in the proposal transaction so failed validation rolls back the claim.
+        if not body.requestId:return None,None
+        key=hashlib.sha256((u.org_id+':'+u.id+':'+kind+':'+body.requestId).encode()).hexdigest()
+        fingerprint=hashlib.sha256(json.dumps(body.model_dump(exclude={'requestId'}),sort_keys=True).encode()).hexdigest()
+        def existing(row):
+            if row.fingerprint!=fingerprint:raise HTTPException(409,'A solicitação já foi utilizada com outros dados.')
+            return safe_quote(d,u,row.quote_id)
+        previous=d.get(QuoteRequest,key)
+        if previous:return None,existing(previous)
+        claim=QuoteRequest(id=key,fingerprint=fingerprint,quote_id='');d.add(claim)
+        try:d.flush()
+        except IntegrityError:
+            d.rollback();previous=d.get(QuoteRequest,key)
+            if previous:return None,existing(previous)
+            raise HTTPException(409,'Solicitação em processamento. Tente novamente.') from None
+        return claim,None
+
     @app.post('/api/v17/service-proposals',status_code=201)
     def create_external_service(body:ExternalServiceQuote,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager','seller'});g['write_kind']('proposals',u)
+        claim,previous=claim_creation(d,u,body,'external-service')
+        if previous:
+            row,snap=previous;path=external_pdf_link(d,u,row);d.commit()
+            return {'id':row.id,'path':path,'price':snap['price']}
         name=' '.join(body.name.split())
         if not name:raise HTTPException(422,'Informe o nome do destinatário.')
         policy=g['sv_proposal_policy'](d,u.org_id)
@@ -473,6 +498,7 @@ def install(app,g):
         snap={**p,'id':row.id,'items':[],'services':services,'materials':materials,'equipmentTotal':0,'quotedAt':utc().isoformat()+'Z'}
         d.add(Snapshot(id=row.id,org_id=u.org_id,body=json.dumps(snap,ensure_ascii=False)));d.flush()
         path=external_pdf_link(d,u,row)
+        if claim:claim.quote_id=row.id
         audit(d,u,u.org_id,'quote.external_service',{'id':row.id});d.commit()
         return {'id':row.id,'path':path,'price':float(total)}
 
@@ -505,6 +531,9 @@ def install(app,g):
     @app.post('/api/v17/standalone/imported',status_code=201)
     def create_imported(body:ImportedSolarQuote,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager','seller'});g['write_kind']('proposals',u)
+        claim,previous=claim_creation(d,u,body,'imported-solar')
+        if previous:
+            row,snap=previous;return {'id':row.id,'price':snap['price']}
         from fortlev_catalog import kit_electrical_compatible,kit_dc_screen
         from proposal_policy import allowed_brand,estimate_area,estimate_generation
         if not body.reviewed:raise HTTPException(422,'Revise e confirme os dados da proposta importada.')
@@ -524,7 +553,9 @@ def install(app,g):
         p={'externalService':True,'standaloneSolar':True,'importedProposal':True,'proposalType':'solar','recipientName':name,'recipientPhone':phone,'clientName':name,'sellerName':u.name,'sellerUserId':u.id,'leadId':None,'kwp':watts/1000,'panels':body.panels,'consumption':body.consumption,'estimatedGeneration':estimate_generation(watts/1000),'installationArea':estimate_area(body.panels),'moduleModel':body.moduleModel,'inverter':body.inverter,'price':price,'customerTotal':price,'status':'Rascunho','paymentTerms':body.paymentTerms.strip(),'notes':'Dados de proposta externa revisados pelo emissor; disponibilidade e compatibilidade elétrica completa a confirmar.'}
         row=Record(org_id=u.org_id,kind='proposals',body=json.dumps(p,ensure_ascii=False));d.add(row);d.flush();init_validity(d,row)
         snap={**p,'id':row.id,'items':[],'services':[],'systemType':'On-grid','deliveryCity':body.deliveryCity,'phases':body.phases,'roofType':body.roofType,'quotedAt':utc().isoformat()+'Z'}
-        d.add(Snapshot(id=row.id,org_id=u.org_id,body=json.dumps(snap,ensure_ascii=False)));audit(d,u,u.org_id,'quote.imported_standalone',{'id':row.id});d.commit()
+        d.add(Snapshot(id=row.id,org_id=u.org_id,body=json.dumps(snap,ensure_ascii=False)))
+        if claim:claim.quote_id=row.id
+        audit(d,u,u.org_id,'quote.imported_standalone',{'id':row.id});d.commit()
         return {'id':row.id,'price':price}
 
     @app.post('/api/v17/quotes',status_code=201)
@@ -544,7 +575,7 @@ def install(app,g):
         if services and body.commercialVersion!=2:raise HTTPException(422,'Use o construtor comercial atual para serviços.')
         if service_only:body.kwp=body.consumption=0;body.installationArea=None
         service_total=sum((cent(x['total']) for x in services),Decimal(0))
-        if u.role in {'seller','manager'} and (body.discountPct>0 or body.commercialVersion!=2):raise HTTPException(403,'Desconto exige solicitação e aprovação do supervisor.')
+        if u.role not in {'owner','admin'} and (body.discountPct>0 or body.discount>0 or body.extraDiscount>0 or body.commercialVersion!=2):raise HTTPException(403,'Desconto exige solicitação e aprovação do gerente ou proprietário.')
         if bool(body.leadId)==bool(body.quickClient):raise HTTPException(422,'Selecione um lead existente ou informe nome e telefone do novo cliente.')
         if body.quickClient:
             if body.revisesId:raise HTTPException(422,'Uma revisão deve manter o cliente original.')
@@ -622,7 +653,6 @@ def install(app,g):
         if kit_dc_screen({'components':selected_components},policy.maxOverloadPct)=='exceeds':raise HTTPException(422,'Potência dos módulos excede o overload máximo configurado sobre a potência nominal dos inversores ou o limite fotovoltaico do fabricante.')
         if fortlev_power is not None and not custom_kit:
             body.fortlevReference=fortlev_reference or body.fortlevReference.strip()
-            if (body.discountPct or body.discount or body.extraDiscount) and not body.fortlevReference:raise HTTPException(422,'Informe a referência do kit Fortlev para aplicar desconto.')
         else:body.fortlevReference=''
         breakdown={}
         if body.commercialVersion==2:
@@ -720,22 +750,18 @@ def install(app,g):
         if not p:raise HTTPException(404,'Proposta não encontrada.')
         p,s=safe_quote(d,u,rid);ensure_editable(d,p)
         if s.get('sellerUserId')!=u.id:raise HTTPException(403,'Solicite desconto na sua própria proposta.')
-        supervisor=g['sv351_supervisor'](d,u.id,u.org_id);m=d.get(g['User'],supervisor) if supervisor else None
-        if not m or m.org_id!=u.org_id or m.role!='manager' or m.active!='true':
-            # A salesperson may have no supervisor. Escalate to management, or
-            # to the owner when there is no active manager.
-            U=g['User']
-            m=d.scalar(select(U).where(U.org_id==u.org_id,U.role=='admin',U.active=='true').order_by(U.created,U.id).limit(1))
-            if not m:m=d.scalar(select(U).where(U.org_id==u.org_id,U.role=='owner',U.active=='true').limit(1))
-            if not m:raise HTTPException(422,'Nenhum responsável ativo para aprovação.')
-            supervisor=m.id
+        # Discount approval belongs only to the manager (admin) or owner.
+        U=g['User']
+        m=d.scalar(select(U).where(U.org_id==u.org_id,U.role=='admin',U.active=='true').order_by(U.created,U.id).limit(1))
+        if not m:m=d.scalar(select(U).where(U.org_id==u.org_id,U.role=='owner',U.active=='true').limit(1))
+        if not m:raise HTTPException(422,'Nenhum responsável ativo para aprovação.')
+        supervisor=m.id
         rules=g['v236_quote_rules'](d,u.org_id)
         if b.percent>rules.maxDiscountPct:raise HTTPException(422,'Desconto acima do limite comercial.')
         a=d.get(Activity,rid)
         if a and (a.delivered or a.shared):raise HTTPException(409,'Crie uma revisão antes de solicitar desconto em proposta enviada.')
         if s.get('commercialVersion')!=2 or not s.get('costBreakdown',{}).get('basePrice'):raise HTTPException(409,'Crie uma nova proposta no construtor atual.')
         reference=str(s.get('fortlevReference') or b.fortlevReference or '').strip()
-        if any((i.get('supplier')=='Fortlev Solar' or str(i.get('equipmentId','')).startswith('ftk-')) and not i.get('customKit') for i in s['items']) and not reference:raise HTTPException(422,'Informe a referência do kit Fortlev para solicitar desconto.')
         # Proposal is locked; invalidate any earlier pending request.
         for old in d.scalars(select(DiscountRequest).where(DiscountRequest.org_id==u.org_id,DiscountRequest.proposal_id==rid,DiscountRequest.state=='pending')):old.state='superseded'
         x=DiscountRequest(org_id=u.org_id,proposal_id=rid,seller_id=u.id,supervisor_id=supervisor,body=json.dumps({'fortlevReference':reference,'percent':b.percent,'reason':b.reason.strip(),'priceBefore':s['price'],'basePrice':s['costBreakdown']['basePrice'],'sellerName':u.name,'clientName':serial(get(d,u.org_id,'leads',s['leadId'])).get('name','Cliente')}))
@@ -745,7 +771,7 @@ def install(app,g):
         d,u,_=c;role(u,{'owner','admin','manager','seller'})
         stmt=select(DiscountRequest).where(DiscountRequest.org_id==u.org_id)
         if u.role=='seller':stmt=stmt.where(DiscountRequest.seller_id==u.id)
-        elif u.role=='manager':stmt=stmt.where(DiscountRequest.supervisor_id==u.id,DiscountRequest.seller_id.in_(g['sv351_members'](d,u)))
+        elif u.role=='manager':return []
         elif u.role=='admin':stmt=stmt.where(DiscountRequest.seller_id.in_(g['sv351_members'](d,u)))
         visible_ids=select(Record.id).where(Record.org_id==u.org_id,Record.kind=='proposals')
         stmt=stmt.where(DiscountRequest.proposal_id.in_(visible_ids))
@@ -753,9 +779,9 @@ def install(app,g):
     g['sv354_discount_notices']=discounts
     @app.post('/api/v17/discount-requests/{request_id}/decision')
     def decide_discount(request_id:str,b:DiscountDecision,c=Depends(ctx)):
-        d,u,_=c;role(u,{'owner','admin','manager'})
+        d,u,_=c;role(u,{'owner','admin'})
         x=d.scalar(select(DiscountRequest).where(DiscountRequest.id==request_id,DiscountRequest.org_id==u.org_id))
-        if not x or (u.role=='manager' and (x.supervisor_id!=u.id or g['sv351_supervisor'](d,x.seller_id,u.org_id)!=u.id)) or (u.role=='admin' and x.seller_id not in g['sv351_members'](d,u)):raise HTTPException(404,'Solicitação não encontrada.')
+        if not x or (u.role=='admin' and x.seller_id not in g['sv351_members'](d,u)):raise HTTPException(404,'Solicitação não encontrada.')
         if x.state!='pending':raise HTTPException(409,'Solicitação já analisada.')
         p=d.scalar(select(Record).where(Record.id==x.proposal_id,Record.org_id==u.org_id,Record.kind=='proposals').with_for_update())
         if not p:raise HTTPException(404,'Proposta não encontrada.')
