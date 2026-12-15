@@ -124,6 +124,8 @@ class DiscountInput(BaseModel):
     fortlevReference:str=Field(default='',max_length=150)
     percent:float=Field(gt=0,le=90)
     reason:str=Field(min_length=3,max_length=500)
+class DirectDiscount(BaseModel):
+    percent:float=Field(ge=0,le=90)
 class DiscountDecision(BaseModel):
     approve:bool
     reason:str=Field(default='',max_length=500)
@@ -602,9 +604,14 @@ def install(app,g):
                 if previous:return existing_response(previous)
                 raise HTTPException(409,'Solicitação em processamento. Tente novamente.') from None
         if body.leadId:get(d,u.org_id,'leads',body.leadId)
+        edit_row=None;old=None
         if body.revisesId:
-            previous,old=safe_quote(d,u,body.revisesId);ensure_editable(d,previous)
-            if old['leadId']!=body.leadId:raise HTTPException(422,'Uma revisão deve manter o cliente original.')
+            edit_row,old=safe_quote(d,u,body.revisesId,for_update=True);ensure_editable(d,edit_row)
+            if old.get('externalService') or old['leadId']!=body.leadId:raise HTTPException(422,'A edição deve manter o cliente original.')
+            ensure_no_pending_discount(d,edit_row)
+            ensure_quote_finance_editable(d,edit_row)
+            # Keep ownership/commission attribution even when a manager edits a seller's quote.
+            body.sellerName=old.get('sellerName') or u.name
         quantities={}
         for it in body.items:quantities[it.equipmentId]=quantities.get(it.equipmentId,0)+it.quantity
         total=Decimal(0);items=[];panels=0;models=[];inverters=[];fortlev_power=None;fortlev_reference='';selected_components=[];custom_kit=False
@@ -723,9 +730,16 @@ def install(app,g):
         if body.standalone:p.update(externalService=True,standaloneSolar=True,proposalType='solar',recipientName=name,recipientPhone=phone,clientName=name)
         if body.financePending and body.pricingMode=='finance' and body.deferredFinance:p['financePending']=True
         if services:p.update(proposalType='services' if service_only else 'combined',serviceTotal=float(service_total),serviceCostPending=True)
-        r=Record(org_id=u.org_id,kind='proposals',body=json.dumps(p,ensure_ascii=False));d.add(r);d.flush();init_validity(d,r)
-        s={**p,'id':r.id,'items':items,'services':services,'equipmentTotal':float(total),'labor':body.labor,'expenses':body.expenses,'marginPct':body.marginPct,'discount':body.discount,'quotedAt':utc().isoformat()+'Z','revisesId':body.revisesId,'costBreakdown':breakdown,**body.model_dump(include={'pricingMode','extraDiscount','systemType','sizingMode','phases','deliveryCity','roofType','commercialVersion','discountPct','bank','entry','bankRate','bankMonths','cardBrand','cardMonths','passCardFee','deferredFinance','customerPricing','criticalKwhDay','autonomyDays','batteryDod','batteryEfficiency','fortlevSurface','fortlevReference'})}
-        d.add(Snapshot(id=r.id,org_id=u.org_id,body=json.dumps(s,ensure_ascii=False)))
+        if edit_row:
+            p['sellerUserId']=old.get('sellerUserId') or u.id
+            r=edit_row;r.body=json.dumps(p,ensure_ascii=False);r.updated=utc()
+        else:
+            r=Record(org_id=u.org_id,kind='proposals',body=json.dumps(p,ensure_ascii=False));d.add(r);d.flush();init_validity(d,r)
+        s={**p,'id':r.id,'items':items,'services':services,'equipmentTotal':float(total),'labor':body.labor,'expenses':body.expenses,'marginPct':body.marginPct,'discount':body.discount,'quotedAt':utc().isoformat()+'Z','revisesId':old.get('revisesId') if edit_row else None,'costBreakdown':breakdown,**body.model_dump(include={'pricingMode','extraDiscount','systemType','sizingMode','phases','deliveryCity','roofType','commercialVersion','discountPct','bank','entry','bankRate','bankMonths','cardBrand','cardMonths','passCardFee','deferredFinance','customerPricing','criticalKwhDay','autonomyDays','batteryDod','batteryEfficiency','fortlevSurface','fortlevReference'})}
+        if edit_row:
+            d.get(Snapshot,r.id).body=json.dumps(s,ensure_ascii=False)
+            invalidate_edited_document(d,r)
+        else:d.add(Snapshot(id=r.id,org_id=u.org_id,body=json.dumps(s,ensure_ascii=False)))
         if claim:claim.quote_id=r.id
         if not body.standalone and body.leadId:
             lead=get(d,u.org_id,'leads',body.leadId,for_update=True);ld=json.loads(lead.body)
@@ -737,7 +751,19 @@ def install(app,g):
                     ld.update(stage='Proposta',pipelinePhase='sent')
             if ld!=previous:
                 lead.body=json.dumps(ld,ensure_ascii=False);lead.updated=utc()
-        audit(d,u,u.org_id,'quote.build',{'id':r.id});d.commit();return g['sv351_public_record']('proposals',{**p,'id':r.id},u)
+        audit(d,u,u.org_id,'quote.edit' if edit_row else 'quote.build',{'id':r.id});d.commit();return g['sv351_public_record']('proposals',{**p,'id':r.id},u)
+    def ensure_quote_finance_editable(d,p):
+        active=g.get('sv_cf_active_financing')
+        pending=g.get('sv449_active_solar_case')
+        if (active and active(d,p.org_id,p.id)) or (pending and pending(d,p.org_id,p.id)):
+            raise HTTPException(409,'Existe financiamento ativo para esta proposta. Regularize o crédito antes de alterar os valores ou equipamentos.')
+    def invalidate_edited_document(d,p):
+        # The old PDF must not remain valid after a commercial change.
+        revoke_links(d,p.org_id,p.id)
+        issued=d.get(IssuedPDF,p.id)
+        if issued and issued.org_id==p.org_id:d.delete(issued)
+        a=d.get(Activity,p.id)
+        if a:a.shared=None;a.delivered=None
     def discount_json(x):
         data=json.loads(x.body);data.pop('basePrice',None)
         return {'id':x.id,'proposalId':x.proposal_id,'sellerId':x.seller_id,'supervisorId':x.supervisor_id,'status':x.state,'created':x.created.isoformat()+'Z',**data}
@@ -777,6 +803,56 @@ def install(app,g):
         stmt=stmt.where(DiscountRequest.proposal_id.in_(visible_ids))
         return [discount_json(x) for x in d.scalars(stmt.order_by(DiscountRequest.created.desc()).limit(500))]
     g['sv354_discount_notices']=discounts
+    def apply_quote_discount(d,u,p,s,data,allow_shared=False):
+        ensure_quote_finance_editable(d,p)
+        a=d.get(Activity,p.id)
+        if not allow_shared and a and (a.shared or a.delivered):raise HTTPException(409,'Proposta já compartilhada. Solicite uma revisão.')
+        rules=g['v236_quote_rules'](d,u.org_id);commission=g['v23_prefs'](d,u.org_id).commissionPct
+        D=lambda v:Decimal(str(v))
+        pct=D(data['percent']);total=D(s['equipmentTotal']);service_only=s.get('proposalType')=='services';service_total=cent(s.get('serviceTotal',0));infra=cent(total*D(rules.infraPct)/100);engineering=cent(0 if service_only else rules.engineeringCost);logistics=cent(0 if service_only else rules.logisticsCost);labor=cent(0) if service_only else labor_cost(rules,s.get('panels',0),s.get('roofType',''));direct=total+infra+engineering+logistics+labor
+        tax=D(rules.taxPct)/100;com=D(commission)/100;margin=D(rules.marginPct)/100
+        if tax+com+margin>=1 or pct>D(rules.maxDiscountPct):raise HTTPException(409,'Regras comerciais alteradas. Edite a proposta antes de aplicar o desconto.')
+        base=cent((direct-(total*tax if rules.taxBase=='service' else 0))/(1-tax-com-margin))+service_total
+        if base!=cent(data['basePrice']) or cent(s['price'])!=cent(data['priceBefore']):raise HTTPException(409,'Preço alterado. Solicite novamente.')
+        price=cent(base*(1-pct/100));tax_value=cent(max(Decimal(0),price-total if rules.taxBase=='service' else price)*tax);commission_value=cent(price*com);cost=direct+tax_value+commission_value
+        breakdown={'material':float(total),'infrastructure':float(infra),'engineering':float(engineering),'logistics':float(logistics),'tax':float(tax_value),'commission':float(commission_value),'basePrice':float(base),'netProfit':float(price-cost),'taxBase':rules.taxBase}
+        mode=s.get('pricingMode')
+        if mode=='cash':terms=f'À vista: R$ {price:.2f} (desconto {pct:g}%).'
+        elif mode=='finance' and s.get('deferredFinance'):
+            if s.get('financeSurchargeApplied'):
+                commercial_price=price
+                price=price+cent(max(Decimal(0),price-total)*Decimal(str(s.get('financeRatePct',rules.financeServicePct)))/100)
+                breakdown.update(financeBasePrice=float(commercial_price),financeSurcharge=float(price-commercial_price))
+            elif not s.get('financePending'):price=commercial_customer_price(price,total,rules,'finance')
+            breakdown['netProfit']=float(price-cost)
+            terms=f'Financiamento: R$ {price:.2f}. Sujeito à análise e aprovação da instituição financeira.'
+        elif mode=='finance':
+            entry=float(s['entry']);rate=float(s['bankRate'])/100;n=int(s['bankMonths'])
+            if entry>=float(price):raise HTTPException(422,'Entrada maior que o preço com desconto.')
+            principal=float(price)-entry;part=principal/n if not rate else principal*rate/(1-(1+rate)**(-n))
+            terms=f"{s['bank']} • Entrada R$ {entry:.2f} + {n}x de R$ {cent(part):.2f} • taxa {s['bankRate']:g}% a.m. • total R$ {cent(entry+part*n):.2f}. Estimativa Price sem CET, IOF e tarifas, sujeita à aprovação."
+        elif mode=='card':
+            n=int(s['cardMonths']);rate=D(rules.cardRates[s['cardBrand']][n-1])/100;gross=cent(price/(1-rate));fee=cent(gross*rate);net=gross-fee
+            breakdown.update(cardGross=float(gross),cardFee=float(fee),cardNet=float(net),netProfit=float(net-cost))
+            terms=f"{s['cardBrand']} • {n}x • total R$ {gross:.2f} (parcela média R$ {cent(gross/n):.2f})."
+        else:raise HTTPException(409,'Forma de pagamento inválida.')
+        patch={'price':float(price),'cost':float(cost),'paymentTerms':terms}
+        if s.get('customerPricing'):patch['customerTotal']=float(breakdown.get('cardGross',price))
+        s.update(patch,fortlevReference=data.get('fortlevReference') or s.get('fortlevReference',''),discountPct=float(pct),discount=float(base-price),labor=float(labor),expenses=float(infra+engineering+logistics+tax_value+commission_value),marginPct=rules.marginPct,costBreakdown=breakdown)
+        record=json.loads(p.body);record.update(patch);p.body=json.dumps(record,ensure_ascii=False);p.updated=utc();d.get(Snapshot,p.id).body=json.dumps(s,ensure_ascii=False)
+        invalidate_edited_document(d,p)
+        data['priceAfter']=float(price)
+    @app.post('/api/v17/quotes/{rid}/discount')
+    def direct_discount(rid:str,b:DirectDiscount,c=Depends(ctx)):
+        d,u,_=c;role(u,{'owner','admin'})
+        p,s=safe_quote(d,u,rid,for_update=True);ensure_editable(d,p);ensure_no_pending_discount(d,p)
+        if s.get('commercialVersion')!=2 or not s.get('costBreakdown',{}).get('basePrice'):
+            raise HTTPException(409,'Edite a proposta no construtor comercial atual antes de aplicar desconto.')
+        if float(s.get('discountPct',0))==b.percent:return g['sv351_public_record']('proposals',serial(p),u)
+        data={'percent':b.percent,'basePrice':s['costBreakdown']['basePrice'],'priceBefore':s['price']}
+        apply_quote_discount(d,u,p,s,data,allow_shared=True)
+        audit(d,u,u.org_id,'quote.discount',{'id':p.id,'percent':b.percent});d.commit()
+        return g['sv351_public_record']('proposals',serial(p),u)
     @app.post('/api/v17/discount-requests/{request_id}/decision')
     def decide_discount(request_id:str,b:DiscountDecision,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin'})
@@ -789,43 +865,7 @@ def install(app,g):
         if x.state!='pending':raise HTTPException(409,'Solicitação já analisada.')
         p,s=safe_quote(d,u,x.proposal_id);ensure_editable(d,p)
         data=json.loads(x.body);a=d.get(Activity,p.id)
-        if b.approve:
-            if a and (a.shared or a.delivered):raise HTTPException(409,'Proposta já compartilhada. Solicite uma revisão.')
-            rules=g['v236_quote_rules'](d,u.org_id);commission=g['v23_prefs'](d,u.org_id).commissionPct
-            D=lambda v:Decimal(str(v))
-            pct=D(data['percent']);total=D(s['equipmentTotal']);service_only=s.get('proposalType')=='services';service_total=cent(s.get('serviceTotal',0));infra=cent(total*D(rules.infraPct)/100);engineering=cent(0 if service_only else rules.engineeringCost);logistics=cent(0 if service_only else rules.logisticsCost);labor=cent(0) if service_only else labor_cost(rules,s.get('panels',0),s.get('roofType',''));direct=total+infra+engineering+logistics+labor
-            tax=D(rules.taxPct)/100;com=D(commission)/100;margin=D(rules.marginPct)/100
-            if tax+com+margin>=1 or pct>D(rules.maxDiscountPct):raise HTTPException(409,'Regras comerciais alteradas. Crie uma nova proposta.')
-            base=cent((direct-(total*tax if rules.taxBase=='service' else 0))/(1-tax-com-margin))+service_total
-            if base!=cent(data['basePrice']) or cent(s['price'])!=cent(data['priceBefore']):raise HTTPException(409,'Preço alterado. Solicite novamente.')
-            price=cent(base*(1-pct/100));tax_value=cent(max(Decimal(0),price-total if rules.taxBase=='service' else price)*tax);commission_value=cent(price*com);cost=direct+tax_value+commission_value
-            breakdown={'material':float(total),'infrastructure':float(infra),'engineering':float(engineering),'logistics':float(logistics),'tax':float(tax_value),'commission':float(commission_value),'basePrice':float(base),'netProfit':float(price-cost),'taxBase':rules.taxBase}
-            mode=s.get('pricingMode')
-            if mode=='cash':terms=f'À vista: R$ {price:.2f} (desconto {pct:g}%).'
-            elif mode=='finance' and s.get('deferredFinance'):
-                if s.get('financeSurchargeApplied'):
-                    commercial_price=price
-                    price=price+cent(max(Decimal(0),price-total)*Decimal(str(s.get('financeRatePct',rules.financeServicePct)))/100)
-                    breakdown.update(financeBasePrice=float(commercial_price),financeSurcharge=float(price-commercial_price))
-                elif not s.get('financePending'):price=commercial_customer_price(price,total,rules,'finance')
-                breakdown['netProfit']=float(price-cost)
-                terms=f'Financiamento: R$ {price:.2f}. Sujeito à análise e aprovação da instituição financeira.'
-            elif mode=='finance':
-                entry=float(s['entry']);rate=float(s['bankRate'])/100;n=int(s['bankMonths'])
-                if entry>=float(price):raise HTTPException(422,'Entrada maior que o preço com desconto.')
-                principal=float(price)-entry;part=principal/n if not rate else principal*rate/(1-(1+rate)**(-n))
-                terms=f"{s['bank']} • Entrada R$ {entry:.2f} + {n}x de R$ {cent(part):.2f} • taxa {s['bankRate']:g}% a.m. • total R$ {cent(entry+part*n):.2f}. Estimativa Price sem CET, IOF e tarifas, sujeita à aprovação."
-            elif mode=='card':
-                n=int(s['cardMonths']);rate=D(rules.cardRates[s['cardBrand']][n-1])/100;gross=cent(price/(1-rate));fee=cent(gross*rate);net=gross-fee
-                breakdown.update(cardGross=float(gross),cardFee=float(fee),cardNet=float(net),netProfit=float(net-cost))
-                terms=f"{s['cardBrand']} • {n}x • total R$ {gross:.2f} (parcela média R$ {cent(gross/n):.2f})."
-            else:raise HTTPException(409,'Forma de pagamento inválida.')
-            patch={'price':float(price),'cost':float(cost),'paymentTerms':terms}
-            if s.get('customerPricing'):patch['customerTotal']=float(breakdown.get('cardGross',price))
-            s.update(patch,fortlevReference=data.get('fortlevReference') or s.get('fortlevReference',''),discountPct=float(pct),discount=float(base-price),labor=float(labor),expenses=float(infra+engineering+logistics+tax_value+commission_value),marginPct=rules.marginPct,costBreakdown=breakdown)
-            record=json.loads(p.body);record.update(patch);p.body=json.dumps(record,ensure_ascii=False);p.updated=utc();d.get(Snapshot,p.id).body=json.dumps(s,ensure_ascii=False)
-            revoke_links(d,u.org_id,p.id)
-            data['priceAfter']=float(price)
+        if b.approve:apply_quote_discount(d,u,p,s,data)
         x.state='approved' if b.approve else 'rejected';data.update(decidedBy=u.id,decidedByName=u.name,decidedAt=utc().isoformat()+'Z',decisionReason=b.reason.strip())
         x.body=json.dumps(data,ensure_ascii=False);audit(d,u,u.org_id,'discount.decision',{'id':x.id,'status':x.state});d.commit();return discount_json(x)
     @app.post('/api/v17/price-preview')
