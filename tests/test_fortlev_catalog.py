@@ -988,3 +988,28 @@ def test_v429_external_kit_without_fortlev_credentials(monkeypatch):
     snap=c.get("/api/v17/quotes/"+saved.json()["id"]).json()
     assert snap["items"][0]["externalKit"] and snap["items"][0]["supplier"]=="Fornecedor externo"
     assert snap["equipmentTotal"]==3960
+    # Once saved, the quote is independent of the temporary supplier candidate.
+    import server
+    with server.SessionLocal() as d:
+        table=server.Base.metadata.tables['fortlev_quote_candidate']
+        d.execute(table.delete().where(table.c.id==kit['id']));d.commit()
+    rid=saved.json()['id']
+    changed=c.post('/api/v17/quotes',json={**q,'revisesId':rid,'requestId':'v449-edit-manual-kit-0001','manualKwp':3.5,'manualGeneration':490,'manualPrice':9999})
+    assert changed.status_code==201,changed.text
+    assert changed.json()['id']==rid and changed.json()['kwp']==3.5 and changed.json()['estimatedGeneration']==490 and changed.json()['price']==9999
+    assert len(c.get('/api/r/proposals').json())==1
+    snap=c.get('/api/v17/quotes/'+rid).json()
+    assert snap['items'][0]['kitComponents'][0]['quantity']==8
+    reopened=c.post('/api/fortlev/custom-kit',json={**request,'proposalId':rid,'originalId':kit['id']})
+    assert reopened.status_code==200,reopened.text
+    discounted=c.post('/api/v17/quotes/'+rid+'/discount',json={'percent':5})
+    assert discounted.status_code==200,discounted.text
+    assert discounted.json()['id']==rid and discounted.json()['price']==9499.05
+    assert len(c.get('/api/r/proposals').json())==1
+    from pypdf import PdfReader
+    from io import BytesIO
+    pdf=c.get('/api/proposals/'+rid+'/pdf')
+    assert pdf.status_code==200,pdf.text
+    text=' '.join(p.extract_text() for p in PdfReader(BytesIO(pdf.content)).pages)
+    assert '3,50 kWp' in text and '490 kWh' in text
+
