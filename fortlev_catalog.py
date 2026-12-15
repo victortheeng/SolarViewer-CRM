@@ -476,6 +476,7 @@ class CustomKitLine(BaseModel):
     power:float|None=Field(default=None,gt=0,le=1000000)
 
 class CustomKitRequest(BaseModel):
+    proposalId:str|None=Field(default=None,max_length=80)
     originalId:str=Field(default='',max_length=150)
     external:bool=False
     selection:KitRequest
@@ -784,9 +785,11 @@ def install(app,g):
         if selection.system!="On-grid":raise HTTPException(422,"Montagem personalizada disponível para sistemas on-grid.")
         original={}
         if body.originalId:
-            row=d.get(Candidate,body.originalId)
-            if not row or row.org_id!=u.org_id:raise HTTPException(404,"Kit original não encontrado.")
-            original=json.loads(row.body)
+            if body.proposalId:original=g['sv449_saved_kit'](d,u,body.proposalId,body.originalId) or {}
+            if not original:
+                row=d.get(Candidate,body.originalId)
+                if not row or row.org_id!=u.org_id:raise HTTPException(404,"Kit original não encontrado.")
+                original=json.loads(row.body)
         external=body.external or bool(original.get('externalKit'))
         if not privileged and external!=bool(original.get('externalKit')):raise HTTPException(403,'Origem do kit não pode ser alterada.')
         products,a,center=([],None,None) if external else custom_catalog(d,u,selection.city)
@@ -821,14 +824,14 @@ def install(app,g):
             if p is None:
                 # An original, still-valid line can be retained/reduced even when
                 # it is omitted from the component listing. Never invent a price.
-                if not old or line.quantity>old.get('quantity',0) or original.get('expiresAt',0)<time.time() or original.get('selection',{}).get('city')!=selection.city:raise HTTPException(422,"Equipamento não localizado no catálogo: "+str(old.get('name') or line.id))
+                if not old or line.quantity>old.get('quantity',0) or (not original.get('savedKit') and original.get('expiresAt',0)<time.time()) or original.get('selection',{}).get('city')!=selection.city:raise HTTPException(422,"Equipamento não localizado no catálogo: "+str(old.get('name') or line.id))
                 p={**old,"price":old.get("unitPrice"),"stock":None,"regionalConfirmed":False}
                 stock_verified=False
             if p.get('active') is False:raise HTTPException(422,"Equipamento inativo: "+p['name'])
             stock=p.get('stock')
             if stock is not None and line.quantity>stock:raise HTTPException(422,"Estoque insuficiente: "+p['name'])
             if stock is None:
-                if line.quantity>old.get('quantity',0) or original.get('expiresAt',0)<time.time() or original.get('selection',{}).get('city')!=selection.city:raise HTTPException(422,"Estoque não confirmado para a quantidade de "+p['name'])
+                if line.quantity>old.get('quantity',0) or (not original.get('savedKit') and original.get('expiresAt',0)<time.time()) or original.get('selection',{}).get('city')!=selection.city:raise HTTPException(422,"Estoque não confirmado para a quantidade de "+p['name'])
                 stock_verified=False
             catalog_price=p.get('price')
             price=line.overridePrice if line.overridePrice is not None else (old.get('unitPrice') if old.get('priceSource')=='override' else catalog_price)
