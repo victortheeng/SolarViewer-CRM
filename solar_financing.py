@@ -84,6 +84,10 @@ def install(app,g):
         data=Column(LargeBinary,nullable=False)
         variables=Column(Text,nullable=False)
     Base.metadata.create_all(g['engine'])
+    def active_case(d,oid,pid):
+        row=d.get(Case,pid)
+        return bool(row and row.org_id==oid and json.loads(row.body).get('status') in ('Em análise','Aprovado'))
+    g['sv449_active_solar_case']=active_case
     def cipher():
         f=g.get('FERNET')
         if not f:raise HTTPException(503,'Configure a criptografia do CRM para armazenar CPFs.')
