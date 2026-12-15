@@ -133,6 +133,7 @@ class DiscountDecision(BaseModel):
     approve:bool
     reason:str=Field(default='',max_length=500)
 class PricePreview(BaseModel):
+    proposalId:str|None=Field(default=None,max_length=80)
     items:list[Item]=Field(default_factory=list,max_length=30)
     services:list[ServiceLine]=Field(default_factory=list,max_length=30)
     roofType:str=Field(default='',pattern='^(|Fibrocimento|Cerâmico|Metálico|Laje|Solo|Outro)$')
@@ -587,8 +588,10 @@ def install(app,g):
                 raise HTTPException(422,'Proposta solar avulsa requer destinatário e um kit oficial, sem vínculo com lead.')
         if u.role not in ('owner','admin') and any(not i.equipmentId.startswith('ftk-') for i in body.items):raise HTTPException(403,'Montagem manual de kits exclusiva do proprietário e administrador.')
         services=service_lines(policy,body.services);service_only=not body.items and bool(services)
-        if not body.items and not services:raise HTTPException(422,'Selecione equipamentos ou serviços.')
-        if not service_only and body.kwp<=0:raise HTTPException(422,'Informe a potência do sistema.')
+        manual=any(v is not None for v in (body.manualKwp,body.manualGeneration,body.manualPrice))
+        manual_without_kit=not body.items and not services and body.manualKwp is not None and body.manualPrice is not None
+        if not body.items and not services and not manual_without_kit:raise HTTPException(422,'Selecione equipamentos ou informe potência e valor da proposta manual.')
+        if not service_only and body.kwp<=0 and body.manualKwp is None:raise HTTPException(422,'Informe a potência do sistema.')
         if services and body.commercialVersion!=2:raise HTTPException(422,'Use o construtor comercial atual para serviços.')
         if service_only:body.kwp=body.consumption=0;body.installationArea=None
         service_total=sum((cent(x['total']) for x in services),Decimal(0))
@@ -623,6 +626,7 @@ def install(app,g):
         edit_row=None;old=None
         if body.revisesId:
             edit_row,old=safe_quote(d,u,body.revisesId,for_update=True);ensure_editable(d,edit_row)
+            if u.role not in {'owner','admin'} and any(old.get(k) is not None for k in ('manualKwp','manualGeneration','manualPrice')):raise HTTPException(403,'Proposta com valores manuais: edição exclusiva do proprietário e gerente.')
             if old.get('externalService') or old['leadId']!=body.leadId:raise HTTPException(422,'A edição deve manter o cliente original.')
             ensure_no_pending_discount(d,edit_row)
             ensure_quote_finance_editable(d,edit_row)
@@ -678,12 +682,11 @@ def install(app,g):
         if fortlev_power is not None and not custom_kit:
             body.fortlevReference=fortlev_reference or body.fortlevReference.strip()
         else:body.fortlevReference=''
-        manual=any(v is not None for v in (body.manualKwp,body.manualGeneration,body.manualPrice))
         if manual and (u.role not in {'owner','admin'} or service_only or body.standalone or body.commercialVersion!=2 or not (custom_kit or fortlev_power is None)):
             raise HTTPException(403,'Valores manuais são exclusivos de propostas personalizadas do proprietário e gerente.')
         breakdown={}
         if body.commercialVersion==2:
-            if (not service_only and (not body.phases or not body.roofType)) or (not body.pricingMode and not body.standalone):raise HTTPException(422,'Complete dimensionamento e pagamento.')
+            if (not service_only and not manual_without_kit and (not body.phases or not body.roofType)) or (not body.pricingMode and not body.standalone):raise HTTPException(422,'Complete dimensionamento e pagamento.')
             rules=g['v236_quote_rules'](d,u.org_id);commission=g['v23_prefs'](d,u.org_id).commissionPct
             if body.discountPct>rules.maxDiscountPct and u.role not in {'owner','admin'}:raise HTTPException(403,'Desconto acima do teto da direção.')
             D=lambda x:Decimal(str(x))
@@ -703,7 +706,7 @@ def install(app,g):
             if not service_only and not manual and not custom_kit and body.sizingMode=='kwh' and ((fortlev_power or 0)+float(watts/1000))*80/.62+1e-8<body.consumption:
                 raise HTTPException(422,'Geração estimada abaixo do consumo solicitado. Selecione mais placas ou um kit maior.')
             if panels:body.installationArea=estimate_area(panels)
-            if body.sizingMode=='kwp':body.consumption=estimate_generation(body.kwp)
+            if body.sizingMode=='kwp':body.consumption=body.manualGeneration if body.manualGeneration is not None else estimate_generation(body.kwp)
             breakdown={'material':float(total),'infrastructure':float(infra),'engineering':float(engineering),'logistics':float(logistics),'tax':float(tax_value),'commission':float(commission_value),'basePrice':float(base),'netProfit':float(price-cost),'taxBase':rules.taxBase}
             if body.standalone and not body.pricingMode:body.paymentTerms=''
             elif body.pricingMode=='cash':body.paymentTerms=f'À vista: R$ {price:.2f} (desconto {body.discountPct:g}%).'
@@ -906,7 +909,8 @@ def install(app,g):
         for i in b.items:quantities[i.equipmentId]=quantities.get(i.equipmentId,0)+i.quantity
         for rid,q in quantities.items():
             if rid.startswith('ftk-'):
-                item=g['fortlev_quote_item'](d,u.org_id,rid)
+                item=saved_kit(d,u,b.proposalId,rid) if b.proposalId else None
+                if item is None:item=g['fortlev_quote_item'](d,u.org_id,rid)
                 if item.get('customKit') and not item.get('components'):raise HTTPException(422,'Kit sem materiais.')
             elif rid.startswith('xls-'):item=g['sv272_excel_item'](d,u.org_id,rid)
             else:item=serial(get(d,u.org_id,'equipment',rid))
