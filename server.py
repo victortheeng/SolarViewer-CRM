@@ -613,10 +613,13 @@ def list_records(kind:str,q:str='',limit:int=500,offset:int=0,leadFilter:str='',
     if kind=='proposals':
         # Fast path: paginate before decoding bodies and resolving customer names.
         # Keep the same status grouping, stable ordering and ORM tenant/role scope.
+        from sqlalchemy import case, cast
+        from sqlalchemy.dialects.postgresql import JSONB
+        hidden=(func.jsonb_extract_path_text(cast(Record.body,JSONB),'commercialHidden')
+                if d.get_bind().dialect.name=='postgresql' else func.json_extract(Record.body,'$.commercialHidden'))
+        stmt=stmt.where(func.coalesce(hidden,'')!='yes')
         paged=not q and not proposalFilter
         if paged:
-            from sqlalchemy import case, cast
-            from sqlalchemy.dialects.postgresql import JSONB
             status=(func.jsonb_extract_path_text(cast(Record.body,JSONB),'status')
                     if d.get_bind().dialect.name=='postgresql' else func.json_extract(Record.body,'$.status'))
             closed=case((status.in_(('Aprovada','Vendida','Recusada','Cancelada')),1),else_=0)

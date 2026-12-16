@@ -858,3 +858,11 @@ html #modal .modal-box:has(.sv449-detail)>.modal-body{padding:12px 18px}
 #modal .sv449-detail .v17-actions{gap:5px}
 #modal .sv449-detail .v17-actions .btn{min-height:32px;padding:5px 9px;font-size:12px}
 @media(max-width:740px){#modal .sv449-detail{grid-template-columns:minmax(0,1fr)}#modal .sv449-detail .sv-qfin-grid{grid-template-columns:repeat(2,minmax(0,1fr))}html #modal .modal-box:has(.sv449-detail)>.modal-body{padding:10px}}
+
+/* V451 — independent stacks avoid gaps between unequal-height cards. */
+#modal .sv449-detail>.sv451-detail-columns{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:start}
+#modal .sv451-detail-col{display:flex;flex-direction:column;gap:7px;min-width:0}
+#modal .sv451-detail-col>.v238-section{margin:0;min-width:0}
+#modal .sv451-quick-actions:not(:has(button)){display:none}
+#modal .sv451-detail-col [data-sv299-custom]:empty{display:none}
+@media(max-width:740px){#modal .sv449-detail>.sv451-detail-columns{grid-template-columns:minmax(0,1fr)}}

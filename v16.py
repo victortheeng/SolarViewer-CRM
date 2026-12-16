@@ -431,8 +431,15 @@ def install(app,g,admin_context):
     def restore(rid:str,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin'});t=d.get(Trash,rid)
         if not t or t.org_id!=u.org_id:raise HTTPException(404,'Registro não encontrado')
-        g['write_kind'](t.kind,u);g['validate_links'](d,u,t.kind,json.loads(t.body))
-        if d.get(Record,rid):raise HTTPException(409,'Registro já existente')
+        g['write_kind'](t.kind,u)
+        existing=d.get(Record,rid)
+        if existing and existing.org_id==u.org_id and existing.kind==t.kind=='proposals':
+            data=json.loads(existing.body)
+            if data.get('commercialHidden')=='yes':
+                data.pop('commercialHidden');existing.body=json.dumps(data,ensure_ascii=False)
+                existing.updated=utc();d.delete(t);d.commit();return {'ok':True}
+        g['validate_links'](d,u,t.kind,json.loads(t.body))
+        if existing:raise HTTPException(409,'Registro já existente')
         d.add(Record(id=t.id,org_id=u.org_id,kind=t.kind,body=t.body,created=t.created));d.delete(t);d.commit();return {'ok':True}
     @app.get('/api/v16/chats')
     def chats(c=Depends(ctx)):

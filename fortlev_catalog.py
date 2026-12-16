@@ -160,7 +160,7 @@ def parse_catalog(raw):
 KIT_SEARCH_SECONDS=22.0
 KIT_PROBE_SECONDS=6.0
 KIT_COMPARISON_WORKERS=4
-KIT_RECENT_SECONDS=45
+KIT_RECENT_SECONDS=120
 KIT_DEADLINE=ContextVar("fortlev_kit_deadline",default=None)
 
 def remaining_kit_time():
@@ -1024,7 +1024,10 @@ def install(app,g):
                         return
                     try:yield target,surface,query_one(target,surface),None
                     except HTTPException as exc:yield target,surface,[],exc
-        for target,s,raw_orders,error in search_results():
+        fast_auto=body.comparison and body.reuseRecent and not (body.panelCount or body.moduleQuery or body.inverterQuery)
+        early_partial=False
+        searches=search_results()
+        for target,s,raw_orders,error in searches:
             if isinstance(error,SurfaceRejected):
                 if not group:
                     if not body.comparison:raise error
@@ -1070,6 +1073,14 @@ def install(app,g):
             if valid:
                 batches.extend((p,s,target) for p in valid)
                 if not body.comparison:break
+                if fast_auto:
+                    signatures={(round(p['power'],3),tuple(sorted((c['id'],c['quantity']) for c in p['components']))) for p,_,_ in batches}
+                    # The automatic first view needs six valid distinct kits, not every
+                    # slower alternative. Explicit refresh still explores all variants.
+                    if len(signatures)>=6:
+                        early_partial=True
+                        break
+        searches.close()
         if body.comparison and not batches and failures:raise failures[0]
         if not batches and rejected and group:
             logging.getLogger("fortlev").warning("Fortlev grouped roof yielded no compatible kit: group=%s",group)
@@ -1102,7 +1113,7 @@ def install(app,g):
                 signature=(round(p['power'],3),tuple(sorted(quantities.items())))
                 previous=unique.get(signature)
                 if previous is None or p['salePrice']<previous['salePrice']:
-                    p['comparisonPartial']=bool(failures)
+                    p['comparisonPartial']=bool(failures) or early_partial
                     unique[signature]=p
             else:result.append(p)
         if body.comparison:result=list(unique.values())

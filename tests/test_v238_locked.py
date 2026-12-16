@@ -32,3 +32,24 @@ def test_locked_proposal_and_public_pdf():
     assert c.get(public,headers=headers).content==pdf.content
     assert c.delete(url+'/share').status_code==200
     assert c.get(public,headers=headers).status_code==401
+
+
+def test_sold_proposal_can_be_removed_from_commercial_list_and_restored():
+    c,_,_=account();other,_,_=account()
+    lead=record(c,'leads',{'name':'Cliente'})
+    eq=record(c,'equipment',{'name':'Painel','price':500,'stock':20})
+    r=c.post('/api/v17/quotes',json={'leadId':lead,'kwp':5.5,'items':[{'equipmentId':eq,'quantity':10}],'pricingMode':'cash','phases':'Monofásico 220 V','roofType':'Laje'})
+    assert r.status_code==201,r.text
+    rid=r.json()['id'];base='/api/v23/proposals/'+rid
+    assert c.post(base+'/remove-sold',json={}).status_code==409
+    sale=c.post(base+'/sold',json={});assert sale.status_code==200,sale.text
+    assert other.post(base+'/remove-sold',json={}).status_code==404
+    assert c.post(base+'/remove-sold',json={}).status_code==200
+    assert c.post(base+'/remove-sold',json={}).status_code==200
+    assert rid not in [x['id'] for x in c.get('/api/r/proposals').json()]
+    assert rid not in [x['id'] for x in c.get('/api/r/proposals?proposalFilter=sold').json()]
+    assert c.get('/api/v17/quotes/'+rid).json()['locked']
+    assert c.post(base+'/sold',json={}).json()==sale.json()
+    assert rid in [x['id'] for x in c.get('/api/v16/trash').json()]
+    restored=c.post('/api/v16/trash/'+rid,json={});assert restored.status_code==200,restored.text
+    assert rid in [x['id'] for x in c.get('/api/r/proposals?proposalFilter=sold').json()]

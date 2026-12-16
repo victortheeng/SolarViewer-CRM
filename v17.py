@@ -340,6 +340,7 @@ def install(app,g):
         windows={w.id:w for w in d.scalars(select(ValidityWindow).where(ValidityWindow.org_id==u.org_id))}
         acts={a.id:a for a in d.scalars(select(Activity).where(Activity.org_id==u.org_id))}
         for p in d.scalars(select(Record).where(Record.org_id==u.org_id,Record.kind=="proposals").order_by(Record.updated.desc()).limit(1500)):
+            if json.loads(p.body).get('commercialHidden')=='yes':continue
             out.append({**quote_stats(p,acts.get(p.id),timing,windows.get(p.id)),"sold":is_sold(d,p),"locked":locked(d,p),"status":json.loads(p.body).get("status")})
         return out
     def proposal_summary(d,oid):
@@ -349,6 +350,7 @@ def install(app,g):
         rows=select(Record,Activity,Handoff.id).outerjoin(Activity,(Activity.id==Record.id)&(Activity.org_id==oid)).outerjoin(Handoff,(Handoff.id==Record.id)&(Handoff.org_id==oid)).where(Record.org_id==oid,Record.kind=='proposals').execution_options(yield_per=250)
         for p,a,handoff_id in d.execute(rows):
             data=json.loads(p.body);status=data.get('status')
+            if data.get('commercialHidden')=='yes':continue
             total+=1
             is_sold=bool(handoff_id or status=='Vendida')
             sold+=is_sold
@@ -362,7 +364,9 @@ def install(app,g):
         rows=select(Record,Activity,Handoff.id).outerjoin(Activity,(Activity.id==Record.id)&(Activity.org_id==oid)).outerjoin(Handoff,(Handoff.id==Record.id)&(Handoff.org_id==oid)).where(Record.org_id==oid,Record.kind=='proposals')
         result=set()
         for p,a,handoff_id in d.execute(rows):
-            status=json.loads(p.body).get('status')
+            data=json.loads(p.body)
+            if data.get('commercialHidden')=='yes':continue
+            status=data.get('status')
             sold=bool(handoff_id or status=='Vendida')
             expired=not sold and status not in ('Aprovada','Recusada','Cancelada') and (a.expires if a else p.created+timedelta(days=10))<=now
             if {'sent':bool(a and a.delivered),'viewed':bool(a and a.views),'expired':expired,'sold':sold,'completed':bool(sold or expired or status in ('Aprovada','Recusada','Cancelada','Concluída','Concluído') or json.loads(p.body).get('externalService')),'services':bool(json.loads(p.body).get('externalService'))}.get(kind):result.add(p.id)
@@ -1035,6 +1039,17 @@ def install(app,g):
         lead.body=json.dumps(ld,ensure_ascii=False);lead.updated=utc()
         result=complete_handoff(d,u,p,s);d.commit()
         return {'ok':True} if u.role=='seller' else result
+    @app.post('/api/v23/proposals/{rid}/remove-sold')
+    def remove_sold(rid:str,c=Depends(ctx)):
+        d,u,_=c;role(u,{'owner','admin'});g['write_kind']('proposals',u)
+        p=get(d,u.org_id,'proposals',rid,for_update=True)
+        if not is_sold(d,p):raise HTTPException(409,'Use a exclusão normal para propostas não vendidas.')
+        data=json.loads(p.body)
+        if data.get('commercialHidden')=='yes':return {'ok':True}
+        # Preserve the original proposal ID and all handoff/financial references.
+        d.add(g['TrashV16'](id=p.id,org_id=u.org_id,kind='proposals',body=p.body,created=p.created))
+        data['commercialHidden']='yes';p.body=json.dumps(data,ensure_ascii=False);p.updated=utc()
+        audit(d,u,u.org_id,'quote.remove_sold',{'id':rid});d.commit();return {'ok':True}
     @app.post('/api/v17/quotes/{rid}/share')
     def share(rid:str,body:ShareDocument|None=None,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager','seller'});p,s=safe_quote(d,u,rid)
