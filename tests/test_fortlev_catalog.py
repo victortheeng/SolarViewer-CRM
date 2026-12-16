@@ -1041,3 +1041,30 @@ def test_v449_own_kit_manual_values_and_low_generation_do_not_block():
     assert pdf.status_code==200,pdf.text
     txt=' '.join(p.extract_text() for p in PdfReader(BytesIO(pdf.content)).pages)
     assert '1,46 kWp' in txt and '188 kWh' in txt and 'Modelo personalizado ABC' in txt and 'Inversor escolhido XYZ' in txt
+
+
+def test_v449_reuses_recent_supplier_queries_but_explicit_refresh_is_live(monkeypatch):
+    from helpers_v5 import test_account as account
+    from fortlev_catalog import PartnerAPI
+    c,oid,_=account()
+    monkeypatch.setenv('FORTLEV_ORG_ID',oid)
+    monkeypatch.setenv('FORTLEV_USERNAME','fake')
+    monkeypatch.setenv('FORTLEV_PASSWORD','fake')
+    calls=[]
+    monkeypatch.setattr(PartnerAPI,'pages',lambda *args,**kwargs:[])
+    def candidates(self,power,phase,voltage,city,surface,**kwargs):
+        calls.append((power,phase,voltage,city,surface,kwargs.get('consume')))
+        return [{'final_price':8000,'pv_kits':[{'power':4.96,'pv_kit_components':[{'component':{'id':'mod','name':'Painel 620 Wp','family':'module','tech_data':{'stc':{'p_max':620}}},'quantity':8},{'component':{'id':'inv','name':'Inversor 5 kW','family':'inverter','tech_data':{'output':{'nominal_power':5000,'ac_phases':[phase],'ac_nominal_voltages':[int(voltage)]}}},'quantity':1}]}]}]
+    monkeypatch.setattr(PartnerAPI,'candidates',candidates)
+    body={'power':4.96,'phase':1,'voltage':'220','system':'On-grid','comparison':True,'reuseRecent':True}
+    a=c.post('/api/fortlev/kits',json=body);assert a.status_code==200,a.text
+    assert a.json() and calls
+    count=len(calls)
+    b=c.post('/api/fortlev/kits',json=body);assert b.status_code==200,b.text
+    assert len(calls)==count
+    assert a.json()[0]['price']==b.json()[0]['price']
+    assert a.json()[0]['id']!=b.json()[0]['id']
+    d=c.post('/api/fortlev/kits',json={**body,'reuseRecent':False});assert d.status_code==200,d.text
+    assert len(calls)==2*count
+    e=c.post('/api/fortlev/kits',json={**body,'voltage':'127'});assert e.status_code==200,e.text
+    assert len(calls)>2*count
