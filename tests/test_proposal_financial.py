@@ -69,3 +69,19 @@ def test_manual_sizing_reuses_initial_values_and_automatic_price():
         assert q['kwp']==6.2 and q['consumption']==800 and q['estimatedGeneration']==800
         assert proposal_technical_values(q,q)==(6.2,800)
         assert q.get('manualPrice') is None and q['price']==q['costBreakdown']['basePrice']>0
+
+
+def test_kit_notice_distinguishes_no_match_from_timeout():
+    source=(Path(__file__).resolve().parents[1]/'static'/'app.js').read_text()
+    helper=source.split('function sv453KitNotice(')[1].split('\nfunction sv453ShowKitNotice')[0]
+    script="const assert=require('node:assert/strict');function sv453KitNotice("+helper+"""
+const mono=sv453KitNotice('Monofásico 220 V');
+assert.match(mono.title,/Nenhum kit/);
+assert.match(mono.text,/700 Wp/);
+assert.match(mono.text,/trifásico/);
+const timeout=sv453KitNotice('Monofásico 220 V','Tempo limite');
+assert.match(timeout.title,/Não foi possível confirmar/);
+assert.match(timeout.text,/Tempo limite/);
+assert.doesNotMatch(sv453KitNotice('Trifásico 220/380 V').text,/monofásico/);
+"""
+    subprocess.run(['node','-e',script],check=True)
