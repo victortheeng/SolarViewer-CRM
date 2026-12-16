@@ -91,6 +91,12 @@ def allowed_brand(item,excluded):
     return True
 def short_equipment(item):
     name=str(item.get('name') or '').strip()
+    if item.get('manualComponent'):
+        power=item.get('power')
+        if power and brand_category(item) in ('module','inverter','micro'):
+            value=f'{float(power):g} Wp' if brand_category(item)=='module' else f'{float(power)/1000:g} kW'
+            return f'{name} · {value}'
+        return name
     kind=norm(item.get('kind'))
     if not name:return str(item.get('kind') or 'Equipamento')
     module=kind in ('modulo','painel','modulo fotovoltaico') or bool(re.match(r'(?i)^(m[oó]dulo|painel)\b',name))
@@ -117,7 +123,7 @@ def equipment_rows(items):
     rows=[]
     for i in items:
         if i.get('kitComponents'):
-            rows.extend({**c,'quantity':c.get('quantity',0)*i.get('quantity',1)} for c in i['kitComponents'] if norm(c.get('kind')) in ('modulo','inversor','bateria'))
+            rows.extend({**c,'quantity':c.get('quantity',0)*i.get('quantity',1),'manualComponent':bool(i.get('externalKit'))} for c in i['kitComponents'] if i.get('externalKit') or norm(c.get('kind')) in ('modulo','inversor','microinversor','bateria'))
         else:rows.append(i)
     return rows
 class ServiceOption(BaseModel):
