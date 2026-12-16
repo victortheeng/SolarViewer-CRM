@@ -105,6 +105,7 @@ def proposal_document(brand,company,p,client,snapshot,rid,day,demo=False,valid_u
         else:
             for k,v in [('Módulos',p.get('moduleModel')),('Quantidade de módulos',p.get('panels')),('Inversor',p.get('inverter'))]:
                 if v:story.append(table([[para(k,9,muted),para(v,10,dark,True)]],[width*.35,width*.65],[('LINEBELOW',(0,0),(-1,-1),.4,line)]))
+        if p.get('technicalReviewRequired'):story.append(para('Kit próprio informado pelo emissor. Dimensionamento e compatibilidade sujeitos à validação técnica antes da instalação.',8,muted))
         if brand.get('showIncluded',True):
             title('Itens inclusos');story.append(table([[para(brand.get('includedText') or 'Estrutura, materiais elétricos, projeto, homologação e instalação, conforme escopo contratado.',10)]],[width],[('BACKGROUND',(0,0),(-1,-1),tint),('TOPPADDING',(0,0),(-1,-1),10),('BOTTOMPADDING',(0,0),(-1,-1),10)],[8,8,8,8]))
     if snapshot.get('services'):
