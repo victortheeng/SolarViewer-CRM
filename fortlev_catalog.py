@@ -159,6 +159,8 @@ def parse_catalog(raw):
 # A single kit lookup must finish well before the reverse-proxy deadline.
 KIT_SEARCH_SECONDS=22.0
 KIT_PROBE_SECONDS=6.0
+KIT_COMPARISON_WORKERS=4
+KIT_RECENT_SECONDS=45
 KIT_DEADLINE=ContextVar("fortlev_kit_deadline",default=None)
 
 def remaining_kit_time():
@@ -174,7 +176,7 @@ def bounded_comparison(combinations,query,deadline):
     # Never wait for a slow secondary supplier query before returning finished
     # official orders. Pending jobs are cancelled; running I/O has its own
     # remaining deadline and does not touch the database.
-    pool=ThreadPoolExecutor(max_workers=3)
+    pool=ThreadPoolExecutor(max_workers=KIT_COMPARISON_WORKERS)
     pending={};todo=iter(combinations);exhausted=False
     def invoke(target,surface):
         token=KIT_DEADLINE.set(deadline)
@@ -182,7 +184,7 @@ def bounded_comparison(combinations,query,deadline):
         finally:KIT_DEADLINE.reset(token)
     def fill():
         nonlocal exhausted
-        while len(pending)<3 and not exhausted and time.monotonic()<deadline:
+        while len(pending)<KIT_COMPARISON_WORKERS and not exhausted and time.monotonic()<deadline:
             try:target,surface=next(todo)
             except StopIteration:exhausted=True;break
             pending[pool.submit(invoke,target,surface)]=(target,surface)
@@ -457,6 +459,7 @@ class KitRequest(BaseModel):
     surface:str=Field(default="",max_length=100)
     system:str=Field(pattern="^(On-grid|Híbrido|Off-grid)$")
     comparison:bool=False
+    reuseRecent:bool=False
     panelCount:int|None=Field(default=None,ge=1,le=1000)
     moduleQuery:str=Field(default='',max_length=200)
     inverterQuery:str=Field(default='',max_length=200)
@@ -497,7 +500,7 @@ def install(app,g):
         __tablename__="fortlev_quote_candidate"
         id=Column(String,primary_key=True);org_id=Column(String,index=True,nullable=False);body=Column(Text,nullable=False)
     g["Base"].metadata.create_all(g["engine"])
-    ctx=g["context"];Record=g["Record"];apis={};cache={};lock=Lock()
+    ctx=g["context"];Record=g["Record"];apis={};cache={};lock=Lock();recent_lock=Lock();recent_orders={}
     roles={"owner","admin","manager","seller"}
     def credentials(d,u):
         username=g["read_secret"](d,u.org_id,"fortlev_username")
@@ -519,6 +522,23 @@ def install(app,g):
             for key in list(cache):
                 if key.startswith(u.org_id+":"):cache.pop(key,None)
             return a
+    def recent_query(a,oid,target,phase,voltage,city,surface,consume,reuse):
+        # Reuse only recent successful raw responses from the same authenticated
+        # account and exact electrical parameters. Policy and price calculations
+        # are applied again on every request. Explicit refresh always calls upstream.
+        key=(oid,a,target,phase,voltage,city,surface,consume if target is None else None)
+        now=time.monotonic()
+        with recent_lock:
+            entry=recent_orders.get(key)
+            if reuse and entry and entry[0]>now:return entry[1]
+        result=query_kits(a,target,phase,voltage,city,surface,consume)
+        if result:
+            with recent_lock:
+                for k,(expires,_) in list(recent_orders.items()):
+                    if expires<=time.monotonic() or (k[0]==oid and k[1] is not a):recent_orders.pop(k,None)
+                if len(recent_orders)>=128:recent_orders.pop(next(iter(recent_orders)))
+                recent_orders[key]=(time.monotonic()+KIT_RECENT_SECONDS,result)
+        return result
     def remote(fn):
         try:return fn()
         except (httpx.HTTPError,ValueError,KeyError,TypeError):raise HTTPException(502,"Fortlev indisponível ou resposta inesperada. Verifique autorização e tente novamente.") from None
@@ -886,12 +906,25 @@ def install(app,g):
         a=client(d,u)
         policy=g['sv_proposal_policy'](d,u.org_id)
         if body.system!="On-grid":raise HTTPException(422,"O gerador Fortlev ainda não documenta seleção de híbrido/off-grid. Não será sugerido kit incompatível.")
-        city_id,city_center=resolve_city(a,u.org_id,body.city)
+        started=time.monotonic();oid=u.org_id
+        # City and roof metadata are independent network reads; overlap cold-cache latency.
+        if body.surface and body.city.strip() and body.comparison:
+            deadline=KIT_DEADLINE.get()
+            def fetch_surfaces():
+                token=KIT_DEADLINE.set(deadline)
+                try:return cached(oid+':surfaces',lambda:a.pages('/surface/'),3600)
+                finally:KIT_DEADLINE.reset(token)
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                surface_future=pool.submit(fetch_surfaces)
+                city_id,city_center=resolve_city(a,u.org_id,body.city)
+                rows=surface_future.result()
+        else:
+            city_id,city_center=resolve_city(a,u.org_id,body.city)
+            rows=cached(u.org_id+':surfaces',lambda:a.pages('/surface/'),3600) if body.surface else []
         selected_surface=None
         group=body.surface if body.surface in ROOF_GROUPS else None
         choices=[None]
         if body.surface:
-            rows=cached(u.org_id+":surfaces",lambda:a.pages("/surface/"),3600)
             center=region_center(a,u.org_id,city_id,city_center)
             choices=group_surfaces(rows,group,center) if group else [s for s in rows if ident(s)==body.surface and surface_available(s,center)]
             if not choices:raise HTTPException(422,"Não há estrutura deste tipo disponível no centro de distribuição da Fortlev.")
@@ -932,14 +965,22 @@ def install(app,g):
             # interactive search budget when the supplier catalog is slow.
             enrich_token=KIT_DEADLINE.set(min(KIT_DEADLINE.get(),time.monotonic()+4))
             try:
-                raw=cached(u.org_id+":brand-components",lambda:a.pages("/component/all"),600)
-                try:manufacturers={ident(m):m.get('name') for m in cached(u.org_id+":manufacturers",lambda:a.pages("/manufacturer/"),3600) if isinstance(m,dict)}
-                except HTTPException:manufacturers={}
-                for component in raw:
-                    if not isinstance(component,dict) or not ident(component):continue
-                    product=normalize_component(component,None,manufacturers)
-                    prior=catalog_specs.get(ident(component),{})
-                    catalog_specs[ident(component)]={**prior,**{k:v for k,v in product.items() if v not in (None,'',[],{})}}
+                def load_specs():
+                    deadline=KIT_DEADLINE.get()
+                    def load_manufacturers():
+                        token=KIT_DEADLINE.set(deadline)
+                        try:return {ident(m):m.get('name') for m in cached(oid+':manufacturers',lambda:a.pages('/manufacturer/'),3600) if isinstance(m,dict)}
+                        except HTTPException:return {}
+                        finally:KIT_DEADLINE.reset(token)
+                    with ThreadPoolExecutor(max_workers=1) as pool:
+                        future=pool.submit(load_manufacturers)
+                        raw=cached(u.org_id+':brand-components',lambda:a.pages('/component/all'),600)
+                        manufacturers=future.result()
+                    return {ident(c):normalize_component(c,None,manufacturers) for c in raw if isinstance(c,dict) and ident(c)}
+                specs=cached(u.org_id+':normalized-kit-specs',load_specs,300)
+                for cid,product in specs.items():
+                    prior=catalog_specs.get(cid,{})
+                    catalog_specs[cid]={**prior,**{k:v for k,v in product.items() if v not in (None,'',[],{})}}
             except HTTPException:
                 logging.getLogger("fortlev").warning("Fortlev component specs unavailable; using order metadata")
             finally:KIT_DEADLINE.reset(enrich_token)
@@ -966,8 +1007,9 @@ def install(app,g):
                     powers.add(round(w*body.panelCount/1000,3))
             targets=list(dict.fromkeys(sorted(powers,key=lambda x:abs(x-catalog_min/1000))[:6]+targets))
         catalog_images={cid:p['imageUrl'] for cid,p in catalog_specs.items() if p.get('imageUrl')}
-        batches=[];failures=[];raw_count=0
+        batches=[];failures=[];raw_count=0;org_id=u.org_id
         def query_one(target,surface):
+            if body.comparison:return recent_query(a,org_id,target,body.phase,body.voltage,city_id,ident(surface) or None,body.consume,body.reuseRecent)
             return query_kits(a,target,body.phase,body.voltage,city_id,ident(surface) or None,body.consume)
         def search_results():
             combinations=[(target,surface) for target in targets for surface in choices]
@@ -1020,13 +1062,13 @@ def install(app,g):
                 if not kit_meets_consumption(p,body.consume):rejected_as('consumption');continue
                 if body.comparison and not catalog_min-1e-6<=p['power']<=catalog_max+1e-6:rejected_as('catalog_size');continue
                 if body.power is not None and target!=body.power and p["power"]<body.power*1000 and not (body.comparison and body.consume is not None):rejected_as('power');continue
-                valid.append(order);accepted_watts.update(module_watts(p))
+                valid.append(p);accepted_watts.update(module_watts(p))
                 if kit_dc_screen(p,policy.maxOverloadPct)=='unknown':unknown_dc+=1
             if body.comparison:
                 logging.getLogger("fortlev").warning("Fortlev comparison: phase=%s voltage=%s target=%s consume=%s surface=%s raw=%d accepted=%d raw_wp=%s accepted_wp=%s rejected=%s",body.phase,body.voltage,target,body.consume,ident(s) or None,len(raw_orders),len(valid),sorted(raw_watts),sorted(accepted_watts),reasons)
                 logging.getLogger("fortlev").warning("Fortlev component diagnostics: target=%s raw_modules=%s blocked_modules=%s blocked_rules=%s accepted_unknown_dc=%d",target,sorted(raw_modules)[:30],sorted(blocked_modules)[:30],sorted(blocked_rules)[:30],unknown_dc)
             if valid:
-                batches.extend((order,s,target) for order in valid)
+                batches.extend((p,s,target) for p in valid)
                 if not body.comparison:break
         if body.comparison and not batches and failures:raise failures[0]
         if not batches and rejected and group:
@@ -1037,11 +1079,8 @@ def install(app,g):
         rules=g['v236_quote_rules'](d,u.org_id) if body.comparison else None
         commission=g['v23_prefs'](d,u.org_id).commissionPct if body.comparison else 0
         roof=ROOF_GROUPS[group][1] if group else body.roofType
-        for order,selected_surface,effective_power in sorted(batches,key=lambda row:numeric(row[0].get('final_price'),True) or float('inf')):
+        for p,selected_surface,effective_power in sorted(batches,key=lambda row:row[0]['price']):
             if not body.comparison and len(result)>=6:break
-            p=kit_candidate(order,catalog_images,catalog_specs)
-            if p is None or not allowed_brand(p,policy.excludedBrands) or not kit_electrical_compatible(p,body.phase,body.voltage,policy.maxOverloadPct) or (selected_surface and not surface_module_compatible(selected_surface,p)):continue
-            if not kit_meets_consumption(p,body.consume):continue
             p.update(id="ftk-"+uuid.uuid4().hex,expiresAt=time.time()+900,selection=body.model_dump(),requestedPower=body.power,queryPower=effective_power,alternativePower=effective_power!=body.power,surfaceName=selected_surface["name"] if selected_surface else None,resolvedSurface=ident(selected_surface) or None,roofGroup=group)
             p['dcSizingStatus']=kit_dc_screen(p,policy.maxOverloadPct)
             from proposal_policy import brand_category
@@ -1069,7 +1108,7 @@ def install(app,g):
         if body.comparison:result=list(unique.values())
         result.sort(key=lambda x:x['salePrice'] if body.comparison else x['price'])
         for p in result:d.add(Candidate(id=p["id"],org_id=u.org_id,body=json.dumps(p,ensure_ascii=False)))
-        d.commit();logging.getLogger("fortlev").warning("Fortlev kit generation: phase=%s requests=%d returned=%d normalized=%d incomplete=%d",body.phase,len(targets)*len(choices) if body.comparison else 1,raw_count,len(result),len(failures));return result if g['sv351_can_cost'](u) else g['sv351_redact'](result,True)
+        d.commit();logging.getLogger("fortlev").warning("Fortlev kit generation: phase=%s requests=%d returned=%d normalized=%d incomplete=%d",body.phase,len(targets)*len(choices) if body.comparison else 1,raw_count,len(result),len(failures));logging.getLogger('fortlev').info('Fortlev kit latency: %.3fs',time.monotonic()-started);return result if g['sv351_can_cost'](u) else g['sv351_redact'](result,True)
     @app.post("/api/fortlev/import-catalog")
     async def import_catalog(supplier:str=Form(...),file:UploadFile=File(...),c=Depends(ctx)):
         d,u,_=c;g["write_kind"]("equipment",u);g["write_kind"]("suppliers",u)
