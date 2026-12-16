@@ -579,7 +579,7 @@ def install(app,g):
     @app.post('/api/v17/quotes',status_code=201)
     def create(body:Quote,c=Depends(ctx)):
         d,u,_=c;role(u,{'owner','admin','manager','seller'})
-        from proposal_policy import allowed_brand,estimate_area,estimate_generation,short_equipment
+        from proposal_policy import allowed_brand,estimate_area,estimate_generation,short_equipment,brand_category
         policy=g['sv_proposal_policy'](d,u.org_id)
         body.sellerName=u.name
         if body.standalone:
@@ -634,7 +634,7 @@ def install(app,g):
             body.sellerName=old.get('sellerName') or u.name
         quantities={}
         for it in body.items:quantities[it.equipmentId]=quantities.get(it.equipmentId,0)+it.quantity
-        total=Decimal(0);items=[];panels=0;models=[];inverters=[];fortlev_power=None;fortlev_reference='';selected_components=[];custom_kit=False
+        total=Decimal(0);items=[];panels=0;models=[];inverters=[];fortlev_power=None;fortlev_reference='';selected_components=[];custom_kit=False;external_kit=False
         for rid,q in quantities.items():
             if rid.startswith('ftk-'):
                 if q!=1 or fortlev_power is not None:raise HTTPException(422,'Selecione apenas um kit Fortlev por proposta.')
@@ -643,19 +643,19 @@ def install(app,g):
                 if x.get('customKit'):
                     if body.standalone:raise HTTPException(403,'Proposta avulsa exige kit oficial.')
                     if len(quantities)!=1:raise HTTPException(422,'Edite os componentes no kit personalizado.')
-                    custom_kit=True
+                    custom_kit=True;external_kit=bool(x.get('externalKit'))
                 if not allowed_brand(x,policy.excludedBrands):raise HTTPException(422,'O kit contém marca não autorizada pela empresa.')
                 selected=x['selection'];fortlev_reference=str(x.get('fortlevReference') or '');selected_components.extend(x['components'])
                 groups=__import__('fortlev_catalog').ROOF_GROUPS
-                if selected.get('surface') in groups and body.roofType!=groups[selected['surface']][1]:raise HTTPException(422,'Tipo de telhado alterado. Gere novamente o kit Fortlev.')
+                if not external_kit and selected.get('surface') in groups and body.roofType!=groups[selected['surface']][1]:raise HTTPException(422,'Tipo de telhado alterado. Gere novamente o kit Fortlev.')
                 phase={'Monofásico':1,'Bifásico':2,'Trifásico':3}.get(body.phases.split(' ')[0])
                 voltage=body.phases.split(' ')[-2].split('/')[-1] if ' V' in body.phases else ''
-                if selected['phase']!=phase or selected['voltage']!=voltage or selected['system']!=body.systemType or selected['city']!=body.deliveryCity.strip() or (selected.get('surface') or '')!=(body.fortlevSurface or '') or (not custom_kit and not (x.get('savedKit') and old and body.sizingMode==old.get('sizingMode') and (abs(body.consumption-old.get('consumption',0))<1e-6 if body.sizingMode=='kwh' else abs(body.kwp-old.get('kwp',0))<1e-6)) and not __import__('fortlev_catalog').matches_sizing(selected,body.sizingMode,body.kwp,body.consumption)):
+                if not external_kit and (selected['phase']!=phase or selected['voltage']!=voltage or selected['system']!=body.systemType or selected['city']!=body.deliveryCity.strip() or (selected.get('surface') or '')!=(body.fortlevSurface or '') or (not custom_kit and not (x.get('savedKit') and old and body.sizingMode==old.get('sizingMode') and (abs(body.consumption-old.get('consumption',0))<1e-6 if body.sizingMode=='kwh' else abs(body.kwp-old.get('kwp',0))<1e-6)) and not __import__('fortlev_catalog').matches_sizing(selected,body.sizingMode,body.kwp,body.consumption))):
                     raise HTTPException(422,'Dimensionamento alterado. Gere novamente o kit Fortlev.')
-                if __import__('fortlev_catalog').kit_dc_screen(x,policy.maxOverloadPct)=='exceeds':raise HTTPException(422,'Potência dos módulos excede o overload máximo configurado sobre a potência nominal do inversor ou o limite fotovoltaico do fabricante.')
-                if not __import__('fortlev_catalog').kit_electrical_compatible(x,phase,voltage,policy.maxOverloadPct):raise HTTPException(422,'Módulos de 700 Wp ou mais exigem inversor trifásico ou microinversor compatível.')
-                fortlev_power=x['power']/1000;total+=cent(x['price']);panels+=x['panels'];models.extend(short_equipment(z) for z in x['components'] if z['kind']=='Módulo');inverters.extend(short_equipment(z) for z in x['components'] if z['kind']=='Inversor')
-                items.append({'equipmentId':rid,'name':x['name']+' • '+x['module']+' • '+x['inverter'],'quantity':1,'unitPrice':x['price'],'supplier':x.get('supplier') or 'Fortlev Solar','photo':None,'brand':'','model':'','power':x['power'],'kind':x['kind'],'kitComponents':[{**c,'shortName':short_equipment(c)} for c in x['components']],'fortlevSelection':selected,'fortlevResolvedSurface':x.get('resolvedSurface'),'fortlevSurfaceName':x.get('surfaceName'),'fortlevRoofGroup':x.get('roofGroup'),'freight':x.get('freight',0),'customKit':bool(x.get('customKit')),'externalKit':bool(x.get('externalKit'))})
+                if not external_kit and __import__('fortlev_catalog').kit_dc_screen(x,policy.maxOverloadPct)=='exceeds':raise HTTPException(422,'Potência dos módulos excede o overload máximo configurado sobre a potência nominal do inversor ou o limite fotovoltaico do fabricante.')
+                if not external_kit and not __import__('fortlev_catalog').kit_electrical_compatible(x,phase,voltage,policy.maxOverloadPct):raise HTTPException(422,'Módulos de 700 Wp ou mais exigem inversor trifásico ou microinversor compatível.')
+                fortlev_power=x['power']/1000;total+=cent(x['price']);panels+=x['panels'];models.extend((z['name'] if external_kit else short_equipment(z)) for z in x['components'] if z['kind']=='Módulo');inverters.extend((z['name'] if external_kit else short_equipment(z)) for z in x['components'] if brand_category(z) in ('inverter','micro'))
+                items.append({'equipmentId':rid,'name':x['name']+' • '+x['module']+' • '+x['inverter'],'quantity':1,'unitPrice':x['price'],'supplier':x.get('supplier') or 'Fortlev Solar','photo':None,'brand':'','model':'','power':x['power'],'kind':x['kind'],'kitComponents':[{**c,'shortName':c['name'] if external_kit else short_equipment(c)} for c in x['components']],'fortlevSelection':selected,'fortlevResolvedSurface':x.get('resolvedSurface'),'fortlevSurfaceName':x.get('surfaceName'),'fortlevRoofGroup':x.get('roofGroup'),'freight':x.get('freight',0),'customKit':bool(x.get('customKit')),'externalKit':bool(x.get('externalKit'))})
                 continue
             imported=rid.startswith('xls-')
             x=g['sv272_excel_item'](d,u.org_id,rid) if imported else serial(get(d,u.org_id,'equipment',rid))
@@ -674,11 +674,11 @@ def install(app,g):
             if 'inversor' in kind:inverters.append(short_equipment(x))
         from fortlev_catalog import high_power_module
         from proposal_policy import brand_category
-        if any(high_power_module(x) for x in selected_components):
+        if not external_kit and any(high_power_module(x) for x in selected_components):
             inv=[x for x in selected_components if brand_category(x) in ('inverter','micro')]
             if not (body.phases.startswith('Trifásico') or (inv and all(brand_category(x)=='micro' for x in inv))):raise HTTPException(422,'Módulos de 700 Wp ou mais exigem inversor trifásico ou microinversor compatível.')
         from fortlev_catalog import kit_dc_screen
-        if kit_dc_screen({'components':selected_components},policy.maxOverloadPct)=='exceeds':raise HTTPException(422,'Potência dos módulos excede o overload máximo configurado sobre a potência nominal dos inversores ou o limite fotovoltaico do fabricante.')
+        if not external_kit and kit_dc_screen({'components':selected_components},policy.maxOverloadPct)=='exceeds':raise HTTPException(422,'Potência dos módulos excede o overload máximo configurado sobre a potência nominal dos inversores ou o limite fotovoltaico do fabricante.')
         if fortlev_power is not None and not custom_kit:
             body.fortlevReference=fortlev_reference or body.fortlevReference.strip()
         else:body.fortlevReference=''
@@ -755,6 +755,7 @@ def install(app,g):
         if body.commercialVersion==2:
             p['estimatedGeneration']=body.manualGeneration if body.manualGeneration is not None else estimate_generation(body.kwp)
             if manual:p.update(manualKwp=body.manualKwp,manualGeneration=body.manualGeneration,manualPrice=body.manualPrice)
+            if external_kit:p['technicalReviewRequired']=True
             if body.customerPricing:p['customerTotal']=float(breakdown.get('cardGross',price))
             if body.deferredFinance and body.pricingMode=='finance':p.update(deferredFinance=True,financeSurchargeApplied=True,financeRatePct=float(rules.financeServicePct))
         if body.standalone:p.update(externalService=True,standaloneSolar=True,proposalType='solar',recipientName=name,recipientPhone=phone,clientName=name)
