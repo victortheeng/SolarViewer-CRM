@@ -17,6 +17,34 @@ def unique_brands(values):
 
 def estimate_generation(kwp):
     return round(float(kwp or 0)*80/.62,2)
+def proposal_technical_values(record,snapshot=None):
+    """Resolve persisted solar data for both PDF renderers, including older manual quotes."""
+    snap=snapshot or {}
+    def positive(value):
+        try:
+            n=float(value)
+            return n if math.isfinite(n) and n>0 else None
+        except (TypeError,ValueError):return None
+    kwp=positive(record.get('kwp')) or positive(snap.get('kwp'))
+    if kwp is None:
+        from fortlev_catalog import component_watts
+        modules=[i for i in equipment_rows(snap.get('items',[])) if brand_category(i)=='module']
+        powers=[positive(component_watts(i)) for i in modules]
+        if modules and all(powers):
+            kwp=sum(w*float(i.get('quantity',0)) for w,i in zip(powers,modules))/1000 or None
+    gen=positive(record.get('estimatedGeneration')) or positive(snap.get('estimatedGeneration'))
+    if gen is None and kwp is not None:
+        if snap.get('commercialVersion')==2 or any(i.get('customKit') for i in snap.get('items',[])):
+            gen=estimate_generation(kwp)
+        else:
+            try:
+                hsp=float(record.get('hsp',snap.get('hsp')))
+                losses=float(record.get('losses',snap.get('losses')))
+                gen=kwp*hsp*30*(1-losses) if math.isfinite(hsp) and math.isfinite(losses) and 0<hsp<=10 and 0<=losses<1 else None
+            except (TypeError,ValueError):pass
+            if gen is None:gen=estimate_generation(kwp)
+    return kwp,gen
+
 def estimate_area(panels):
     return round(int(panels or 0)*2.8,2)
 def panels_fit(width,length):
@@ -63,6 +91,12 @@ def allowed_brand(item,excluded):
     return True
 def short_equipment(item):
     name=str(item.get('name') or '').strip()
+    if item.get('manualComponent'):
+        power=item.get('power')
+        if power and brand_category(item) in ('module','inverter','micro'):
+            value=f'{float(power):g} Wp' if brand_category(item)=='module' else f'{float(power)/1000:g} kW'
+            return f'{name} · {value}'
+        return name
     kind=norm(item.get('kind'))
     if not name:return str(item.get('kind') or 'Equipamento')
     module=kind in ('modulo','painel','modulo fotovoltaico') or bool(re.match(r'(?i)^(m[oó]dulo|painel)\b',name))
@@ -89,7 +123,7 @@ def equipment_rows(items):
     rows=[]
     for i in items:
         if i.get('kitComponents'):
-            rows.extend({**c,'quantity':c.get('quantity',0)*i.get('quantity',1)} for c in i['kitComponents'] if norm(c.get('kind')) in ('modulo','inversor','bateria'))
+            rows.extend({**c,'quantity':c.get('quantity',0)*i.get('quantity',1),'manualComponent':bool(i.get('externalKit'))} for c in i['kitComponents'] if i.get('externalKit') or norm(c.get('kind')) in ('modulo','inversor','microinversor','bateria'))
         else:rows.append(i)
     return rows
 class ServiceOption(BaseModel):

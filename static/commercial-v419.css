@@ -816,3 +816,16 @@ html[data-theme=dark] #modal .sv446-status-icon{color:#f2bc55}
 #modal .sv446-privacy p{margin:0;line-height:1.5;font-size:12px;color:var(--sv-text)}
 #modal .sv446-intake-footer .btn{min-height:42px;padding:10px 16px}
 @media(max-width:600px){html #modal .modal-body:has(>#sv431-intake.sv446-intake){padding:16px}html #modal #sv431-intake.sv446-intake{gap:16px!important}#modal .sv446-intake .sv432-finance-hero{padding:14px}#modal .sv446-intake .sv432-finance-hero>div:last-child{text-align:left}#modal .sv446-intake .sv431-applicant{padding:12px}#modal .sv446-intake-footer .btn{width:100%}}
+
+/* V449 — compact proposal detail, without changing other dialogs. */
+#modal .sv449-detail{gap:10px!important}
+#modal .sv449-detail .v238-hero{padding:14px 16px;gap:12px}
+#modal .sv449-detail .v238-section{padding:12px 14px;gap:8px}
+#modal .sv449-detail .v238-section h3{margin:0 0 5px;font-size:14px}
+#modal .sv449-detail .v238-section p{margin:3px 0;line-height:1.35}
+#modal .sv449-detail .v238-item{padding:7px 0;gap:6px}
+#modal .sv449-detail .v17-actions{gap:6px;flex-wrap:wrap}
+#modal .sv449-detail .v17-actions .btn{min-height:34px;padding:7px 12px;font-size:12px}
+#modal [data-sv449-manual]:not([hidden]){display:grid;gap:10px;padding:12px;border:1px solid var(--sv-border);border-radius:10px}
+#modal [data-sv449-manual] h4{margin:0;font-size:14px}
+@media(max-width:600px){#modal .sv449-detail .v238-hero{padding:12px}#modal .sv449-detail .v238-section{padding:10px}}

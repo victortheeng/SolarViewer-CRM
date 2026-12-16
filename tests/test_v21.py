@@ -62,13 +62,14 @@ def test_pdf_bill_and_report_exports():
     p=c.get('/api/v21/report/export',params={**params,'format':'pdf'});assert p.status_code==200;assert 'SolarViewer' in PdfReader(io.BytesIO(p.content)).pages[0].extract_text()
 
 
-def test_revision_preserves_original_and_company():
+def test_edit_preserves_id_and_company():
     c,_,_=account();other,_,_=account();lead=create(c,'leads',{'name':'A'});eq=create(c,'equipment',{'name':'Módulo','price':500,'stock':30})
     payload={'leadId':lead,'kwp':5.5,'items':[{'equipmentId':eq,'quantity':10}]}
     first=c.post('/api/v17/quotes',json=payload);assert first.status_code==201,first.text
     old=first.json()['id'];rev=c.post('/api/v17/quotes',json={**payload,'labor':1000,'revisesId':old});assert rev.status_code==201,rev.text
-    assert c.get('/api/v17/quotes/'+rev.json()['id']).json()['revisesId']==old
-    assert c.get('/api/v17/quotes/'+old).json()['price']==5000
+    assert rev.json()['id']==old
+    assert c.get('/api/v17/quotes/'+old).json()['price']==6000
+    assert len(c.get('/api/r/proposals').json())==1
     otherlead=create(other,'leads',{'name':'B'});othereq=create(other,'equipment',{'name':'Outro','price':10,'stock':30})
     assert other.post('/api/v17/quotes',json={'leadId':otherlead,'kwp':5,'items':[{'equipmentId':othereq,'quantity':1}],'revisesId':old}).status_code==404
     lead2=create(c,'leads',{'name':'C'});assert c.post('/api/v17/quotes',json={**payload,'leadId':lead2,'revisesId':old}).status_code==422

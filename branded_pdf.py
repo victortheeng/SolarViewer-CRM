@@ -76,10 +76,10 @@ def proposal_document(brand,company,p,client,snapshot,rid,day,demo=False,valid_u
     story.append(table([[price_content,SolarMark()]],[width-100,100],[('BACKGROUND',(0,0),(-1,-1),primary),('TOPPADDING',(0,0),(-1,-1),15),('BOTTOMPADDING',(0,0),(-1,-1),15),('LEFTPADDING',(0,0),(0,0),17),('VALIGN',(0,0),(-1,-1),'MIDDLE')],[13,13,13,13]))
     gap(10)
     if not service_only:
-        metrics=[card('POTÊNCIA INSTALADA',fmt(p.get('kwp'))+' kWp'),card('CONSUMO MENSAL',fmt(p.get('consumption'),0)+' kWh' if p.get('consumption') is not None else '—')]
-        gen=max(0,number(p.get('kwp')))*max(0,min(10,number(p.get('hsp'),4.3)))*30*(1-max(0,min(.8,number(p.get('losses'),.2))))
-        if p.get('estimatedGeneration') is not None:gen=number(p['estimatedGeneration'])
-        if brand.get('showGeneration',True):metrics.append(card('Geração mensal estimada',fmt(gen,0)+' kWh'))
+        from proposal_policy import proposal_technical_values
+        kwp,gen=proposal_technical_values(p,snapshot)
+        metrics=[card('POTÊNCIA INSTALADA',fmt(kwp)+' kWp' if kwp is not None else '—'),card('CONSUMO MENSAL',fmt(p.get('consumption'),0)+' kWh' if p.get('consumption') is not None else '—')]
+        if brand.get('showGeneration',True):metrics.append(card('Geração mensal estimada',fmt(gen,0)+' kWh' if gen is not None else '—'))
         widths=[width/len(metrics)]*len(metrics)
         story.append(table([metrics],widths,[('BACKGROUND',(0,0),(-1,-1),tint),('INNERGRID',(0,0),(-1,-1),2,colors.white),('TOPPADDING',(0,0),(-1,-1),12),('BOTTOMPADDING',(0,0),(-1,-1),12)],[10,10,10,10]))
         title(brand.get('systemTitle') or 'Dados do sistema')
@@ -105,6 +105,7 @@ def proposal_document(brand,company,p,client,snapshot,rid,day,demo=False,valid_u
         else:
             for k,v in [('Módulos',p.get('moduleModel')),('Quantidade de módulos',p.get('panels')),('Inversor',p.get('inverter'))]:
                 if v:story.append(table([[para(k,9,muted),para(v,10,dark,True)]],[width*.35,width*.65],[('LINEBELOW',(0,0),(-1,-1),.4,line)]))
+        if p.get('technicalReviewRequired'):story.append(para('Kit próprio informado pelo emissor. Dimensionamento e compatibilidade sujeitos à validação técnica antes da instalação.',8,muted))
         if brand.get('showIncluded',True):
             title('Itens inclusos');story.append(table([[para(brand.get('includedText') or 'Estrutura, materiais elétricos, projeto, homologação e instalação, conforme escopo contratado.',10)]],[width],[('BACKGROUND',(0,0),(-1,-1),tint),('TOPPADDING',(0,0),(-1,-1),10),('BOTTOMPADDING',(0,0),(-1,-1),10)],[8,8,8,8]))
     if snapshot.get('services'):

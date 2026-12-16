@@ -58,3 +58,19 @@ def test_custom_shared_pdf_uses_selected_template_and_keeps_snapshot():
     assert c.get(public,headers=new_headers).content!=pdf.content
     assert c.delete(share).status_code==200
     assert c.get(public,headers=new_headers).status_code==401
+
+def test_v449_manual_quote_without_kit_and_edit_pdf():
+    from test_v17 import record
+    c,_,_=account();lead=record(c,'leads',{'name':'Cliente manual'})
+    body={'leadId':lead,'kwp':1,'manualKwp':2.75,'manualGeneration':321,'manualPrice':8765,'commercialVersion':2,'pricingMode':'cash'}
+    r=c.post('/api/v17/quotes',json=body);assert r.status_code==201,r.text
+    rid=r.json()['id']
+    assert r.json()['kwp']==2.75 and r.json()['estimatedGeneration']==321 and r.json()['price']==8765
+    r=c.post('/api/v17/quotes',json={**body,'manualKwp':2.5,'manualGeneration':300,'revisesId':rid})
+    assert r.status_code==201,r.text
+    assert r.json()['id']==rid and len(c.get('/api/r/proposals').json())==1
+    t=upload(c,[slot('kwp'),slot('generation',y=25)]);assert t.status_code==200,t.text
+    raw=c.post('/api/pdf-templates/'+t.json()['id']+'/proposal/'+rid,json={})
+    assert raw.status_code==200,raw.text
+    txt=' '.join(p.extract_text() for p in PdfReader(BytesIO(raw.content)).pages)
+    assert '2,50 kWp' in txt and '300 kWh/mês' in txt

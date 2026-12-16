@@ -988,3 +988,83 @@ def test_v429_external_kit_without_fortlev_credentials(monkeypatch):
     snap=c.get("/api/v17/quotes/"+saved.json()["id"]).json()
     assert snap["items"][0]["externalKit"] and snap["items"][0]["supplier"]=="Fornecedor externo"
     assert snap["equipmentTotal"]==3960
+    # Once saved, the quote is independent of the temporary supplier candidate.
+    import server
+    with server.SessionLocal() as d:
+        table=server.Base.metadata.tables['fortlev_quote_candidate']
+        d.execute(table.delete().where(table.c.id==kit['id']));d.commit()
+    rid=saved.json()['id']
+    changed=c.post('/api/v17/quotes',json={**q,'revisesId':rid,'requestId':'v449-edit-manual-kit-0001','manualKwp':3.5,'manualGeneration':490,'manualPrice':9999})
+    assert changed.status_code==201,changed.text
+    assert changed.json()['id']==rid and changed.json()['kwp']==3.5 and changed.json()['estimatedGeneration']==490 and changed.json()['price']==9999
+    assert len(c.get('/api/r/proposals').json())==1
+    snap=c.get('/api/v17/quotes/'+rid).json()
+    assert snap['items'][0]['kitComponents'][0]['quantity']==8
+    reopened=c.post('/api/fortlev/custom-kit',json={**request,'proposalId':rid,'originalId':kit['id']})
+    assert reopened.status_code==200,reopened.text
+    discounted=c.post('/api/v17/quotes/'+rid+'/discount',json={'percent':5})
+    assert discounted.status_code==200,discounted.text
+    assert discounted.json()['id']==rid and discounted.json()['price']==9499.05
+    assert len(c.get('/api/r/proposals').json())==1
+    from pypdf import PdfReader
+    from io import BytesIO
+    pdf=c.get('/api/proposals/'+rid+'/pdf')
+    assert pdf.status_code==200,pdf.text
+    text=' '.join(p.extract_text() for p in PdfReader(BytesIO(pdf.content)).pages)
+    assert '3,50 kWp' in text and '490 kWh' in text
+
+
+
+def test_v449_own_kit_manual_values_and_low_generation_do_not_block():
+    from helpers_v5 import test_account as account
+    from test_v17 import record
+    from io import BytesIO
+    from pypdf import PdfReader
+    c,_,_=account()
+    selection={'power':12.4,'consume':1600,'phase':1,'voltage':'220','city':'Recife - PE','surface':'group:fibro-madeira','system':'On-grid','roofType':'Fibrocimento'}
+    items=[{'id':'own-module','name':'Modelo personalizado ABC','kind':'Módulo','quantity':2,'power':730,'manualPrice':321.5},
+           {'id':'own-inverter','name':'Inversor escolhido XYZ','kind':'Inversor','quantity':1,'power':500,'manualPrice':456.7}]
+    kit=c.post('/api/fortlev/custom-kit',json={'external':True,'selection':selection,'items':items})
+    assert kit.status_code==200,kit.text
+    k=kit.json()
+    assert k['generationWarning'] and k['dcSizingStatus']=='manual_review' and k['power']==1460
+    assert k['components'][0]['name']=='Modelo personalizado ABC'
+    assert k['components'][1]['power']==500 and k['components'][1]['unitPrice']==456.7
+    lead=record(c,'leads',{'name':'Cliente livre'})
+    q={'leadId':lead,'kwp':12.4,'consumption':1600,'items':[{'equipmentId':k['id'],'quantity':1}],'commercialVersion':2,'pricingMode':'cash','systemType':'On-grid','sizingMode':'kwh','phases':'Monofásico 220 V','deliveryCity':'Recife - PE','roofType':'Fibrocimento','fortlevSurface':'group:fibro-madeira','manualKwp':1.46,'manualGeneration':188,'manualPrice':3499}
+    r=c.post('/api/v17/quotes',json=q)
+    assert r.status_code==201,r.text
+    rid=r.json()['id']
+    assert r.json()['kwp']==1.46 and r.json()['estimatedGeneration']==188 and r.json()['price']==3499
+    assert c.get('/api/v17/quotes/'+rid).json()['technicalReviewRequired']
+    pdf=c.get('/api/proposals/'+rid+'/pdf')
+    assert pdf.status_code==200,pdf.text
+    txt=' '.join(p.extract_text() for p in PdfReader(BytesIO(pdf.content)).pages)
+    assert '1,46 kWp' in txt and '188 kWh' in txt and 'Modelo personalizado ABC' in txt and 'Inversor escolhido XYZ' in txt
+
+
+def test_v449_reuses_recent_supplier_queries_but_explicit_refresh_is_live(monkeypatch):
+    from helpers_v5 import test_account as account
+    from fortlev_catalog import PartnerAPI
+    c,oid,_=account()
+    monkeypatch.setenv('FORTLEV_ORG_ID',oid)
+    monkeypatch.setenv('FORTLEV_USERNAME','fake')
+    monkeypatch.setenv('FORTLEV_PASSWORD','fake')
+    calls=[]
+    monkeypatch.setattr(PartnerAPI,'pages',lambda *args,**kwargs:[])
+    def candidates(self,power,phase,voltage,city,surface,**kwargs):
+        calls.append((power,phase,voltage,city,surface,kwargs.get('consume')))
+        return [{'final_price':8000,'pv_kits':[{'power':4.96,'pv_kit_components':[{'component':{'id':'mod','name':'Painel 620 Wp','family':'module','tech_data':{'stc':{'p_max':620}}},'quantity':8},{'component':{'id':'inv','name':'Inversor 5 kW','family':'inverter','tech_data':{'output':{'nominal_power':5000,'ac_phases':[phase],'ac_nominal_voltages':[int(voltage)]}}},'quantity':1}]}]}]
+    monkeypatch.setattr(PartnerAPI,'candidates',candidates)
+    body={'power':4.96,'phase':1,'voltage':'220','system':'On-grid','comparison':True,'reuseRecent':True}
+    a=c.post('/api/fortlev/kits',json=body);assert a.status_code==200,a.text
+    assert a.json() and calls
+    count=len(calls)
+    b=c.post('/api/fortlev/kits',json=body);assert b.status_code==200,b.text
+    assert len(calls)==count
+    assert a.json()[0]['price']==b.json()[0]['price']
+    assert a.json()[0]['id']!=b.json()[0]['id']
+    d=c.post('/api/fortlev/kits',json={**body,'reuseRecent':False});assert d.status_code==200,d.text
+    assert len(calls)==2*count
+    e=c.post('/api/fortlev/kits',json={**body,'voltage':'127'});assert e.status_code==200,e.text
+    assert len(calls)>2*count

@@ -132,18 +132,13 @@ def num(v,d=2):
     except (TypeError,ValueError):return 'Não informado'
 def unit(v,u,d=2):return num(v,d)+' '+u if v is not None and v!='' else 'Não informado'
 def proposal_values(p,client,brand,org,seller,day,snapshot):
-    from proposal_policy import equipment_rows,short_equipment
+    from proposal_policy import equipment_rows,short_equipment,proposal_technical_values
     items=equipment_rows((snapshot or {}).get('items',[]))
     def equipment(kind,legacy):
         match=[i for i in items if any(k in str(i.get('kind','')).lower() for k in kind)]
         return '; '.join(f"{i['quantity']} × {short_equipment(i)}" for i in match) or p.get(legacy) or 'Não informado'
-    gen=None
-    try:
-        kwp,hsp,loss=float(p['kwp']),float(p['hsp']),float(p['losses'])
-        if all(map(math.isfinite,(kwp,hsp,loss))) and kwp>=0 and 0<hsp<=10 and 0<=loss<1:gen=kwp*hsp*30*(1-loss)
-    except (KeyError,TypeError,ValueError):pass
-    if p.get('estimatedGeneration') is not None:gen=p['estimatedGeneration']
-    values={'client':client.get('name'),'phone':client.get('phone'),'email':client.get('email'),'seller':p.get('sellerName') or seller,'connection':(snapshot or {}).get('phases'),'moduleWarranty':p.get('moduleWarranty'),'inverterWarranty':p.get('inverterWarranty'),'area':unit(p.get('installationArea'),'m²',1),'cpf':client.get('cpf'),'company':brand.get('displayName') or org,'city':' / '.join(filter(None,[client.get('city'),client.get('state')])) or (snapshot or {}).get('deliveryCity'),'address':client.get('address'),'consumption':unit(p.get('consumption') or client.get('consumption'),'kWh/mês',0),'kwp':unit(p.get('kwp'),'kWp',2),'generation':unit(gen,'kWh/mês',0),'panels':num(p.get('panels'),0),'modules':equipment(('módulo','modulo','painel'),'moduleModel'),'inverters':equipment(('inversor',),'inverter'),'roof':(snapshot or {}).get('roofType') or p.get('roof'),'price':'R$ '+num(p.get('customerTotal',p.get('price'))),'payment':p.get('paymentTerms'),'date':day}
+    kwp,gen=proposal_technical_values(p,snapshot)
+    values={'client':client.get('name'),'phone':client.get('phone'),'email':client.get('email'),'seller':p.get('sellerName') or seller,'connection':(snapshot or {}).get('phases'),'moduleWarranty':p.get('moduleWarranty'),'inverterWarranty':p.get('inverterWarranty'),'area':unit(p.get('installationArea'),'m²',1),'cpf':client.get('cpf'),'company':brand.get('displayName') or org,'city':' / '.join(filter(None,[client.get('city'),client.get('state')])) or (snapshot or {}).get('deliveryCity'),'address':client.get('address'),'consumption':unit(p.get('consumption') or client.get('consumption'),'kWh/mês',0),'kwp':unit(kwp,'kWp',2),'generation':unit(gen,'kWh/mês',0),'panels':num(p.get('panels'),0),'modules':equipment(('módulo','modulo','painel'),'moduleModel'),'inverters':equipment(('inversor','microinversor'),'inverter'),'roof':(snapshot or {}).get('roofType') or p.get('roof'),'price':'R$ '+num(p.get('customerTotal',p.get('price'))),'payment':p.get('paymentTerms'),'date':day}
 
     snap=snapshot or {}
     for k in ('district','cep','cnpj','state','source','addressNumber','addressComplement'):values[k]=client.get(k)
