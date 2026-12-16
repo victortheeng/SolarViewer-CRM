@@ -829,3 +829,32 @@ html[data-theme=dark] #modal .sv446-status-icon{color:#f2bc55}
 #modal [data-sv449-manual]:not([hidden]){display:grid;gap:10px;padding:12px;border:1px solid var(--sv-border);border-radius:10px}
 #modal [data-sv449-manual] h4{margin:0;font-size:14px}
 @media(max-width:600px){#modal .sv449-detail .v238-hero{padding:12px}#modal .sv449-detail .v238-section{padding:10px}}
+
+/* V450 — saved proposal only: a wider, denser summary, without hiding actions. */
+html #modal .modal-box:has(.sv449-detail){width:min(1120px,calc(100vw - 28px));max-width:1120px}
+html #modal .modal-box:has(.sv449-detail)>.modal-head{padding:11px 18px}
+html #modal .modal-box:has(.sv449-detail)>.modal-body{padding:12px 18px}
+#modal .sv449-detail{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:8px!important}
+#modal .sv449-detail>*{min-width:0}
+#modal .sv449-detail>.v238-hero,#modal .sv449-detail>.sv-qfin,#modal .sv449-detail>.v238-lock,#modal .sv449-detail>:not(.v238-section){grid-column:1/-1}
+#modal .sv449-detail .v238-hero{padding:9px 12px!important;gap:8px}
+#modal .sv449-detail .v238-hero h2{font-size:18px;line-height:1.2;margin:2px 0}
+#modal .sv449-detail .v238-section{padding:9px 11px!important;gap:5px}
+#modal .sv449-detail .v238-section h3{font-size:13px;margin:0 0 4px}
+#modal .sv449-detail .v238-item{padding:5px 0;gap:4px}
+#modal .sv449-detail .v238-item small,#modal .sv449-detail .v238-section p,#modal .sv449-detail .v238-section .sub{font-size:12px;line-height:1.35}
+#modal .sv449-detail .sv-qfin{padding:10px 12px;gap:7px}
+#modal .sv449-detail .sv-qfin h3{font-size:14px}
+#modal .sv449-detail .sv-qfin-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#modal .sv449-detail .sv-qfin-metric{padding:8px;gap:3px}
+#modal .sv449-detail .sv-qfin-metric b{font-size:17px;line-height:1.2}
+#modal .sv449-detail .sv-qfin-metric small{font-size:11px}
+#modal .sv449-detail .sv-qfin-status{font-size:11px}
+#modal .sv449-detail .sv-qfin-detail{padding-top:5px}
+#modal .sv449-detail .sv-qfin-detail summary{font-size:12px;padding:3px 0}
+#modal .sv449-detail .sv-qfin-row{padding:4px 0;font-size:12px}
+#modal .sv449-detail .sv-qfin-row span{font-size:12px}
+#modal .sv449-detail .sv-qfin>.sub{font-size:11px;line-height:1.3}
+#modal .sv449-detail .v17-actions{gap:5px}
+#modal .sv449-detail .v17-actions .btn{min-height:32px;padding:5px 9px;font-size:12px}
+@media(max-width:740px){#modal .sv449-detail{grid-template-columns:minmax(0,1fr)}#modal .sv449-detail .sv-qfin-grid{grid-template-columns:repeat(2,minmax(0,1fr))}html #modal .modal-box:has(.sv449-detail)>.modal-body{padding:10px}}

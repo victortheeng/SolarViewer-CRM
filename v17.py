@@ -589,8 +589,8 @@ def install(app,g):
         if u.role not in ('owner','admin') and any(not i.equipmentId.startswith('ftk-') for i in body.items):raise HTTPException(403,'Montagem manual de kits exclusiva do proprietário e administrador.')
         services=service_lines(policy,body.services);service_only=not body.items and bool(services)
         manual=any(v is not None for v in (body.manualKwp,body.manualGeneration,body.manualPrice))
-        manual_without_kit=not body.items and not services and body.manualKwp is not None and body.manualPrice is not None
-        if not body.items and not services and not manual_without_kit:raise HTTPException(422,'Selecione equipamentos ou informe potência e valor da proposta manual.')
+        manual_without_kit=not body.items and not services and body.manualKwp is not None and (body.manualGeneration is not None or body.manualPrice is not None)
+        if not body.items and not services and not manual_without_kit:raise HTTPException(422,'Selecione equipamentos ou informe o dimensionamento da proposta manual.')
         if not service_only and body.kwp<=0 and body.manualKwp is None:raise HTTPException(422,'Informe a potência do sistema.')
         if services and body.commercialVersion!=2:raise HTTPException(422,'Use o construtor comercial atual para serviços.')
         if service_only:body.kwp=body.consumption=0;body.installationArea=None

@@ -53,3 +53,19 @@ for(const role of ['seller','manager']){session.user.role=role;allowed=false;ass
 session.user.role='owner';allowed=false;assert.equal(svQuoteFinancialMarkup(q),'');assert.equal(svQuoteFinancialList(q),'');
 """
     subprocess.run(['node','-e',script],check=True)
+
+
+def test_manual_sizing_reuses_initial_values_and_automatic_price():
+    from proposal_policy import proposal_technical_values
+    c,_,_=account()
+    assert c.put('/api/v23/quote-rules',json={'engineeringCost':1000,'logisticsCost':1000,'marginPct':25}).status_code==200
+    lead=record(c,'leads',{'name':'Cliente manual'})
+    eq=record(c,'equipment',{'name':'Painel manual','kind':'Módulo','power':500,'price':500,'stock':20})
+    payload={'leadId':lead,'kwp':6.2,'consumption':800,'manualKwp':6.2,'manualGeneration':800,'items':[{'equipmentId':eq,'quantity':1}],'commercialVersion':2,'pricingMode':'cash','sizingMode':'kwh','phases':'Monofásico 220 V','roofType':'Laje'}
+    for items in (payload['items'],[]):
+        response=c.post('/api/v17/quotes',json={**payload,'items':items})
+        assert response.status_code==201,response.text
+        q=c.get('/api/v17/quotes/'+response.json()['id']).json()
+        assert q['kwp']==6.2 and q['consumption']==800 and q['estimatedGeneration']==800
+        assert proposal_technical_values(q,q)==(6.2,800)
+        assert q.get('manualPrice') is None and q['price']==q['costBreakdown']['basePrice']>0
