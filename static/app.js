@@ -2168,7 +2168,7 @@ document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-sv424-edit],[data-sv425-start],[data-sv425-add],[data-sv425-remove],[data-sv425-cancel],[data-sv425-apply],[data-sv426-swap],[data-sv426-reset],[data-sv427-retry],[data-sv429-external],[data-sv429-add]');if(!b||!['owner','admin','seller','manager'].includes(session?.user?.role))return;
  const f=b.closest('#v17-quote');if(!f)return;
  if(b.hasAttribute('data-sv424-edit')){const k=(staged.marketplace||[]).find(p=>p.id===b.dataset.sv424Edit);if(k)await sv425Open(f,k);return}
- if(b.hasAttribute('data-sv425-start')||b.hasAttribute('data-sv429-external')){if(svCostAdmin()){const external=b.hasAttribute('data-sv429-external');const k=(staged.marketplace||[]).find(p=>quoteCart[p.id]&&p.customKit&&!!p.externalKit===external);await sv425Open(f,k||null,external)}return}
+ if(b.hasAttribute('data-sv425-start')||b.hasAttribute('data-sv429-external')){if(svCostAdmin()){const external=b.hasAttribute('data-sv429-external');const k=f.dataset.revisesId?(staged.marketplace||[]).find(p=>quoteCart[p.id]&&p.customKit&&!!p.externalKit===external):null;await sv425Open(f,k||null,external)}return}
  const d=f._sv425Draft,root=$('[data-sv425-draft]',f);if(!d?.rows)return;
  if(b.hasAttribute('data-sv425-cancel')){sv427Close(f);return}
  if(b.hasAttribute('data-sv427-retry')){if(!d.loading&&!d.external)await sv427Load(f,d);return}
