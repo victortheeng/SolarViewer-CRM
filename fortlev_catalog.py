@@ -158,6 +158,7 @@ def parse_catalog(raw):
 
 # A single kit lookup must finish well before the reverse-proxy deadline.
 KIT_SEARCH_SECONDS=22.0
+KIT_AUTO_SEARCH_SECONDS=12.0
 KIT_PROBE_SECONDS=6.0
 KIT_COMPARISON_WORKERS=4
 KIT_RECENT_SECONDS=120
@@ -274,13 +275,13 @@ def query_kits(a,power,phase,voltage,city,surface,consume=None):
                 reason=upstream_reason(second.response)
                 logger.warning("Fortlev kit upstream retry reason=%s",reason)
                 logger.warning("Fortlev kit upstream retry: status=%s phase=%s voltage=%s",code,phase,voltage)
-                if code==404 and reason=="no_match":return []
+                if code in (400,404,422) and reason=="no_match":return []
                 raise kit_upstream_error(code,reason) from None
             except (httpx.RequestError,ValueError,KeyError,TypeError) as exc:
                 logger.warning("Fortlev kit retry failed: %s",type(exc).__name__)
                 raise HTTPException(502,"Não foi possível concluir a consulta à Fortlev. Tente novamente.") from None
         else:
-            if code==404 and reason=="no_match":return []
+            if code in (400,404,422) and reason=="no_match":return []
             raise kit_upstream_error(code,reason) from None
     except (httpx.RequestError,ValueError,KeyError,TypeError) as exc:
         logger.warning("Fortlev kit request failed: type=%s phase=%s voltage=%s",type(exc).__name__,phase,voltage)
@@ -896,7 +897,8 @@ def install(app,g):
 
     @app.post("/api/fortlev/kits")
     def generate(body:KitRequest,c=Depends(ctx)):
-        token=KIT_DEADLINE.set(time.monotonic()+KIT_SEARCH_SECONDS)
+        fast=body.comparison and body.reuseRecent and not (body.panelCount or body.moduleQuery or body.inverterQuery)
+        token=KIT_DEADLINE.set(time.monotonic()+(KIT_AUTO_SEARCH_SECONDS if fast else KIT_SEARCH_SECONDS))
         try:return generate_impl(body,c)
         finally:KIT_DEADLINE.reset(token)
     def generate_impl(body,c):
@@ -953,6 +955,10 @@ def install(app,g):
         # Keep it internal, scoped to the same phase, voltage, city and roof.
         # For comparison, combine it with targeted requests, not instead of them.
         if body.comparison:targets.append(0)
+        # Interactive consumption search starts with the supplier's native kWh
+        # query, then the reference power; keep all electrical filters intact.
+        if body.comparison and body.reuseRecent and body.consume is not None:
+            targets=[None]+[t for t in targets if t is not None]
         catalog_min=body.consume*620/80 if body.consume is not None else body.power*1000
         catalog_max=1000000 if body.panelCount else min(1000000,(body.power*1000 if body.power is not None else catalog_min)*1.5)
         catalog_images={};catalog_specs={}
@@ -963,7 +969,7 @@ def install(app,g):
         if body.comparison:
             # Component enrichment is useful but must not consume the entire
             # interactive search budget when the supplier catalog is slow.
-            enrich_token=KIT_DEADLINE.set(min(KIT_DEADLINE.get(),time.monotonic()+4))
+            enrich_token=KIT_DEADLINE.set(min(KIT_DEADLINE.get(),time.monotonic()+(1.5 if body.reuseRecent else 4)))
             try:
                 def load_specs():
                     deadline=KIT_DEADLINE.get()
@@ -1081,7 +1087,10 @@ def install(app,g):
                         early_partial=True
                         break
         searches.close()
-        if body.comparison and not batches and failures:raise failures[0]
+        if body.comparison and not batches and failures:
+            if any(e.status_code in (502,503,504) for e in failures):
+                raise HTTPException(503,'A busca não terminou no tempo limite. Nenhum kit compatível foi confirmado; atualize as sugestões para ampliar a consulta.')
+            raise failures[0]
         if not batches and rejected and group:
             logging.getLogger("fortlev").warning("Fortlev grouped roof yielded no compatible kit: group=%s",group)
         result=[];unique={}

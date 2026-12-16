@@ -1068,3 +1068,33 @@ def test_v449_reuses_recent_supplier_queries_but_explicit_refresh_is_live(monkey
     assert len(calls)==2*count
     e=c.post('/api/fortlev/kits',json={**body,'voltage':'127'});assert e.status_code==200,e.text
     assert len(calls)>2*count
+
+
+def test_v452_monophase_consumption_600_650_700_and_no_match(monkeypatch):
+    from helpers_v5 import test_account as account
+    from fortlev_catalog import PartnerAPI
+    import math
+    c,oid,_=account()
+    monkeypatch.setenv('FORTLEV_ORG_ID',oid)
+    monkeypatch.setenv('FORTLEV_USERNAME','fake')
+    monkeypatch.setenv('FORTLEV_PASSWORD','fake')
+    monkeypatch.setattr(PartnerAPI,'pages',lambda *a,**kw:[])
+    calls=[]
+    def order(watts,quantity):
+        return {'final_price':8000,'pv_kits':[{'power':quantity*watts/1000,'pv_kit_components':[{'component':{'id':'mod-'+str(watts),'name':f'Painel {watts} Wp','family':'module','tech_data':{'stc':{'p_max':watts}}},'quantity':quantity},{'component':{'id':'inv','name':'Inversor string 5 kW','family':'inverter','tech_data':{'output':{'nominal_power':5000,'ac_phases':[1],'ac_nominal_voltages':[220]}}},'quantity':1}]}]}
+    def candidates(self,power,phase,voltage,city,surface,**kw):
+        calls.append((power,phase,voltage,kw.get('consume')))
+        return [order(650,9),order(710,9)]
+    monkeypatch.setattr(PartnerAPI,'candidates',candidates)
+    for consumption in (600,650,700):
+        body={'power':round(math.ceil(consumption/80)*.62,3),'consume':consumption,'phase':1,'voltage':'220','system':'On-grid','comparison':True,'reuseRecent':True}
+        res=c.post('/api/fortlev/kits',json=body)
+        assert res.status_code==200,res.text
+        assert res.json()
+        assert all(k['power']/620*80>=consumption for k in res.json())
+        assert {z['power'] for k in res.json() for z in k['components'] if z['kind']=='Módulo'}=={650}
+        assert (None,1,'220',consumption) in calls
+    assert all(phase==1 and voltage=='220' for _,phase,voltage,_ in calls)
+    monkeypatch.setattr(PartnerAPI,'candidates',lambda *a,**kw:[order(710,9)])
+    res=c.post('/api/fortlev/kits',json={**body,'reuseRecent':False})
+    assert res.status_code==200 and res.json()==[]
