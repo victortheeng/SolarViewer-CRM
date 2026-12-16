@@ -530,7 +530,7 @@ def install(app,g):
         r=d.get(Candidate,rid)
         if not r or r.org_id!=oid:raise HTTPException(404,"Kit Fortlev não encontrado.")
         p=json.loads(r.body)
-        if p["expiresAt"]<time.time():raise HTTPException(409,"Cotação Fortlev expirada. Gere novamente o kit.")
+        if not p.get("externalKit") and p["expiresAt"]<time.time():raise HTTPException(409,"Cotação Fortlev expirada. Gere novamente o kit.")
         if not g['sv_catalog_allowed'](d,oid,p):raise HTTPException(422,'Kit contém marca não autorizada pela empresa.')
         return p
     g["fortlev_quote_item"]=lookup
@@ -782,7 +782,6 @@ def install(app,g):
         if not privileged and (not body.originalId or body.freight is not None or any(x.manualPrice is not None or x.overridePrice is not None or x.name is not None or x.kind is not None or x.power is not None for x in body.items)):
             raise HTTPException(403,"Somente proprietário e administrador podem montar do zero ou informar custos e equipamentos livres.")
         selection=body.selection
-        if selection.system!="On-grid":raise HTTPException(422,"Montagem personalizada disponível para sistemas on-grid.")
         original={}
         if body.originalId:
             if body.proposalId:original=g['sv449_saved_kit'](d,u,body.proposalId,body.originalId) or {}
@@ -791,6 +790,7 @@ def install(app,g):
                 if not row or row.org_id!=u.org_id:raise HTTPException(404,"Kit original não encontrado.")
                 original=json.loads(row.body)
         external=body.external or bool(original.get('externalKit'))
+        if not external and selection.system!='On-grid':raise HTTPException(422,'Montagem Fortlev disponível para sistemas on-grid.')
         if not privileged and external!=bool(original.get('externalKit')):raise HTTPException(403,'Origem do kit não pode ser alterada.')
         products,a,center=([],None,None) if external else custom_catalog(d,u,selection.city)
         catalog={p['externalId']:p for p in products}
@@ -853,9 +853,9 @@ def install(app,g):
         power=sum(component_watts(p)*p['quantity'] for p in modules)
         policy=g['sv_proposal_policy'](d,u.org_id)
         kit={'components':components,'power':power}
-        if any(high_power_module(p) for p in modules) and selection.phase!=3 and not all(brand_category(p)=='micro' for p in inverters):raise HTTPException(422,"Módulos de 700 Wp ou mais exigem microinversor compatível ou inversor trifásico.")
-        if kit_dc_screen(kit,policy.maxOverloadPct)=='exceeds':raise HTTPException(422,"Overload acima do limite configurado ou da potência FV admitida pelo fabricante. Confira os módulos e o inversor.")
-        if not kit_electrical_compatible(kit,selection.phase,selection.voltage,policy.maxOverloadPct) or kit_dc_screen(kit,policy.maxOverloadPct)!='ok':raise HTTPException(422,"Equipamentos incompatíveis com a ligação elétrica ou dados técnicos insuficientes. Confira fase, tensão e ficha técnica.")
+        if not external and any(high_power_module(p) for p in modules) and selection.phase!=3 and not all(brand_category(p)=='micro' for p in inverters):raise HTTPException(422,"Módulos de 700 Wp ou mais exigem microinversor compatível ou inversor trifásico.")
+        if not external and kit_dc_screen(kit,policy.maxOverloadPct)=='exceeds':raise HTTPException(422,"Overload acima do limite configurado ou da potência FV admitida pelo fabricante. Confira os módulos e o inversor.")
+        if not external and (not kit_electrical_compatible(kit,selection.phase,selection.voltage,policy.maxOverloadPct) or kit_dc_screen(kit,policy.maxOverloadPct)!='ok'):raise HTTPException(422,"Equipamentos incompatíveis com a ligação elétrica ou dados técnicos insuficientes. Confira fase, tensão e ficha técnica.")
         group=selection.surface if selection.surface in ROOF_GROUPS else None
         surfaces=eligible_surfaces(a,u.org_id,center) if selection.surface and not external else []
         choices=group_surfaces(surfaces,group,center) if group else [x for x in surfaces if ident(x)==selection.surface]
@@ -866,7 +866,7 @@ def install(app,g):
         freight=freight if freight is not None else 0
         if power>1000000:raise HTTPException(422,"Potência acima do limite de 1.000 kWp.")
         panels=sum(p['quantity'] for p in modules)
-        kit.update(id='ftk-'+uuid.uuid4().hex,name='Kit personalizado • '+str(round(power/1000,3))+' kWp',kind='Kit fotovoltaico',supplier='Fornecedor externo' if external else 'Fortlev Solar',source='fortlev-kit',customKit=True,externalKit=external,stock=1,stockVerified=stock_verified,regionalConfirmed=bool(products) and all(p.get('regionalConfirmed') for p in products),price=float(total+cent(freight)),freight=float(cent(freight)),panels=panels,module=', '.join(p['name'] for p in modules),inverter=', '.join(p['name'] for p in inverters),fortlevReference='',selection=selection.model_dump(),expiresAt=time.time()+900,dcSizingStatus='ok',maxOverloadPct=policy.maxOverloadPct,roofGroup=group,generationWarning=not kit_meets_consumption(kit,selection.consume))
+        kit.update(id='ftk-'+uuid.uuid4().hex,name='Kit personalizado • '+str(round(power/1000,3))+' kWp',kind='Kit fotovoltaico',supplier='Fornecedor externo' if external else 'Fortlev Solar',source='fortlev-kit',customKit=True,externalKit=external,stock=1,stockVerified=stock_verified,regionalConfirmed=bool(products) and all(p.get('regionalConfirmed') for p in products),price=float(total+cent(freight)),freight=float(cent(freight)),panels=panels,module=', '.join(p['name'] for p in modules),inverter=', '.join(p['name'] for p in inverters),fortlevReference='',selection=selection.model_dump(),expiresAt=time.time()+900,dcSizingStatus='manual_review' if external else 'ok',maxOverloadPct=policy.maxOverloadPct,roofGroup=group,generationWarning=not kit_meets_consumption(kit,selection.consume))
         from v17 import commercial_cash_totals
         rules=g['v236_quote_rules'](d,u.org_id);commission=g['v23_prefs'](d,u.org_id).commissionPct
         _,sale,*_=commercial_cash_totals(cent(kit['price']),panels,selection.roofType,rules,commission,Decimal(0),False,0)
