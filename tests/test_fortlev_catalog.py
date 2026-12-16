@@ -1013,3 +1013,31 @@ def test_v429_external_kit_without_fortlev_credentials(monkeypatch):
     text=' '.join(p.extract_text() for p in PdfReader(BytesIO(pdf.content)).pages)
     assert '3,50 kWp' in text and '490 kWh' in text
 
+
+
+def test_v449_own_kit_manual_values_and_low_generation_do_not_block():
+    from helpers_v5 import test_account as account
+    from test_v17 import record
+    from io import BytesIO
+    from pypdf import PdfReader
+    c,_,_=account()
+    selection={'power':12.4,'consume':1600,'phase':1,'voltage':'220','city':'Recife - PE','surface':'group:fibro-madeira','system':'On-grid','roofType':'Fibrocimento'}
+    items=[{'id':'own-module','name':'Modelo personalizado ABC','kind':'Módulo','quantity':2,'power':730,'manualPrice':321.5},
+           {'id':'own-inverter','name':'Inversor escolhido XYZ','kind':'Inversor','quantity':1,'power':500,'manualPrice':456.7}]
+    kit=c.post('/api/fortlev/custom-kit',json={'external':True,'selection':selection,'items':items})
+    assert kit.status_code==200,kit.text
+    k=kit.json()
+    assert k['generationWarning'] and k['dcSizingStatus']=='manual_review' and k['power']==1460
+    assert k['components'][0]['name']=='Modelo personalizado ABC'
+    assert k['components'][1]['power']==500 and k['components'][1]['unitPrice']==456.7
+    lead=record(c,'leads',{'name':'Cliente livre'})
+    q={'leadId':lead,'kwp':12.4,'consumption':1600,'items':[{'equipmentId':k['id'],'quantity':1}],'commercialVersion':2,'pricingMode':'cash','systemType':'On-grid','sizingMode':'kwh','phases':'Monofásico 220 V','deliveryCity':'Recife - PE','roofType':'Fibrocimento','fortlevSurface':'group:fibro-madeira','manualKwp':1.46,'manualGeneration':188,'manualPrice':3499}
+    r=c.post('/api/v17/quotes',json=q)
+    assert r.status_code==201,r.text
+    rid=r.json()['id']
+    assert r.json()['kwp']==1.46 and r.json()['estimatedGeneration']==188 and r.json()['price']==3499
+    assert c.get('/api/v17/quotes/'+rid).json()['technicalReviewRequired']
+    pdf=c.get('/api/proposals/'+rid+'/pdf')
+    assert pdf.status_code==200,pdf.text
+    txt=' '.join(p.extract_text() for p in PdfReader(BytesIO(pdf.content)).pages)
+    assert '1,46 kWp' in txt and '188 kWh' in txt and 'Modelo personalizado ABC' in txt and 'Inversor escolhido XYZ' in txt
