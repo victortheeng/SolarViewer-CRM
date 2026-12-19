@@ -60,7 +60,7 @@ def capture_themes(page, name):
 with sync_playwright() as p:
  browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH') or None,headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
  # Public landing: CTA contrast, no predefined plans, legacy links and mobile layout.
- public=mount(browser.new_page(viewport={'width':1440,'height':1000},reduced_motion='reduce'))
+ public=mount(browser.new_page(reduced_motion='reduce',viewport={'width':1440,'height':1000}))
  public.wait_for_selector('#auth-form')
  assert public.locator('.sv-auth-preview').is_visible()
  assert not public.locator('.auth-art').count()
@@ -129,7 +129,7 @@ with sync_playwright() as p:
  public.close()
  assert not errors,errors
  print('Public landing: CTA contrast, custom plan, contact route and mobile OK',flush=True)
- page=mount(browser.new_page(viewport={'width':1440,'height':1000}));page.locator('#auth-form [name=email]').fill('test@example.com');page.locator('#auth-form [name=password]').fill('S3nhasupersegura2026!');page.locator('#auth-form [type=submit]').click();page.wait_for_selector('.layout .content h1')
+ page=mount(browser.new_page(reduced_motion='reduce',viewport={'width':1440,'height':1000}));page.locator('#auth-form [name=email]').fill('test@example.com');page.locator('#auth-form [name=password]').fill('S3nhasupersegura2026!');page.locator('#auth-form [type=submit]').click();page.wait_for_selector('.layout .content h1')
  page.wait_for_selector('.sv409-overview-tabs')
  assert page.locator('#side details[data-navgroup="0"] [data-nav]').count()==0
  assert page.locator('#side [data-sv424-overview] .sv410-group-chevron').count()==0
@@ -304,6 +304,8 @@ with sync_playwright() as p:
  page.wait_for_selector('.sv-power-fields-scroll')
  for width,height in [(1366,768),(1280,720),(390,844)]:
   page.set_viewport_size({'width':width,'height':height})
+  page.wait_for_function('h=>innerHeight===h',arg=height)
+  page.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
   geometry=page.locator('.sv434-power-footer').evaluate(
    "e=>[e,e.previousElementSibling,e.parentElement,e.closest('.modal-body'),e.closest('.modal-box')].map(n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return {top:r.top,bottom:r.bottom,display:s.display,maxHeight:s.maxHeight,overflow:s.overflow,flex:s.flex}})"
   )
@@ -909,7 +911,7 @@ with sync_playwright() as p:
  assert not errors,errors
  print('Live revocation, empty selection, blocked deep link, mobile and restoration OK',flush=True)
  # Actual seller navigation: the generalized route guard must reject restricted deep links.
- seller_page=mount(browser.new_page(viewport={'width':1280,'height':800}))
+ seller_page=mount(browser.new_page(reduced_motion='reduce',viewport={'width':1280,'height':800}))
  seller_page.locator('#auth-form [name=email]').fill('seller-browser@example.com')
  seller_page.locator('#auth-form [name=password]').fill('S3nhasupersegura2026!')
  seller_page.locator('#auth-form [type=submit]').click()
@@ -980,7 +982,7 @@ with sync_playwright() as p:
  logo=Image.new('RGBA',(400,400),(0,0,0,3))
  ImageDraw.Draw(logo).rectangle((65,230,365,295),fill=(225,170,55,255))
  logo.save(logo_buffer,format='PNG')
- branded=mount(browser.new_page(viewport={'width':1440,'height':900}))
+ branded=mount(browser.new_page(reduced_motion='reduce',viewport={'width':1440,'height':900}))
  branded.locator('#auth-form [name=email]').fill('test@example.com')
  branded.locator('#auth-form [name=password]').fill('S3nhasupersegura2026!')
  branded.locator('#auth-form [type=submit]').click()

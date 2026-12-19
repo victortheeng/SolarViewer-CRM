@@ -4382,7 +4382,7 @@ html body #app > .startup .sv-startup-logo{max-height:64px;max-width:200px;objec
   html body .layout .content table.sv-cards td[data-label=""]::before{display:none}
   html body .layout .content :has(> table.sv-cards){overflow:visible!important}
 }
-@keyframes sv-sheet-up{from{transform:translateY(100%)}to{transform:none}}
+@keyframes sv-sheet-up{from{opacity:0}to{opacity:1}}
 @keyframes sv-nav-up{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
 
 /* =====================================================================
@@ -4515,7 +4515,7 @@ html body :is(.layout,#modal) :is(.date-br,.sv-date-br) button{color:rgb(var(--a
   html:not(.sv-modal-center) body #modal .modal-box:has(:is(form.v231-lead-form,.v18-quote-steps)){width:min(760px,60vw)!important;max-width:min(760px,60vw)!important;height:calc(100vh - 24px)!important;max-height:calc(100vh - 24px)!important;
     margin:0!important;overflow-y:auto!important;border-radius:28px!important;animation:sv-side-in .5s cubic-bezier(.2,.8,.2,1)!important}
 }
-@keyframes sv-side-in{from{transform:translateX(60px);opacity:0}to{transform:none;opacity:1}}
+@keyframes sv-side-in{from{opacity:0}to{opacity:1}}
 
 /* =====================================================================
    BLOCO 4: listas, funil e gráficos (itens 6, 7, 21)
@@ -5062,3 +5062,38 @@ html body .layout .content .sv-calendar-panel .v16-heading{color:inherit!importa
 .module-toolbar:has(> label > [data-cf-filter]) > label > :is(input,select){min-height:42px;padding-inline:14px}
 .module-toolbar:has(> label > [data-cf-filter]) > :is(button,.btn){justify-self:start;align-self:end}
 .module-toolbar:has(> label > [data-cf-filter]) > label > div > input:not([type=hidden]){padding-left:14px;min-height:42px}
+
+/* Production compatibility: independent sidebar theme and saved brand textures
+   remain effective underneath the translucent V700 surfaces. */
+html[data-sidebar-theme=dark] body #app .layout #side#side{
+  --g-side-paint:linear-gradient(155deg,rgba(18,19,29,.74),rgba(12,13,21,.62));
+  --g-border:rgba(255,255,255,.15);--g-border-soft:rgba(255,255,255,.10);
+  --g-ctrl:rgba(255,255,255,.04);--g-ctrl-hover:rgba(255,255,255,.12);
+  --g-surface-soft:rgba(255,255,255,.04);
+  background-color:rgba(12,13,21,.40)!important;
+  color:#dce3ed!important;
+}
+html[data-sidebar-theme=dark][data-company-brand=true] body #app .layout #side#side{
+  --g-side-paint:var(--sv-sidebar-gradient,linear-gradient(155deg,#161e29,#10151d));
+}
+html[data-sidebar-theme=light] body #app .layout #side#side{
+  --g-side-paint:linear-gradient(155deg,rgba(255,255,255,.83),rgba(237,240,248,.74));
+  --g-border:rgba(83,97,132,.22);--g-border-soft:rgba(83,97,132,.14);
+  --g-ctrl:rgba(255,255,255,.18);--g-ctrl-hover:rgba(255,255,255,.55);
+  --g-surface-soft:rgba(255,255,255,.25);
+  background-color:rgba(248,250,252,.28)!important;
+  color:#182334!important;
+}
+html[data-sidebar-theme] body #app .layout[data-texture=grid] #side#side{
+  --sv423-side-tile:var(--sv-grid-dark);--sv423-side-size:22px 22px;
+}
+html[data-sidebar-theme=light] body #app .layout[data-texture=grid] #side#side{
+  --sv423-side-tile:var(--sv-grid-light,var(--sv-grid-dark));
+}
+html[data-sidebar-theme] body #app .layout[data-texture] #side#side{
+  background-image:var(--sv423-side-tile,none),var(--g-side-paint)!important;
+  background-repeat:repeat,no-repeat!important;
+  background-size:var(--sv423-side-size,auto),100% 100%!important;
+}
+html[data-sidebar-theme=dark] body #app .layout #side#side :is(.sv-product-name,.v16-navbox>summary,.nav-item:not(.selected),.sv412-energy-copy strong){color:#dce3ed!important}
+html[data-sidebar-theme=dark] body #app .layout #side#side .sv412-energy-copy small{color:#aab6c9!important}

@@ -746,7 +746,7 @@
   /* ---------- 34. Sons sutis, desligados por padrão ---------- */
   let actx=null;
   function tone(freqs,len=.06,vol=.035,type='sine'){
-    if(pref('sounds','on')==='off')return;
+    if(pref('sounds','off')==='off')return;
     try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();
       const t=actx.currentTime;freqs.forEach((hz,i)=>{const o=actx.createOscillator(),g=actx.createGain(),at=t+i*.075;o.type=type;o.frequency.value=hz;
         g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(vol,at+.008);g.gain.exponentialRampToValueAtTime(.0001,at+len);o.connect(g).connect(actx.destination);o.start(at);o.stop(at+len+.02)})}catch{}
@@ -828,7 +828,7 @@
       sw('sidebar',store.get('sv-side','on')!=='off','Menu lateral','')+
       sw('dock',store.get('sv-dock','on')!=='off','Barra de atalhos inferior','')+
       sw('motion',store.get('sv-motion','full')!=='reduced','Animações','')+
-      sw('sounds',pref('sounds','on')!=='off','Sons sutis','Clique, salvar, erro e entrada.')+
+      sw('sounds',pref('sounds','off')!=='off','Sons sutis','Clique, salvar, erro e entrada.')+
       '</div><div class="sv-ap-actions"><button type="button" class="btn outline" data-sv-ap="focus">'+svg('<path d="M9 3H5a2 2 0 0 0-2 2v4M15 3h4a2 2 0 0 1 2 2v4M9 21H5a2 2 0 0 1-2-2v-4M15 21h4a2 2 0 0 0 2-2v-4"/>')+' Modo foco</button><button type="button" class="btn outline" data-sv-ap="keys">'+svg('<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>')+' Atalhos do teclado</button></div>'+
       '</div><aside class="sv-ap-preview" aria-hidden="true"><div class="sv-ap-mini"><i class="sv-ap-mini-side"><b></b><u></u><u></u><u></u><u></u></i><div class="sv-ap-mini-main"><i class="sv-ap-mini-top"><u></u><b></b></i><div class="sv-ap-mini-cards"><i><u></u><b>R$ 48 mil</b></i><i><u></u><b>12</b></i><i><u></u><b>31%</b></i></div><i class="sv-ap-mini-list"><s></s><s></s><s></s></i><span class="sv-ap-mini-btn">Nova proposta</span></div><i class="sv-ap-mini-dock"></i></div><small>Prévia ao vivo</small></aside></div>';
   }
@@ -849,7 +849,7 @@
     else if(['glass','bg','font','modal'].includes(k)){store.set(AP[k],(k==='glass'&&v==='normal')||(k==='bg'&&v==='silk')||(k==='font'&&v==='md')||(k==='modal'&&v==='side')?null:v);applyPrefs()}
     else if(k==='density'){if(($('#app .layout')?.dataset.density||'comfortable')!==v)v17Click('density',v);return}
     else if(k==='contrast'){store.set(AP.contrast,pref('contrast','off')==='on'?null:'on');applyPrefs()}
-    else if(k==='sounds'){const on=pref('sounds','on')==='off';store.set(AP.sounds,on?null:'off');if(on)tone([660,990],.12,.03)}
+    else if(k==='sounds'){const on=pref('sounds','off')==='off';store.set(AP.sounds,on?'on':'off');if(on)tone([660,990],.12,.03)}
     else if(k==='motion'){const red=store.get('sv-motion','full')!=='reduced';store.set('sv-motion',red?'reduced':'full');H.classList.toggle('sv-motion-reduced',red)}
     else if(k==='sidebar'){const off=store.get('sv-side','on')!=='off';store.set('sv-side',off?'off':'on');if(off&&store.get('sv-dock','on')==='off'){store.set('sv-dock','on');dispatchEvent(new Event('sv-dock-change'))}H.classList.toggle('sv-side-off',off);setTimeout(()=>dispatchEvent(new Event('resize')),60)}
     else if(k==='dock'){const off=store.get('sv-dock','on')!=='off';store.set('sv-dock',off?'off':'on');if(off&&store.get('sv-side','on')==='off'){store.set('sv-side','on');H.classList.remove('sv-side-off')}dispatchEvent(new Event('sv-dock-change'))}

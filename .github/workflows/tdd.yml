@@ -40,7 +40,9 @@ jobs:
           exit 1
       - name: Production glass frontend smoke
         if: always()
-        run: python tests/browser_glass.py
+        run: |
+          python tests/browser_glass.py
+          GLASS_MOTION=no-preference python tests/browser_glass.py
       - name: Upload login browser previews
         if: always()
         uses: actions/upload-artifact@v4

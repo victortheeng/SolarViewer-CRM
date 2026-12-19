@@ -29,7 +29,7 @@ with tempfile.TemporaryDirectory(prefix="sv-glass-") as temp:
         assert uv.started
         with sync_playwright() as p:
             browser=p.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH") or None,headless=True,args=["--no-sandbox","--disable-dev-shm-usage"])
-            page=browser.new_page(viewport={"width":1440,"height":1000},reduced_motion="reduce")
+            page=browser.new_page(viewport={"width":1440,"height":1000},reduced_motion=os.environ.get("GLASS_MOTION","reduce"))
             errors=[];page.on("pageerror",lambda e:errors.append(str(e)))
             page.route("https://fonts.googleapis.com/**",lambda r:r.abort())
             page.goto(f"http://127.0.0.1:{port}/#/entrar",wait_until="domcontentloaded")

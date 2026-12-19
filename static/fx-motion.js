@@ -107,9 +107,9 @@
   /* ---------- Modal + toast ---------- */
   function modalIn(){
     const box=$('#modal .modal-box');if(!box||box.dataset.svIn)return;box.dataset.svIn='1';
-    box.animate([{opacity:0,transform:'translateY(18px) scale(.95)',filter:'blur(8px)'},{opacity:1,transform:'none',filter:'blur(0)'}],{duration:460,easing:SPRING});
+    box.animate([{opacity:0},{opacity:1}],{duration:260,easing:EASE});
     const ov=$('#modal .overlay');if(ov)ov.animate([{opacity:0},{opacity:1}],{duration:260,easing:EASE});
-    $$('.modal-box :is(label,fieldset,.btn)',document).slice(0,14).forEach((el,i)=>el.animate([{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:380,delay:80+i*25,easing:EASE,fill:'backwards'}));
+    // Keep actionable controls stationary during modal opening.
   }
   let toastWas='';
   function toastIn(){
