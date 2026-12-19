@@ -144,7 +144,7 @@
     if(performance.now()-armed<320)return;
     armed=0;
     if(content.getAnimations({subtree:true}).length)return;
-    [...content.children].slice(0,8).forEach((el,i)=>el.animate([{opacity:0,transform:'translateY(12px)',filter:'blur(4px)'},{opacity:1,transform:'none',filter:'blur(0)'}],{duration:480,delay:i*55,easing:EASE,fill:'backwards'}));
+    [...content.children].slice(0,8).forEach(el=>el.animate([{opacity:.88},{opacity:1}],{duration:100,easing:EASE}));
   }
 
   const hooks=[];
@@ -484,7 +484,7 @@
       const btns=$$('button[data-index]',bar),p=btns.length>1?cur/(btns.length-1):0;
       if(bar.style.getPropertyValue('--sv-p')!==String(p))bar.style.setProperty('--sv-p',String(p));
       btns.forEach((b,i)=>{b.classList.toggle('sv-done',i<cur);b.classList.toggle('sv-cur',i===cur)});
-      bar.classList.add('sv-steps-line');
+      bar.classList.remove('sv-steps-line');
     }
     for(const w of $$('.v16-wizard',m)){
       const bar=$('.v16-steps',w);if(!bar)continue;const dots=$$('[data-step-dot]',bar),cur=+w.dataset.wizardStep||0,p=dots.length>1?cur/(dots.length-1):0;
@@ -1194,6 +1194,7 @@
     const light=()=>H.dataset.theme==='light';
     function frame(now){
       if(!c.isConnected){cancelAnimationFrame(raf);return}if(!seen){raf=0;return}raf=requestAnimationFrame(frame);
+      if(document.hidden||$('#modal .modal-box'))return;
       x.clearRect(0,0,W,Hh);const a=col(),L=light();
       for(const d of dust){if(!reduced())d.y-=d.v;if(d.y<0)d.y=1;const al=.22+.38*Math.sin(now/700+d.p);x.fillStyle=L?`rgba(${a},${al*.8})`:`rgba(235,225,255,${al})`;x.beginPath();x.arc(d.x*W,d.y*Hh,d.s,0,6.283);x.fill()}
       for(let i=sparks.length-1;i>=0;i--){const k=sparks[i];k.life+=k.dl;if(k.life>=1){sparks.splice(i,1);continue}k.x+=k.vx;k.y+=k.vy;k.vx*=.955;k.vy=k.vy*.955+.04;k.rot+=k.vr;
@@ -1208,13 +1209,7 @@
     let seen=true;if(window.IntersectionObserver)new IntersectionObserver(es=>{seen=es[es.length-1].isIntersecting;if(seen&&!raf&&c.isConnected)raf=requestAnimationFrame(frame)}).observe(hero);
     raf=requestAnimationFrame(frame);
     new ResizeObserver(size).observe(hero);
-    hero.addEventListener('pointerdown',e=>{
-      if(e.button!==0||e.target.closest('a,button'))return;const r=hero.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top,a=col();
-      const cols=['#ffffff',`rgb(${a})`,'#ffe7a3','#c4b5fd'];
-      for(let i=0;i<20;i++){const an=Math.random()*6.283,v=1.8+Math.random()*5;sparks.push({x:px,y:py,vx:Math.cos(an)*v,vy:Math.sin(an)*v-1.1,s:3+Math.random()*4.5,rot:Math.random()*3,vr:(Math.random()-.5)*.3,life:0,dl:.017+Math.random()*.014,c:cols[i%cols.length]})}
-      rings.push({x:px,y:py,life:0});const an=Math.PI*(.15+Math.random()*.2),dd=260+Math.random()*180;stars.push({x:px,y:py,dx:Math.cos(an)*dd,dy:Math.sin(an)*dd,life:0,k:.02+Math.random()*.01});
-      if(!raf)raf=requestAnimationFrame(frame);
-    });
+
   }
   hooks.push(heroSky);
 
@@ -1255,32 +1250,7 @@
   let authSwap=false;
   /* a nova tela se monta em fx-auth.js, com as partículas e o efeito do vídeo por cima */
 
-  /* ---------- CRM: troca de tela como no vídeo de referência ----------
-     sai: o conteúdo some no vidro fosco em ~0,2 s; entra: o título é digitado e os cartões aparecem
-     como contorno fosco que vai enchendo, um depois do outro */
-  let lastPage='',exitAnims=[];
-  addEventListener('hashchange',e=>{
-    if(reduced()||!$('#app > .layout .content'))return;
-    const from=(e.oldURL.split('#/')[1]||'').split(/[/?]/)[0],to=(e.newURL.split('#/')[1]||'').split(/[/?]/)[0];
-    if(!to||from===to)return;
-    const c=$('#app > .layout .content');
-    exitAnims=$$(':scope > *',c).slice(0,12).map(n=>n.animate([{opacity:1,filter:'blur(0)'},{opacity:0,filter:'blur(10px)'}],{duration:210,easing:'cubic-bezier(.4,0,1,1)',fill:'forwards'}));
-    /* se a tela não mudar, nada fica escondido */
-    setTimeout(()=>{for(const a of exitAnims)a.cancel();exitAnims=[]},1600);
-  });
-  hooks.push(()=>{
-    const lay=$('#app > .layout');if(!lay){lastPage='';return}const pg=lay.dataset.page||'';if(pg===lastPage)return;lastPage=pg;
-    for(const a of exitAnims)a.cancel();exitAnims=[];
-    if(reduced())return;const c=$('.content',lay);if(!c)return;
-    /* o título entra junto com o resto, sem digitação */
-    const parts=[];
-    const ph=$(':scope > .page-head',c);if(ph)parts.push(...$$(':scope > *',ph));
-    for(const n of $$(':scope > :not(.page-head)',c)){if(parts.length>=14)break;const r=n.getBoundingClientRect();if(r.top>innerHeight||r.height<2)continue;
-      const kids=$$(':scope > :is(.panel,.metric,article,section,.kanban-col,.module-stat)',n);
-      if(kids.length>1&&kids.length<=8)parts.push(...kids);else parts.push(n)}
-    if(window.svMat)window.svMat(parts,120,65);
-  });
-  /* (o anel no clique saiu: a onda de gota fica só no botão Entrar do login, em fx-auth.js) */
+  /* CRM route entrances are handled once by fx-motion.js. */
 
   /* ---------- Wiring ---------- */
   window.svV700={hook:fn=>hooks.push(fn),$,$$,svg,reduced};

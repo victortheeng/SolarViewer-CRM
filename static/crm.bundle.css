@@ -5146,3 +5146,25 @@ html body:has(.v234-map-view) .sv-dock{display:none!important}
     height:calc(26px / var(--sv-mz,1));min-height:calc(26px / var(--sv-mz,1))
   }
 }
+
+/* V758: stable rendering in the work area; retain the glass palette and mobile FOV. */
+html body:has(> #app > .layout) {--g-blur:blur(10px) saturate(145%)}
+html body:has(> #app > .layout)::after {mix-blend-mode:normal;opacity:.035}
+html body #app .layout .content :is(.metric,.module-stat,.kanban-cards > *):hover {transform:none!important}
+html body #app .layout .content :is(.metric,.module-stat,.kanban-cards > *) {transition-property:background-color,border-color,box-shadow!important}
+html body:has(> #app > .layout) :is(.sv-spot,.sv-spot-glow){display:none!important}
+html body:has(> #app > .layout) #modal .overlay{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html body:has(> #app > .layout) #modal .modal-box{-webkit-backdrop-filter:blur(12px) saturate(145%)!important;backdrop-filter:blur(12px) saturate(145%)!important}
+html body:has(> #app > .layout) #modal .modal-box :is(.panel,.v231-form-section,.v18-quote-steps button,.btn,.iconbtn,input,select,textarea){-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html body #modal .v18-quote-steps::before,html body #modal .v18-quote-steps::after{content:none!important}
+html body #modal .modal-box:has(:is(.v231-lead-form,.v18-quote-steps,[data-sv-form-pending])){animation:none!important;transition:none!important}
+@media(min-width:1100px){
+ html:not(.sv-modal-center) body #modal .overlay:has(> .modal-box [data-sv-form-pending]){justify-content:flex-end!important;align-items:stretch!important;padding:12px!important}
+ html:not(.sv-modal-center) body #modal .modal-box:has([data-sv-form-pending]){width:min(760px,60vw)!important;max-width:min(760px,60vw)!important;height:calc(100vh - 24px)!important;max-height:calc(100vh - 24px)!important;margin:0!important;overflow-y:auto!important;border-radius:28px!important}
+}
+.sv758-form-loading{display:flex;align-items:center;gap:12px;padding:24px 6px;color:var(--sv-text,currentColor)}
+.sv758-spinner{display:inline-block;width:20px;height:20px;border:2px solid rgba(var(--accent-rgb),.2);border-top-color:rgb(var(--accent-rgb));border-radius:50%;animation:sv758-spin .75s linear infinite}
+@keyframes sv758-spin{to{transform:rotate(360deg)}}
+html.sv-motion-reduced .sv758-spinner{animation:none}
+#sv-silk,#sv-sky{backface-visibility:hidden}
+html.sv-no-silk:is(.sv-auth-on,.sv-public-on) body{background:radial-gradient(ellipse at 30% 40%,#39265b,#140f22 75%)!important}

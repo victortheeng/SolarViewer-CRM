@@ -46,13 +46,12 @@
   const CARD_SEL=':is(.panel,.metric,.module-stat,.kanban-col,.ops-card,.v16-card,.v18-quick,.table-wrap,.sv-nova-hero,.card)';
   let io=null;
   function reveal(el,delay){
-    el.animate([{opacity:0,transform:'translateY(16px) scale(.985)',filter:'blur(6px)'},{opacity:1,transform:'none',filter:'blur(0)'}],
-      {duration:560,delay,easing:EASE,fill:'backwards'});
+    el.animate([{opacity:.78},{opacity:1}],{duration:140,delay:Math.min(delay,35),easing:EASE});
   }
   function pageIn(){
     const content=$('#app .layout .content');if(!content)return;
     const head=$$(':scope > :not(script)',content).slice(0,1);
-    head.forEach(el=>el.animate([{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:420,easing:EASE,fill:'backwards'}));
+    head.forEach(el=>el.animate([{opacity:.85},{opacity:1}],{duration:120,easing:EASE}));
     const cards=$$(CARD_SEL,content).filter(el=>!el.parentElement.closest(CARD_SEL));
     if(io)io.disconnect();
     io=new IntersectionObserver(entries=>{for(const e of entries){if(e.isIntersecting){io.unobserve(e.target);e.target.classList.remove('sv-pre-reveal');reveal(e.target,0)}}},{rootMargin:'0px 0px -6% 0px'});
@@ -60,7 +59,7 @@
     for(const el of cards){
       const r=el.getBoundingClientRect();
       if(r.top<vh){reveal(el,60+Math.min(i++,12)*45)}
-      else{el.classList.add('sv-pre-reveal');io.observe(el)}
+      else{io.observe(el)}
     }
   }
 
@@ -92,23 +91,10 @@
     setTimeout(()=>{s.remove();if(!el.querySelector('.sv-ripple'))el.classList.remove('sv-rippling')},650);
   },{passive:true});
 
-  /* ---------- 3D tilt ---------- */
-  const TILT_SEL='.content :is(.metric,.module-stat,.kanban-cards > *)';
-  let tiltEl=null;
-  document.addEventListener('pointermove',e=>{
-    if(reduce.matches||e.pointerType!=='mouse')return;
-    const el=e.target.closest(TILT_SEL);
-    if(tiltEl&&tiltEl!==el){tiltEl.style.transform='';tiltEl=null}
-    if(!el)return;tiltEl=el;
-    const r=el.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;
-    el.style.transform=`perspective(900px) rotateX(${(-y*5).toFixed(2)}deg) rotateY(${(x*6).toFixed(2)}deg) translateY(-3px)`;
-  },{passive:true});
-
   /* ---------- Modal + toast ---------- */
   function modalIn(){
     const box=$('#modal .modal-box');if(!box||box.dataset.svIn)return;box.dataset.svIn='1';
-    box.animate([{opacity:0},{opacity:1}],{duration:260,easing:EASE});
-    const ov=$('#modal .overlay');if(ov)ov.animate([{opacity:0},{opacity:1}],{duration:260,easing:EASE});
+    // No entrance animation on interactive forms: they are usable on the first frame.
     // Keep actionable controls stationary during modal opening.
   }
   let toastWas='';

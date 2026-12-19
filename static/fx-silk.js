@@ -52,7 +52,7 @@ void main(){
   }
   function setup(){
     cv=document.createElement('canvas');cv.id='sv-silk';cv.setAttribute('aria-hidden','true');
-    gl=cv.getContext('webgl',{antialias:false,premultipliedAlpha:false,powerPreference:'low-power'});
+    gl=cv.getContext('webgl',{antialias:false,alpha:false,premultipliedAlpha:false,preserveDrawingBuffer:true,powerPreference:'low-power'});
     if(!gl){document.documentElement.classList.add('sv-no-silk');cv=null;gl=null;return false}
     const sh=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);return s};
     const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);
@@ -61,12 +61,20 @@ void main(){
     const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
     const loc=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
     for(const k of ['r','t','acc','light','mo','ms','pulse','tone','flash','vivid'])u[k]=gl.getUniformLocation(pr,k);
-    document.body.prepend(cv);resize();addEventListener('resize',resize);
-    new MutationObserver(()=>{readAccent();if(!running&&cv&&cv.style.display!=='none')draw(20000)}).observe(document.documentElement,{attributes:true,attributeFilter:['style','data-theme','class']});
+    document.body.prepend(cv);resize();
+    cv.addEventListener('webglcontextlost',ev=>{ev.preventDefault();stop();document.documentElement.classList.add('sv-no-silk');cv.style.visibility='hidden'});
+    cv.addEventListener('webglcontextrestored',()=>{cv.remove();cv=null;gl=null;u={};document.documentElement.classList.remove('sv-no-silk');sync()},{once:true});
+
     return true;
   }
-  function resize(){if(!cv)return;const s=innerWidth<=900?.22:.34;/* V700 item 32: lighter on phones */cv.width=Math.max(160,innerWidth*s|0);cv.height=Math.max(90,innerHeight*s|0);gl.viewport(0,0,cv.width,cv.height)}
+  addEventListener('resize',resize);
+  new MutationObserver(()=>{readAccent();if(!running&&cv&&cv.style.display!=='none')draw(20000)}).observe(document.documentElement,{attributes:true,attributeFilter:['style','data-theme','class']});
+  function resize(){if(!cv||!gl||gl.isContextLost())return;const s=innerWidth<=900?.22:.34;
+    const w=Math.max(160,innerWidth*s|0),h=Math.max(90,innerHeight*s|0);
+    if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;gl.viewport(0,0,w,h);readAccent();draw(last||performance.now())}}
   function draw(ms){
+    if(!cv||!gl||gl.isContextLost())return;
+    if(mode==='crm'&&!hold){mx=my=tx=ty=.5;mStr=mStrT=pulse=tone=toneT=flash=flashT=0;}
     mx+=(tx-mx)*.06;my+=(ty-my)*.06;mStr+=(mStrT-mStr)*.05;mStrT*=.985;
     pulse*=.965;tone+=(toneT-tone)*.08;flash+=(flashT-flash)*.08;
     gl.uniform2f(u.r,cv.width,cv.height);gl.uniform1f(u.t,ms/1000);
@@ -74,10 +82,13 @@ void main(){
     gl.uniform2f(u.mo,mx,1-my);gl.uniform1f(u.ms,mStr);gl.uniform1f(u.pulse,pulse);gl.uniform1f(u.tone,tone);gl.uniform1f(u.flash,flash);gl.uniform1f(u.vivid,mode==='crm'&&!hold?0:1);
     gl.drawArrays(gl.TRIANGLES,0,3);
   }
-  function loop(ms){raf=requestAnimationFrame(loop);if(ms-last<(innerWidth<=900?50:33))return;last=ms;draw(ms)}
+  function loop(ms){raf=requestAnimationFrame(loop);
+    // The modal keeps a stable, already-rendered backdrop; no repaint behind a form.
+    if(mode==='crm'&&!hold&&document.querySelector('#modal .modal-box'))return;
+    if(ms-last<(mode==='crm'&&!hold?100:innerWidth<=900?50:33))return;last=ms;draw(ms)}
   /* V700 item 39: fundo seda animada, seda parada ou liso (só dentro do CRM) */
   const bgPref=()=>{try{return localStorage.getItem('sv-bg')||'silk'}catch{return 'silk'}};
-  function start(){if(running)return;if(reduce.matches||(mode==='crm'&&!hold&&bgPref()==='still')){draw(20000);return}running=true;raf=requestAnimationFrame(loop)}
+  function start(){if(running||!gl||gl.isContextLost())return;if(reduce.matches||(mode==='crm'&&!hold&&bgPref()==='still')){draw(20000);return}running=true;draw(last||performance.now());raf=requestAnimationFrame(loop)}
   function stop(){running=false;cancelAnimationFrame(raf)}
 
   /* ---------- Shooting stars + glitter (login and public pages) ---------- */
@@ -123,8 +134,8 @@ void main(){
   }
 
   /* ---------- Input ---------- */
-  addEventListener('pointermove',e=>{tx=e.clientX/innerWidth;ty=e.clientY/innerHeight;mStrT=Math.min(1,mStrT+Math.hypot(e.movementX||0,e.movementY||0)/80)},{passive:true});
-  addEventListener('keydown',()=>{pulse=Math.min(1.2,pulse+.45)},{passive:true});
+  addEventListener('pointermove',e=>{if(mode!=='auth'&&mode!=='public')return;tx=e.clientX/innerWidth;ty=e.clientY/innerHeight;mStrT=Math.min(1,mStrT+Math.hypot(e.movementX||0,e.movementY||0)/80)},{passive:true});
+  addEventListener('keydown',()=>{if(mode!=='auth'&&mode!=='public')return;pulse=Math.min(1.2,pulse+.45)},{passive:true});
   addEventListener('pointerdown',e=>{
     if((mode!=='auth'&&mode!=='public')||e.button!==0)return;
     if(e.target.closest('a,button,input,select,textarea,label,form,summary,details,.auth-card,.sv-auth-preview,[role=button],.v8-card,.v8-screen,.v8-header,.v8-footer,.sv-demo-layout,.v8-roi-controls,.v8-roi-result,.checkout-pending,.v8-journey > *'))return;
@@ -138,20 +149,22 @@ void main(){
     frame:(s)=>{if(gl){stop();readAccent();draw(s*1000)}},
     storm:()=>{toneT=1;setTimeout(()=>toneT=0,1700)},
     flash:(v=1)=>{flashT=v},
-    hold:(on)=>{hold=on;if(cv){cv.classList.toggle('is-hold',on);if(on){readAccent();cv.style.display='block';start()}}if(!on){flashT=0;sync()}},
+    hold:(on)=>{hold=on;if(cv){cv.classList.toggle('is-hold',on);if(on){readAccent();draw(last||performance.now());cv.style.display='block';start()}}if(!on){flashT=0;sync()}},
     shoot,burst
   };
   function sync(){
     const crm=!!document.querySelector('#app > .layout'),auth=!!document.querySelector('#app .auth-layout');
     const pub=!crm&&!auth&&!!document.querySelector('#app > :not(.startup)');
-    mode=crm?'crm':auth?'auth':pub?'public':'off';
+    const next=crm?'crm':auth?'auth':pub?'public':'off';
+    const changed=next!==mode;mode=next;
+    if(changed&&mode==='crm'&&!hold){mx=my=tx=ty=.5;mStr=mStrT=pulse=tone=toneT=flash=flashT=0;}
     document.documentElement.classList.toggle('sv-auth-on',auth);
     document.documentElement.classList.toggle('sv-public-on',pub);
     starsOn(auth||pub||hold);
     if(mode!=='off'&&!cv&&!document.documentElement.classList.contains('sv-no-silk')&&!setup())return;
     if(!cv)return;
     readAccent();
-    const show=(mode!=='off'&&!(mode==='crm'&&bgPref()==='plain'))||hold;cv.style.display=show?'block':'none';
+    const show=(mode!=='off'&&!(mode==='crm'&&bgPref()==='plain'))||hold;if(changed&&show)draw(last||performance.now());cv.style.display=show?'block':'none';
     if(show&&!document.hidden){if(reduce.matches){stop();draw(20000)}else start()}else stop();
   }
   document.addEventListener('visibilitychange',sync);

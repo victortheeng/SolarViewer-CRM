@@ -83,9 +83,8 @@
       if(lastEv){el.style.setProperty('--x',(lastEv.clientX-r.left)+'px');el.style.setProperty('--y',(lastEv.clientY-r.top)+'px')}}
   }
   document.addEventListener('pointermove',e=>{
-    if(e.pointerType!=='mouse')return;lastEv=e;
-    const all=[...document.querySelectorAll(':hover')].reverse();let el=null;
-    for(const n of all){if(n.matches&&n.matches(SPOT)){el=n;break}}
+    if(e.pointerType!=='mouse'||document.querySelector('#app > .layout')){cur=null;spot.classList.remove('on');glow.classList.remove('on');return}lastEv=e;
+    const el=e.target.closest?.(SPOT)||null;
     if(el!==cur){cur=el;spot.classList.toggle('on',!!el);glow.classList.toggle('on',!!el)}
     if(!spot.isConnected){document.body.appendChild(glow);document.body.appendChild(spot)}
     place();

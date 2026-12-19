@@ -33,6 +33,12 @@ with tempfile.TemporaryDirectory(prefix="sv-glass-") as temp:
             full=os.environ.get("GLASS_MOTION","reduce")!="reduce"
             if not full:
                 page.add_init_script("localStorage.setItem('sv-motion','reduced')")
+            # Simulate a slow API without altering the application or production data.
+            page.add_init_script("""(()=>{const real=window.fetch;window.sv758Test={delays:{},counts:{}};
+              window.fetch=async function(input,init){const path=new URL(typeof input==='string'?input:input.url,location.href).pathname;
+              const state=window.sv758Test;state.counts[path]=(state.counts[path]||0)+1;
+              const delay=state.delays[path]||0;const res=await real.apply(this,arguments);
+              if(delay)await new Promise(r=>setTimeout(r,delay));return res}})()""")
             errors=[];page.on("pageerror",lambda e:errors.append(str(e)))
             page.route("https://fonts.googleapis.com/**",lambda r:r.abort())
             page.goto(f"http://127.0.0.1:{port}/#/entrar",wait_until="domcontentloaded")
@@ -86,6 +92,43 @@ with tempfile.TemporaryDirectory(prefix="sv-glass-") as temp:
                 page.wait_for_selector(selector)
                 if route=="leads":
                     page.get_by_text("Lead preservado",exact=False).first.wait_for(state="visible")
+                if route=="leads":
+                    page.evaluate("""()=>{sv758Test.delays['/api/team']=1000;sv758Test.counts['/api/team']=0}""")
+                    # Click twice synchronously, before any asynchronous callback can run.
+                    assert page.evaluate("""()=>{const b=document.querySelector('.page-head [data-act=new]');b.click();b.click();return !!document.querySelector('#record-form [name=name]')}""")
+                    page.locator('#record-form [name=name]').fill('Teste de resposta imediata')
+                    page.wait_for_function("!document.querySelector('#record-form [type=submit]').disabled")
+                    assert page.locator('#record-form [name=name]').input_value()=='Teste de resposta imediata'
+                    assert page.evaluate("sv758Test.counts['/api/team']")==1
+                    assert page.locator('#modal .modal-box').count()==1
+                    if full and page.locator('#sv-silk').count():
+                        # Rendering must be stable while modal is open, including keystrokes and hover.
+                        def silk_pixels():
+                            return page.evaluate("""()=>{let c=document.querySelector('#sv-silk');return c&&c.toDataURL()}""")
+                        page.wait_for_timeout(200);before=silk_pixels()
+                        page.locator('#record-form [name=name]').press('End')
+                        page.locator('#record-form [name=name]').press('A')
+                        page.mouse.move(300,300);page.wait_for_timeout(250)
+                        assert silk_pixels()==before
+                    page.locator('#modal [data-act=close]').first.click()
+                    page.evaluate("sv758Test.delays['/api/team']=0")
+                if route=="proposals":
+                    page.evaluate("""()=>{sv758Test.delays['/api/v23/quote-rules']=1000;sv758Test.counts['/api/v23/quote-rules']=0;sv758Test.counts['/api/fortlev/surfaces']=0}""")
+                    assert page.evaluate("""()=>{const b=document.querySelector('[data-v18=new-quote]');b.click();b.click();return !!document.querySelector('[data-sv-form-pending=quote]')}""")
+                    page.wait_for_selector('#v17-quote')
+                    assert page.evaluate("sv758Test.counts['/api/v23/quote-rules']")==1
+                    assert page.evaluate("sv758Test.counts['/api/fortlev/surfaces']")==0
+                    assert page.locator('#modal .modal-box').count()==1
+                    assert page.evaluate("""()=>{const b=document.querySelector('.v18-quote-steps');return getComputedStyle(b,'::before').content==='none'&&getComputedStyle(b,'::after').content==='none'}""")
+                    page.locator('#v17-quote [name=quickName]').fill('Proposta teste')
+                    page.locator('#modal [data-act=close]').first.click()
+                    # Cancel during loading; the late network response must not resurrect the modal.
+                    page.locator('[data-v18=new-quote]').click()
+                    page.wait_for_selector('[data-sv-form-pending=quote]')
+                    page.locator('#modal [data-act=close]').first.click()
+                    page.wait_for_timeout(1300)
+                    assert page.locator('#modal .modal-box').count()==0
+                    page.evaluate("sv758Test.delays['/api/v23/quote-rules']=0")
                 if route=="calendar":
                     page.wait_for_selector(".sv-cal-toggle")
                     page.locator(".sv-cal-toggle [data-v=month]").click()
