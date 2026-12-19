@@ -5102,3 +5102,7 @@ html body #app .layout .topbar .logged.sv356-user .sv-account-trigger{
 html body #app .layout .topbar .logged.sv356-user .sv-account-trigger:is(:hover,[aria-expanded=true]){
   border-color:rgba(var(--accent-rgb,150,110,230),.65)!important
 }
+
+/* The new dock must never intercept a map pin, especially after a lead is
+   centered near the bottom of the viewport. Original navigation stays available. */
+html body:has(.v234-map-view) .sv-dock{display:none!important}
