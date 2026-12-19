@@ -305,7 +305,9 @@ with sync_playwright() as p:
  for width,height in [(1366,768),(1280,720),(390,844)]:
   page.set_viewport_size({'width':width,'height':height})
   page.wait_for_function('h=>innerHeight===h',arg=height)
-  page.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+  # Chromium's dynamic viewport unit can settle after innerHeight changes.
+  # Wait for the same geometry we assert below, never relax its bounds.
+  page.wait_for_function("""h=>{const e=document.querySelector('.sv434-power-footer');if(!e)return false;const a=e.getBoundingClientRect(),b=e.previousElementSibling.getBoundingClientRect();return a.top>=b.bottom-1&&a.bottom<=h}""",arg=height)
   geometry=page.locator('.sv434-power-footer').evaluate(
    "e=>[e,e.previousElementSibling,e.parentElement,e.closest('.modal-body'),e.closest('.modal-box')].map(n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return {top:r.top,bottom:r.bottom,display:s.display,maxHeight:s.maxHeight,overflow:s.overflow,flex:s.flex}})"
   )
