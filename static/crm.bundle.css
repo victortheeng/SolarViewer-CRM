@@ -4985,22 +4985,8 @@ html.sv-dock-on body #sv-demo-badge{bottom:90px}
 .sv-side-scrim{position:fixed;inset:0;z-index:119;background:rgba(8,6,16,.38);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);opacity:0;transition:opacity .25s ease;pointer-events:none}
 .sv-side-scrim.is-on{opacity:1;pointer-events:auto}
 @media (min-width:1001px){.sv-side-scrim{display:none}}
-/* celular: barra do topo em uma linha só (menu, nome, hora, busca, avisos e conta), sobra mais tela para o conteúdo */
-@media (max-width:600px){
-  html body #app .layout .topbar{grid-template-columns:40px minmax(0,1fr) auto auto auto auto!important;grid-template-rows:auto!important;row-gap:0!important;column-gap:4px!important;padding:6px 8px!important;align-items:center!important;min-height:0!important}
-  html body #app .layout .topbar .mobile-menu{grid-row:1;grid-column:1}
-  html body #app .layout .topbar .sv359-mobile-brand{grid-row:1;grid-column:2;overflow:hidden;text-overflow:ellipsis}
-  html body #app .layout .topbar .br-time{grid-row:1;grid-column:3;justify-self:end;padding:0 4px}
-  html body #app .layout .topbar .br-time small{display:none}
-  html body #app .layout .topbar .top-search:not([hidden]){grid-row:1;grid-column:4;width:40px;min-width:40px;height:40px}
-  html body #app .layout .topbar .appearance-top{display:none!important}
-  html body #app .layout .topbar .logged.sv356-user{grid-row:1;grid-column:5/7;display:flex!important;flex-direction:row-reverse!important;align-items:center!important;gap:4px;max-width:none!important;padding:0!important;background:none!important;border:0!important;box-shadow:none!important}
-  html body #app .layout .topbar .sv-account-identity,html body #app .layout .topbar .sv-account-chevron{display:none!important}
-  html body #app .layout .topbar .sv-account-trigger{min-width:40px;min-height:40px;padding:0!important;justify-content:center}
-  html body #app .layout .topbar .sv356-pending{font-size:0!important;min-width:40px;min-height:40px;padding:0!important;justify-content:center;gap:0!important}
-  html body #app .layout .topbar .sv356-pending svg{width:18px;height:18px}
-}
-@media (max-width:370px){html body #app .layout .topbar .br-time{display:none!important}}
+/* Preserve the production mobile header's responsive layout and clock, company
+   and account information. Glass surfaces and pill controls remain layered above it. */
 /* celular: campos com letra de 16px de verdade, para o iPhone não dar zoom sozinho ao tocar num campo */
 @media (max-width:600px){
   html body .layout .content :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),select,textarea){font-size:calc(16px / var(--sv-mz,1))!important}
