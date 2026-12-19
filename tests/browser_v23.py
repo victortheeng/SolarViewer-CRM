@@ -48,6 +48,8 @@ def mount(page,admin=False):
    style=soup.new_tag('style');style.string=(root/link['href'].split('?')[0].lstrip('/')).read_text().replace('/static/noise-v18.png','data:image/png;base64,'+base64.b64encode((root/'static/noise-v18.png').read_bytes()).decode());link.replace_with(style)
   else:link.decompose()
  page.set_content(str(soup),wait_until="domcontentloaded")
+ # This suite exercises other workflows. Onboarding is tested in browser_glass.
+ page.evaluate('''()=>{const get=localStorage.getItem;localStorage.getItem=k=>k.endsWith(':tour-v759')?'1':get(k)}''')
  for script in scripts:page.add_script_tag(content=script)
  return page
 def capture_themes(page, name):
@@ -366,8 +368,8 @@ with sync_playwright() as p:
  dark_sidebar=page.locator('#side').evaluate("(el)=>getComputedStyle(el).backgroundColor")
  page.locator('[data-act=set-theme][data-value=light]').click()
  assert page.locator('html').get_attribute('data-theme')=='light'
- assert page.locator('html').get_attribute('data-sidebar-theme')=='dark'
- assert page.locator('#side').evaluate("(el)=>getComputedStyle(el).backgroundColor")==dark_sidebar
+ assert page.locator('html').get_attribute('data-sidebar-theme')=='light'
+ assert page.locator('#side').evaluate("(el)=>getComputedStyle(el).backgroundColor")!=dark_sidebar
  page.evaluate("document.querySelector('#toast').className=''")
  page.locator('[data-act=set-sidebar-theme][data-value=light]').click()
  assert page.locator('[data-act=set-sidebar-theme][data-value=light]').get_attribute('aria-pressed')=='true'
@@ -378,7 +380,7 @@ with sync_playwright() as p:
  assert page.locator('#side').evaluate("(el)=>getComputedStyle(el).backgroundColor")!=dark_sidebar
  assert page.locator('#modal [data-act=close]').count()==0
  page.locator('[data-act=set-theme][data-value=dark]').click()
- assert page.locator('html').get_attribute('data-sidebar-theme')=='light'
+ assert page.locator('html').get_attribute('data-sidebar-theme')=='dark'
  page.locator('[data-act=set-sidebar-theme][data-value=dark]').click()
  assert page.locator('[data-act=set-sidebar-theme][data-value=dark]').get_attribute('aria-pressed')=='true'
  assert page.locator('[data-act=set-sidebar-theme][data-value=light]').get_attribute('aria-pressed')=='false'

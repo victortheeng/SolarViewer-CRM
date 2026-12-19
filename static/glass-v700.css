@@ -1033,3 +1033,15 @@ html body #modal .modal-box:has(:is(.v231-lead-form,.v18-quote-steps,[data-sv-fo
 html.sv-motion-reduced .sv758-spinner{animation:none}
 #sv-silk,#sv-sky{backface-visibility:hidden}
 html.sv-no-silk:is(.sv-auth-on,.sv-public-on) body{background:radial-gradient(ellipse at 30% 40%,#39265b,#140f22 75%)!important}
+
+/* Compact density keeps the mobile viewport and touch targets intact. */
+#app .layout[data-density=compact] .content :is(.panel.pad,.metric,.module-stat,.kanban-col,.v23-card,.v17-product,.v16-item,.sv-aparencia){padding:12px!important}
+#app .layout[data-density=compact] .content :is(.settings-grid,.dashboard-grid,.metric-grid,.v23-cards,.v17-productgrid,.form-grid,.module-summary,.kanban-cards){gap:8px!important}
+#app .layout[data-density=compact] .content :is(th,td,.sv-ap-row){padding-block:6px!important}
+#app .layout[data-density=compact] .content .page-head{margin-bottom:8px!important}
+#app .layout[data-density=compact] .content .sv-ap-chip{padding-block:5px}
+@media(min-width:1001px){
+ #app .layout[data-density=compact] #side :is(summary,a.nav-item){min-height:34px!important;padding-block:5px!important}
+ #app .layout[data-density=compact] .content .btn{padding-block:6px!important;min-height:32px!important}
+}
+#modal [data-sv758-staff] small[hidden]{display:none!important}

@@ -747,14 +747,14 @@
 
   /* ---------- 47. Tema automático: claro de dia, escuro à noite, ou seguir o sistema ---------- */
   const mq=matchMedia('(prefers-color-scheme: dark)');
-  function wantTheme(){const m=pref('auto','off');if(m==='system')return mq.matches?'dark':'light';if(m==='daynight'){const h=new Date().getHours();return h>=6&&h<18?'light':'dark'}return null}
+  function wantTheme(){const m=pref('auto','off');if(m==='system')return mq.matches?'dark':'light';return null}
   let autoBusy=false;
   function autoTheme(){
     const w=wantTheme();if(!w||H.dataset.theme===w)return;
-    if(!$('#app > :not(.startup)'))return;
+    if(!$('#app > .layout'))return;
     autoBusy=true;try{actClick('set-theme',w)}finally{autoBusy=false}
   }
-  mq.addEventListener?.('change',autoTheme);setInterval(autoTheme,60000);
+  mq.addEventListener?.('change',autoTheme);if(pref('auto')==='daynight')store.set(AP.auto,null);hooks.push(autoTheme);
   /* quem escolhe o tema na mão desliga o automático */
   document.addEventListener('click',e=>{if(autoBusy||!e.isTrusted)return;if(e.target.closest('[data-act=set-theme],[data-act=theme-toggle]')&&pref('auto','off')!=='off'){store.set(AP.auto,null);setTimeout(renderAp,60)}},true);
 
@@ -831,7 +831,7 @@
     return '<div class="panel-head"><div><h2>Aparência</h2><p class="sub">Vale só para você, neste navegador. A cor da empresa e as propostas não mudam.</p></div><button type="button" class="btn outline sv-ap-reset" data-sv-ap="reset">Restaurar padrão</button></div>'+
       '<div class="sv-ap-grid"><div class="sv-ap-opts">'+
       row('Temas prontos','Ajustam cor, vidro e fundo de uma vez.',presets)+
-      row('Tema','Claro ou escuro, ou trocar sozinho.','<div class="sv-ap-chips"><button type="button" class="sv-ap-chip" data-act="set-theme" data-value="light" aria-checked="'+(!dark&&pref('auto','off')==='off')+'">Claro</button><button type="button" class="sv-ap-chip" data-act="set-theme" data-value="dark" aria-checked="'+(dark&&pref('auto','off')==='off')+'">Escuro</button>'+'<button type="button" class="sv-ap-chip" data-sv-ap="auto" data-v="daynight" aria-checked="'+(pref('auto','off')==='daynight')+'">Dia e noite</button><button type="button" class="sv-ap-chip" data-sv-ap="auto" data-v="system" aria-checked="'+(pref('auto','off')==='system')+'">Do sistema</button></div>')+
+      row('Tema','Claro ou escuro, ou trocar sozinho.','<div class="sv-ap-chips"><button type="button" class="sv-ap-chip" data-act="set-theme" data-value="light" aria-checked="'+(!dark&&pref('auto','off')==='off')+'">Claro</button><button type="button" class="sv-ap-chip" data-act="set-theme" data-value="dark" aria-checked="'+(dark&&pref('auto','off')==='off')+'">Escuro</button>'+'<button type="button" class="sv-ap-chip" data-sv-ap="auto" data-v="system" aria-checked="'+(pref('auto','off')==='system')+'">Do sistema</button></div>')+
       row('Cor de destaque','Botões, ícones e realces só para você.',accents)+
       row('Vidro','Mais transparente ou mais sólido.',chips('glass',[['light','Transparente'],['normal','Normal'],['solid','Sólido']],pref('glass','normal')))+
       row('Fundo','',chips('bg',[['silk','Seda animada'],['still','Seda parada'],['plain','Liso']],pref('bg','silk')))+
@@ -862,7 +862,7 @@
     else if(k==='auto'){store.set(AP.auto,v);autoTheme()}
     else if(k==='accent'){store.set(AP.accent,v||null);applyAccent()}
     else if(['glass','bg','font','modal'].includes(k)){store.set(AP[k],(k==='glass'&&v==='normal')||(k==='bg'&&v==='silk')||(k==='font'&&v==='md')||(k==='modal'&&v==='side')?null:v);applyPrefs()}
-    else if(k==='density'){if(($('#app .layout')?.dataset.density||'comfortable')!==v)v17Click('density',v);return}
+    else if(k==='density'){if(($('#app .layout')?.dataset.density||'comfortable')!==v)v17Click('density',v);renderAp();return}
     else if(k==='contrast'){store.set(AP.contrast,pref('contrast','off')==='on'?null:'on');applyPrefs()}
     else if(k==='sounds'){const on=pref('sounds','on')==='off';store.set(AP.sounds,on?'on':'off');if(on)tone([660,990],.12,.03)}
     else if(k==='motion'){const red=store.get('sv-motion','full')!=='reduced';store.set('sv-motion',red?'reduced':'full');H.classList.toggle('sv-motion-reduced',red);dispatchEvent(new Event('sv-motion-change'))}
@@ -945,7 +945,8 @@
     {sel:['#app .topbar .v17-collapse'],title:'Aparência',text:'Ajustes rápidos do menu, da barra e das animações. Em Mais opções você muda cor, tema, vidro, fundo e letra.'}
   ];
   /* V710: o tour inicial passa pelas áreas do menu (visão geral, comercial, administrativo...) de forma resumida */
-  const tourMain=()=>tourStart(areaSteps().concat(MAIN_TOUR.slice(1)),'sv-tour2-done');
+  const tourKey=()=>$('#app > .layout')&&window.svTourAccountKey?.();
+  const tourMain=()=>tourStart([{sel:['.mobile-menu','#app .layout > #side','.topbar','.content'],title:'Conheça o novo SolarViewer',text:'Veja onde encontrar as áreas do CRM e como ajustar a aparência.'},...areaSteps(),...MAIN_TOUR.slice(1)],tourKey());
   /* V720: tours nunca aparecem no login, no site público, na proposta ou por cima de outra camada
      (boas-vindas do login, carregamento, janelas, busca, menus). O inicial espera o painel carregar. */
   function overlayBusy(){
@@ -957,18 +958,23 @@
     return false;
   }
   window.svOverlayBusy=overlayBusy;
-  let firstTried=false,firstTimer=0;
+  const shown=new Set();
+  let firstTimer=0,activeKey=null;
   function firstTour(){
-    if(firstTried||firstTimer||store.get('sv-tour2-done')||store.get('sv-tour-off')||!$('#app > .layout .content'))return;
-    let calm=0,tries=0;
+    const key=tourKey();
+    if(activeKey!==key){
+      clearInterval(firstTimer);firstTimer=0;
+      if(tour)tourEnd(false);
+      activeKey=key;
+    }
+    if(!key||firstTimer||shown.has(key)||store.get(key))return;
     firstTimer=setInterval(()=>{
-      if(store.get('sv-tour2-done')||store.get('sv-tour-off')||++tries>90){clearInterval(firstTimer);firstTimer=0;return}
-      if(overlayBusy()){calm=0;return}
-      if(++calm<3)return; /* calmo por 2 s seguidos */
-      clearInterval(firstTimer);firstTimer=0;firstTried=true;tourMain();
-    },700);
+      if(key!==tourKey()||store.get(key)){clearInterval(firstTimer);firstTimer=0;return}
+      if(overlayBusy()||$('#sv-auth-transition')||!$('.content h1')||document.activeElement?.matches('input,textarea,select,[contenteditable=true]'))return;
+      if(tourMain()){shown.add(key);clearInterval(firstTimer);firstTimer=0}
+    },450);
   }
-  // Existing customers are not interrupted by onboarding; tours are available in menus.
+  hooks.push(firstTour);
 
   /* "Fazer tour" fixo no menu Aparência e no menu da conta */
   function tourLinks(){
@@ -1266,6 +1272,13 @@
   /* throttled: count-up numbers and other animations mutate the DOM every frame */
   const later=()=>{if(tm)return;const wait=Math.max(16,120-(performance.now()-lastRun));tm=setTimeout(()=>requestAnimationFrame(run),wait)};
   function boot(){
+    // Apply structural decorations before the first paint, even for nested form updates.
+    const m=$('#modal');
+    if(m)new MutationObserver(records=>{
+      if(!m.firstElementChild||!records.some(r=>[...r.addedNodes].some(n=>n.nodeType===1&&
+        (n.matches('form,.overlay,label,input,select,textarea')||n.querySelector('form,label,input,select,textarea')))))return;
+      floatLabels(m);dropzones(m);sheet();stepLines();
+    }).observe(m,{childList:true,subtree:true});
     const opts={childList:true,subtree:true};
     for(const id of ['app','modal']){const el=document.getElementById(id);if(el)new MutationObserver(later).observe(el,opts)}
     try{startupMark();startupLogo()}catch{}

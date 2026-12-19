@@ -53,8 +53,31 @@
     if(reduce.matches||card.dataset.svIn||(introDone&&!swap))return;card.dataset.svIn='1';introDone=true;
     if(!swap)story(card.closest('.auth-layout'),0);
     const r=card.getBoundingClientRect();if(r.width<50)return;
-    card.animate([{opacity:.6},{opacity:1}],{duration:230,easing:OUT});
-    typeIn(card.querySelector('h1,h2'),80);
+    const c=fxCanvas(),x=c.getContext('2d'),P=[],D=swap?850:1250,t0=performance.now();
+    const rad=getComputedStyle(card).borderRadius||'24px';
+    const live=()=>{const c2=document.querySelector('#app .auth-layout .auth-card');if(c2&&c2!==card){c2.dataset.svIn='1';card.style.clipPath='';card=c2}return card};
+    const mask=v=>{live().style.clipPath=`inset(0 0 ${Math.max(0,Math.min(100,100-v))}% 0 round ${rad})`};
+    mask(-10);
+    (function f(now){
+      if(activeTransition){card.style.clipPath="";c.remove();return}
+      if(!card.isConnected&&!document.querySelector('#app .auth-layout .auth-card')){c.remove();return}
+      const k=Math.min(1,(now-t0)/D),e=k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2,v=e*100,y=r.top+r.height*Math.min(1,Math.max(0,v/100));
+      if(k<1)mask(v);
+      if(k<1)for(let i=0;i<5;i++)P.push({x:r.left+Math.random()*r.width,y:y+(Math.random()-.5)*6,vx:(Math.random()-.5)*.6,vy:-(.2+Math.random()*.9),life:0,s:.8+Math.random()*1.8,h:255+Math.random()*50});
+      x.clearRect(0,0,c.width,c.height);
+      if(k<1){const g=x.createLinearGradient(0,y-8,0,y+1);g.addColorStop(0,'rgba(210,190,255,0)');g.addColorStop(1,'rgba(230,218,255,.2)');x.fillStyle=g;x.fillRect(r.left+12,y-8,r.width-24,9)}
+      for(let i=P.length-1;i>=0;i--){const p=P[i];p.life+=.028;if(p.life>=1){P.splice(i,1);continue}p.x+=p.vx;p.y+=p.vy;
+        x.fillStyle=`hsla(${p.h},95%,84%,${1-p.life})`;x.beginPath();x.arc(p.x,p.y,p.s*(1-p.life*.4),0,6.283);x.fill()}
+      if(k<1||P.length)requestAnimationFrame(f);else c.remove();
+      if(k>=1&&card.style.clipPath){card.style.clipPath='';shine(card);typeIn(card.querySelector('h1,h2'),80)}
+    })(t0);
+  }
+  function shine(card){
+    if(reduce.matches||!card.isConnected)return;const r=card.getBoundingClientRect(),cs=getComputedStyle(card);
+    const box=document.createElement('div');box.className='sv-shine';box.setAttribute('aria-hidden','true');
+    Object.assign(box.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px',borderRadius:cs.borderRadius});
+    const band=document.createElement('i');box.appendChild(band);document.body.appendChild(box);
+    band.animate([{transform:'translateX(-120%) skewX(-18deg)'},{transform:'translateX(260%) skewX(-18deg)'}],{duration:1050,easing:'cubic-bezier(.45,0,.2,1)'}).onfinish=()=>box.remove();
   }
   /* ---------- 5. Leaving: the card breaks up from the bottom to the top, the dust rises ---------- */
   function disintegrate(el,dur=1300,dir='up'){
@@ -159,7 +182,6 @@
     if(activeTransition!==t)return;
     clearTimeout(t.timer);
     document.querySelectorAll('[data-sv-ghost],.sv-auth-welcome,.sv-auth-fx,.sv-drop,.sv-shine').forEach(n=>n.remove());
-    for(const id of ['sv-silk','sv-sky']){const c=document.getElementById(id);if(c&&t.cover.contains(c))document.body.prepend(c)}
     silk().hold(false);
     for(const id of ['sv-silk','sv-sky'])document.getElementById(id)?.getAnimations().forEach(a=>a.cancel());
     document.documentElement.classList.remove('sv-auth-transitioning','sv-auth-reveal');
@@ -197,9 +219,16 @@
       if(activeTransition!==t)return;
       // Reveal the app only after the welcome has left. The opaque cover also
       // prevents a flash on devices without WebGL or when the silk is disabled.
+      // Keep the last purple frame above the app while its real backdrop repaints.
+      const silkCanvas=document.getElementById('sv-silk');
+      if(silkCanvas&&silkCanvas.offsetWidth){
+        const still=document.createElement('canvas');still.width=silkCanvas.width;still.height=silkCanvas.height;
+        still.style.cssText='width:100%;height:100%;display:block';
+        still.getContext('2d').drawImage(silkCanvas,0,0);t.cover.appendChild(still);
+      }
+      s.hold(false);
       document.documentElement.classList.add('sv-auth-reveal');
-      // Fade the cover and its two canvases as one composite; never expose a dark intermediate layer.
-      for(const id of ['sv-silk','sv-sky']){const c=document.getElementById(id);if(c)t.cover.appendChild(c)}
+      await Promise.race([new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))),wait(150)]);
       await fade(t.cover,reduce.matches?100:450);
     }finally{finishTransition(t)}
   }

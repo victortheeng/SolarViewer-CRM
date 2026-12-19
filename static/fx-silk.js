@@ -149,7 +149,7 @@ void main(){
     frame:(s)=>{if(gl){stop();readAccent();draw(s*1000)}},
     storm:()=>{toneT=1;setTimeout(()=>toneT=0,1700)},
     flash:(v=1)=>{flashT=v},
-    hold:(on)=>{hold=on;if(cv){cv.classList.toggle('is-hold',on);if(on){readAccent();draw(last||performance.now());cv.style.display='block';start()}}if(!on){flashT=0;sync()}},
+    hold:(on)=>{hold=on;if(cv){cv.classList.toggle('is-hold',on);if(on){readAccent();draw(last||performance.now());cv.style.display='block';start()}}if(!on){flashT=0;stop();sync()}},
     shoot,burst
   };
   function sync(){

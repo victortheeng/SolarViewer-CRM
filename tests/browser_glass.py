@@ -52,7 +52,9 @@ with tempfile.TemporaryDirectory(prefix="sv-glass-") as temp:
                 assert point, "No empty background available"
                 page.mouse.click(point["x"],point["y"])
                 page.wait_for_function("""p=>{const c=document.querySelector('#sv-sky'),ctx=c.getContext('2d'),d=ctx.getImageData(Math.max(0,p.x-16),Math.max(0,p.y-16),32,32).data;let n=0;for(let i=3;i<d.length;i+=4)if(d[i]>80)n++;return n>35}""",arg=point,timeout=2500)
-            if full:assert_stars()
+            if full:
+                assert_stars()
+                page.wait_for_selector('.sv-shine',state='attached',timeout=4500)
             page.locator("#auth-form [name=email]").fill("glass@example.com")
             page.locator("#auth-form [name=password]").fill("wrong-password")
             with page.expect_response(lambda r:r.url.endswith("/api/auth/login")) as response:
@@ -72,7 +74,10 @@ with tempfile.TemporaryDirectory(prefix="sv-glass-") as temp:
             page.wait_for_selector("#sv-auth-transition",state="detached")
             page.wait_for_selector(".sv-dock")
             page.wait_for_function("!document.querySelector('.sv-auth-welcome,[data-sv-ghost]')")
-            assert not page.locator("#sv-tour").count()
+            page.wait_for_selector('#sv-tour',timeout=7000)
+            page.locator('#sv-tour .sv-tour-next').click()
+            page.locator('#sv-tour .sv-tour-skip').click()
+            assert page.evaluate("Object.keys(localStorage).some(k=>k.endsWith(':tour-v759'))")
             assert page.evaluate("async()=>{const r=await fetch('/api/auth/me');return r.ok && (await r.json()).user.email==='glass@example.com'}")
             page.locator(".topbar .logged [data-act=notif]").click()
             page.wait_for_selector(".sv354-notice:has-text('Pendência visual')")
@@ -96,10 +101,15 @@ with tempfile.TemporaryDirectory(prefix="sv-glass-") as temp:
                     page.evaluate("""()=>{sv758Test.delays['/api/team']=1000;sv758Test.counts['/api/team']=0}""")
                     # Click twice synchronously, before any asynchronous callback can run.
                     assert page.evaluate("""()=>{const b=document.querySelector('.page-head [data-act=new]');b.click();b.click();return !!document.querySelector('#record-form [name=name]')}""")
+                    page.wait_for_function("document.querySelector('#record-form [name=name]').closest('label').classList.contains('sv-fl')")
+                    def form_geometry():
+                        return page.evaluate('''()=>['.modal-box','#record-form [name=name]','#record-form [name=address]'].map(s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.width,r.height,r.top]})''')
+                    initial_geometry=form_geometry()
                     page.locator('#record-form [name=name]').fill('Teste de resposta imediata')
                     page.wait_for_function("!document.querySelector('#record-form [type=submit]').disabled")
                     assert page.locator('#record-form [name=name]').input_value()=='Teste de resposta imediata'
                     assert page.evaluate("sv758Test.counts['/api/team']")==1
+                    assert form_geometry()==initial_geometry,(initial_geometry,form_geometry())
                     assert page.locator('#modal .modal-box').count()==1
                     if full and page.locator('#sv-silk').count():
                         # Rendering must be stable while modal is open, including keystrokes and hover.
@@ -150,6 +160,15 @@ with tempfile.TemporaryDirectory(prefix="sv-glass-") as temp:
                         page.wait_for_function("document.documentElement.classList.contains('sv-motion-reduced')")
                         page.locator('[data-sv-ap=motion]').click()
                         page.wait_for_function("!document.documentElement.classList.contains('sv-motion-reduced')")
+                    compact=page.locator('[data-sv-ap=density][data-v=compact]')
+                    row=page.locator('.sv-ap-row').first
+                    page.wait_for_function("document.querySelector('[data-sv-ap=motion]').getAttribute('aria-checked')===String(!document.documentElement.classList.contains('sv-motion-reduced'))")
+                    normal=row.evaluate('e=>e.offsetHeight')
+                    compact.click()
+                    page.wait_for_selector('[data-sv-ap=density][data-v=compact][aria-checked=true]',timeout=3000)
+                    assert row.evaluate('e=>e.offsetHeight')<normal
+                    page.locator('[data-sv-ap=density][data-v=comfortable]').click()
+                    assert not page.locator('[data-v=daynight]').count()
                     initial=page.evaluate("async()=>await (await fetch('/api/v16/brand')).json()")
                     page.locator(".sv-accent-option:has([value='#3b82f6'])").click()
                     assert page.locator("#sv-crm-brand-form [name=crmColor]").input_value()=="#3b82f6"
@@ -181,6 +200,8 @@ with tempfile.TemporaryDirectory(prefix="sv-glass-") as temp:
                 assert page.locator(".layout").evaluate("el=>getComputedStyle(el).visibility")=="hidden"
                 page.wait_for_selector("#sv-auth-transition",state="detached")
                 page.wait_for_selector(".layout .content h1")
+            page.wait_for_timeout(800)
+            assert not page.locator('#sv-tour').count()
             assert not errors,errors
             browser.close()
         print("Glass CRM: authentication, existing records, routes, appearance, calendar and mobile verified")
