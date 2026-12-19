@@ -971,3 +971,12 @@ html body #app .layout .topbar .logged.sv356-user .sv-account-trigger:is(:hover,
 /* The new dock must never intercept a map pin, especially after a lead is
    centered near the bottom of the viewport. Original navigation stays available. */
 html body:has(.v234-map-view) .sv-dock{display:none!important}
+
+/* Retain the production marker's 26px physical hit area even when the mobile
+   content is zoomed to fit the smaller viewport or the chosen font size. */
+@media (max-width:600px){
+  html body #app .layout .content .v234-map-markers>button.v234-map-marker{
+    width:calc(26px / var(--sv-mz,1));min-width:calc(26px / var(--sv-mz,1));
+    height:calc(26px / var(--sv-mz,1));min-height:calc(26px / var(--sv-mz,1))
+  }
+}
