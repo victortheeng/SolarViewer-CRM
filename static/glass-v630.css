@@ -1,0 +1,123 @@
+/* V630: modals, controls, buttons, calendar. Visual only. Loaded after glass-v620.css. */
+
+/* ---------- 1. Modal header: no separate colour stripe on top ---------- */
+html body #modal .modal-head{border-image:none!important;border-top:0!important;border-bottom:1px solid var(--g-border-soft)!important;background:transparent!important}
+html body #modal .modal-head :is(h2,h3){letter-spacing:-.02em}
+
+/* ---------- 2. Old solid/textured boxes inside modals -> glass ----------
+   Found: .panel sections (Nova proposta: montagem, itens, serviços adicionais), .sv419-manual, .sv422-section,
+   .sv424-service-footer (Proposta de serviço), .sv434-power-form (Procurações), .v16-item. */
+html body #modal .modal-box :is(.panel,.sv419-manual,.sv422-section,.sv424-service-footer,.sv434-power-form,.v16-item,.sv400-client-summary + div){
+  background:var(--g-surface-soft)!important;background-image:none!important;border:1px solid var(--g-border)!important;border-radius:20px!important;box-shadow:var(--g-highlight)!important}
+html body #modal .modal-box :is(.panel,.sv419-manual,.sv422-section,.sv424-service-footer,.sv434-power-form)::before,
+html body #modal .modal-box :is(.panel,.sv419-manual,.sv422-section,.sv424-service-footer,.sv434-power-form)::after{background-image:none!important;opacity:0!important}
+html body #modal .modal-box .sv424-service-footer{border-radius:0 0 26px 26px!important;border-width:1px 0 0!important;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+/* Step numbers (1 Identificação, 2 ...): inactive ones as glass */
+html body #modal [data-step-dot] b{background:var(--g-ctrl)!important;border:1px solid var(--g-border)!important;color:inherit!important;transition:background-color .3s,transform .3s var(--g-spring)}
+html body #modal [data-step-dot].active b{background:rgb(var(--accent-rgb))!important;border-color:transparent!important;color:var(--sv-brand-fill-ink,#fff)!important;transform:scale(1.08);box-shadow:0 0 0 4px rgba(var(--accent-rgb),.2)}
+
+/* ---------- 3. Checkbox and radio: custom glass controls everywhere ---------- */
+html body :is(.layout,#modal) input[type=checkbox]:not(.sv-native),html body :is(.layout,#modal) input[type=radio]:not(.sv-native){
+  -webkit-appearance:none;appearance:none;width:20px!important;height:20px!important;min-width:20px!important;min-height:0!important;padding:0!important;margin:0;flex:none;align-self:center;cursor:pointer;position:relative;vertical-align:middle;
+  background:var(--g-ctrl)!important;border:1.5px solid var(--g-border)!important;border-radius:7px!important;box-shadow:var(--g-highlight);
+  transition:background-color .2s,border-color .2s,box-shadow .25s,transform .2s var(--g-spring)!important}
+html body :is(.layout,#modal) input[type=radio]:not(.sv-native){border-radius:50%!important}
+html body :is(.layout,#modal) :is(input[type=checkbox],input[type=radio]):not(.sv-native):hover{border-color:rgba(var(--accent-rgb),.7)!important;box-shadow:0 0 0 4px rgba(var(--accent-rgb),.12)}
+html body :is(.layout,#modal) :is(input[type=checkbox],input[type=radio]):not(.sv-native):checked{background:rgb(var(--accent-rgb))!important;border-color:transparent!important;box-shadow:0 6px 16px -6px rgba(var(--accent-rgb),.9)}
+html body :is(.layout,#modal) input[type=checkbox]:not(.sv-native):checked::after{content:"";position:absolute;inset:0;margin:auto;width:11px;height:11px;background:var(--sv-brand-fill-ink,#fff);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 12.5l5 5L20 6.5' fill='none' stroke='%23000' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 12.5l5 5L20 6.5' fill='none' stroke='%23000' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
+  animation:sv-check .3s var(--g-spring)}
+html body :is(.layout,#modal) input[type=radio]:not(.sv-native):checked::after{content:"";position:absolute;inset:0;margin:auto;width:8px;height:8px;border-radius:50%;background:var(--sv-brand-fill-ink,#fff);animation:sv-check .3s var(--g-spring)}
+@keyframes sv-check{from{transform:scale(0)}to{transform:scale(1)}}
+html body :is(.layout,#modal) :is(input[type=checkbox],input[type=radio]):focus-visible{outline:2px solid rgba(var(--accent-rgb),.8)!important;outline-offset:2px}
+/* hidden radios used by custom pickers stay hidden */
+html body .sv-accent-option input,html body #sv-crm-brand-form .sv-texture-options input{opacity:0!important;position:absolute!important;pointer-events:none}
+
+/* ---------- 4. "Proposta manual" and other single checkbox fields: visible toggle card ---------- */
+html body #modal label.checkfield{display:flex!important;align-items:center;gap:12px;padding:14px 16px!important;margin:6px 0 4px;border-radius:16px;cursor:pointer;font-weight:600;
+  background:rgba(var(--accent-rgb),.08);border:1px solid rgba(var(--accent-rgb),.35);transition:background-color .25s,border-color .25s,transform .2s var(--g-spring)}
+html body #modal label.checkfield:hover{background:rgba(var(--accent-rgb),.14);border-color:rgba(var(--accent-rgb),.6);transform:translateY(-1px)}
+html body #modal label.checkfield:has(input:checked){background:rgba(var(--accent-rgb),.2);border-color:rgb(var(--accent-rgb));box-shadow:0 10px 26px -16px rgba(var(--accent-rgb),.9)}
+/* the checkbox inside becomes a switch */
+html body #modal label.checkfield > input[type=checkbox]{width:40px!important;height:23px!important;min-width:40px;border-radius:999px!important}
+html body #modal label.checkfield > input[type=checkbox]::after{content:""!important;position:absolute;top:2px!important;left:2px!important;right:auto!important;bottom:auto!important;margin:0!important;width:16px!important;height:16px!important;border-radius:50%;
+  background:#fff!important;-webkit-mask:none!important;mask:none!important;box-shadow:0 2px 6px rgba(0,0,0,.3);transition:transform .3s var(--g-spring);animation:none!important}
+html body #modal label.checkfield > input[type=checkbox]:checked::after{transform:translateX(17px)}
+
+/* ---------- 5. Proposta de serviço: compact service cards ---------- */
+html body #modal .sv422-card{display:grid!important;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:12px;row-gap:2px;align-items:center;
+  min-height:0!important;padding:12px 14px!important;border-radius:16px!important;cursor:pointer;
+  background:var(--g-ctrl)!important;border:1px solid var(--g-border)!important;transition:background-color .22s,border-color .22s,transform .22s var(--g-spring),box-shadow .25s!important}
+html body #modal .sv422-card > input{grid-row:1 / span 2}
+html body #modal .sv422-card > strong{grid-column:2;font-size:13px!important;letter-spacing:.02em!important;text-transform:none!important;font-weight:650;line-height:1.2}
+html body #modal .sv422-card > small{grid-column:2;font-size:11.5px!important;letter-spacing:0!important;text-transform:none!important;opacity:.7;line-height:1.3}
+html body #modal .sv422-card:hover{transform:translateY(-2px);background:var(--g-ctrl-hover)!important;border-color:rgba(var(--accent-rgb),.5)!important}
+html body #modal .sv422-card:has(input:checked){background:rgba(var(--accent-rgb),.14)!important;border-color:rgb(var(--accent-rgb))!important;box-shadow:0 12px 28px -18px rgba(var(--accent-rgb),.9)!important}
+html body #modal .sv422-section :has(> .sv422-card){gap:10px!important}
+
+/* ---------- 6. Native bits that broke the look: number spinners, select arrow, popups ---------- */
+html body :is(.layout,#modal) input[type=number]{-moz-appearance:textfield;appearance:textfield}
+html body :is(.layout,#modal) input[type=number]::-webkit-inner-spin-button,html body :is(.layout,#modal) input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+html body :is(.layout,#modal) select:not([multiple]){-webkit-appearance:none;appearance:none;padding-right:38px!important;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3a3b5' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")!important;
+  background-repeat:no-repeat!important;background-position:right 14px center!important;background-size:16px!important}
+html[data-theme=dark]{color-scheme:dark}
+html[data-theme=light]{color-scheme:light}
+html body :is(.layout,#modal) select option{background:#15151c;color:#eef0f6}
+html[data-theme=light] body :is(.layout,#modal) select option{background:#fff;color:#1c1a24}
+
+/* ---------- 7. Two button styles only: tinted (secondary) and filled (main) ---------- */
+html body :is(.layout,#modal) .content :is(.btn:not(.primary):not(.danger),a.btn:not(.primary),.sv432-map-btn,.sv-lead-agenda,.sv-map-launch),
+html body #modal :is(.btn:not(.primary):not(.danger)){
+  background:rgba(var(--accent-rgb),.12)!important;border:1px solid rgba(var(--accent-rgb),.38)!important;
+  color:color-mix(in srgb,rgb(var(--accent-rgb)) 55%,var(--sv-text,#fff))!important}
+html[data-theme=light] body :is(.layout,#modal) .content :is(.btn:not(.primary):not(.danger),a.btn:not(.primary),.sv432-map-btn,.sv-lead-agenda,.sv-map-launch),
+html[data-theme=light] body #modal :is(.btn:not(.primary):not(.danger)){color:color-mix(in srgb,rgb(var(--accent-rgb)) 70%,#000)!important}
+html body :is(.layout,#modal) :is(.btn:not(.primary):not(.danger),.sv432-map-btn,.sv-lead-agenda,.sv-map-launch) :is(span,b,small,svg){color:inherit!important}
+html body :is(.layout,#modal) :is(.btn:not(.primary):not(.danger),.sv432-map-btn,.sv-lead-agenda):hover{background:rgba(var(--accent-rgb),.22)!important;border-color:rgba(var(--accent-rgb),.7)!important}
+html body :is(.layout,#modal) .btn.primary{background:rgb(var(--accent-rgb))!important;color:var(--sv-brand-fill-ink,#fff)!important;border:1px solid rgba(255,255,255,.25)!important}
+/* Leads "Acompanhamento" tile keeps its layout, only the colours above */
+html body .layout .content .sv-map-launch{border-radius:18px!important}
+
+/* ---------- 8. Light theme: low-contrast text found by the audit ---------- */
+html[data-theme=light] body .layout .content :is(.tag,.positive,.negative,.warning,[class*=status]){color:color-mix(in srgb,currentColor 62%,#000)!important}
+html[data-theme=light] body .layout .content button.panel :is(small,strong,span,h3){color:color-mix(in srgb,currentColor 62%,#000)!important}
+html[data-theme=light] body .layout .content :is(.empty,.empty-state,p.sub,.v23-empty) {color:#4f4858!important}
+
+/* ---------- 9. Agenda / Calendário in the Lucent style ---------- */
+html body .layout .content .sv-calendar-panel{background-image:none!important}
+html body .layout .content .sv-calendar-panel .v16-heading{background:transparent!important;background-image:none!important;border:0!important;box-shadow:none!important;padding:4px 2px 14px!important}
+html body .layout .content .sv-calendar-panel .v16-heading h2{font-weight:500!important;font-size:clamp(22px,2vw,28px)!important;letter-spacing:-.025em;text-transform:none;color:inherit!important}
+html body .layout .content .sv-calendar-panel .v16-heading .btn{width:40px;height:40px;padding:0!important;border-radius:50%!important;display:inline-grid;place-items:center}
+html body .layout .content .v16-calendar{gap:8px!important}
+html body .layout .content .v16-calendar > :not(.v16-day){background:transparent!important;border:0!important;box-shadow:none!important;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;opacity:.6}
+html body .layout .content .v16-day{background:var(--g-surface-soft)!important;border:1px solid var(--g-border-soft)!important;border-radius:18px!important;transition:background-color .25s,border-color .25s,transform .25s var(--g-spring)!important}
+html body .layout .content .v16-day.blank{background:transparent!important;border-color:transparent!important}
+html body .layout .content .v16-day:not(.blank):hover{background:var(--g-ctrl-hover)!important;border-color:rgba(var(--accent-rgb),.45)!important;transform:translateY(-2px)}
+html body .layout .content .v16-day .sv-calendar-date{background:transparent!important;border:0!important}
+html body .layout .content .v16-day .sv-calendar-date b{display:inline-grid;place-items:center;min-width:30px;height:30px;border-radius:50%;font-weight:600;transition:background-color .2s}
+html body .layout .content .v16-day.today{border-color:rgba(var(--accent-rgb),.55)!important;background:rgba(var(--accent-rgb),.08)!important}
+html body .layout .content .v16-day.today .sv-calendar-date b{background:rgb(var(--accent-rgb));color:var(--sv-brand-fill-ink,#fff);box-shadow:0 0 0 4px rgba(var(--accent-rgb),.2)}
+html body .layout .content .v16-day :is(a,button):not(.sv-calendar-date),html body .layout .content .v16-day [class*=event]{border-radius:10px!important}
+html body .layout .content .sv-agenda-legend > *{padding:5px 12px;border-radius:999px;background:var(--g-ctrl);border:1px solid var(--g-border-soft)}
+
+/* ---------- 10. Back button (fx-ui.js) ---------- */
+.sv-back{display:inline-flex;align-items:center;gap:6px;margin:0 10px 8px 0;padding:6px 12px 6px 9px;border-radius:999px;font:600 12.5px/1 'Outfit',system-ui,sans-serif;cursor:pointer;
+  color:inherit;background:var(--g-ctrl);border:1px solid var(--g-border);transition:background-color .2s,transform .22s var(--g-spring),border-color .2s}
+.sv-back svg{width:15px;height:15px;transition:transform .25s var(--g-spring)}
+.sv-back:hover{background:rgba(var(--accent-rgb),.16);border-color:rgba(var(--accent-rgb),.55);transform:translateX(-2px)}
+.sv-back:hover svg{transform:translateX(-3px)}
+.sv-back:active{transform:scale(.95)}
+/* tabs made of buttons (Propostas | Acompanhamento etc.): selected one stronger */
+html body :is(.layout,#modal) .btn:not(.primary)[aria-pressed=true]{background:rgba(var(--accent-rgb),.28)!important;border-color:rgb(var(--accent-rgb))!important;color:var(--sv-text,#fff)!important}
+html[data-theme=light] body :is(.layout,#modal) .btn:not(.primary)[aria-pressed=true]{color:#111!important}
+html body #modal .sv422-section :has(> .sv422-card){grid-auto-rows:auto!important;align-content:start!important;row-gap:10px!important}
+/* Guard: whatever the original code hides stays hidden, whatever these glass rules say */
+html body:not(#sv-x) :is(#app,#modal,#toast) :is([hidden],[style*="display: none"],[style*="display:none"]),html body [hidden],html body [style*="display: none"],html body [style*="display:none"]{display:none!important}
+/* Sidebar fully hidden (Aparência > Menu lateral off), desktop only; the page takes the whole width */
+@media (min-width:901px){
+  html.sv-side-off body #app .layout.layout,html.sv-side-off body #app .layout.layout.v17-collapsed{grid-template-columns:minmax(0,1fr)!important}
+  html.sv-side-off body #app .layout.layout > #side{display:none!important}
+  html.sv-side-off body #app .layout.layout > :not(#side){grid-column:1 / -1!important}
+}

@@ -1,0 +1,44 @@
+/* V740: página de administração (/administracao) com o visual de vidro do CRM (tema escuro).
+   Só aparência: admin.js e a estrutura continuam iguais. */
+@font-face{font-family:'Outfit';font-style:normal;font-weight:100 900;font-display:swap;src:url(/static/fonts/outfit-latin-wght-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Outfit';font-style:normal;font-weight:100 900;font-display:swap;src:url(/static/fonts/outfit-latin-ext-wght-normal.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+
+:root{--ag-accent:#a78bfa;--ag-accent-2:#c4b5fd;--ag-rgb:167,139,250;--ag-glass:rgba(30,24,48,.55);--ag-glass-2:rgba(255,255,255,.05);--ag-line:rgba(255,255,255,.09);
+  --ag-shadow:0 20px 60px -28px rgba(0,0,0,.75),inset 0 1px 0 rgba(255,255,255,.06)}
+html{min-height:100%;background:radial-gradient(1000px 700px at 8% -12%,rgba(120,80,220,.32),transparent 60%),radial-gradient(900px 650px at 100% 6%,rgba(200,90,220,.16),transparent 60%),radial-gradient(900px 700px at 70% 115%,rgba(60,160,130,.14),transparent 60%),linear-gradient(160deg,#0d0a17,#120e1f);background-attachment:fixed}
+body{background:transparent!important;background-image:none!important;font-family:'Outfit',system-ui,-apple-system,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased}
+
+header{position:sticky;top:0;z-index:50;margin:12px 12px 0;border:1px solid var(--ag-line);border-radius:22px;
+  background:var(--ag-glass);-webkit-backdrop-filter:blur(20px) saturate(1.3);backdrop-filter:blur(20px) saturate(1.3);box-shadow:var(--ag-shadow)}
+.logo img{width:38px;border-radius:12px}
+.logo span{color:var(--ag-accent)}
+
+.panel,.metric,dialog{background:var(--ag-glass)!important;border:1px solid var(--ag-line)!important;border-radius:20px!important;
+  -webkit-backdrop-filter:blur(18px) saturate(1.25);backdrop-filter:blur(18px) saturate(1.25);box-shadow:var(--ag-shadow)}
+.metric{border-radius:18px!important}
+.metric strong{color:#fff;font-weight:700}
+dialog::backdrop{background:rgba(6,4,12,.6);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+h1,h2{font-weight:700;letter-spacing:-.02em}
+
+button,a.btn{border-radius:999px!important;padding:10px 18px;font-weight:600;
+  background:linear-gradient(135deg,#8b6ad8,var(--ag-accent));color:#160f2b;border:1px solid rgba(255,255,255,.18);
+  box-shadow:0 10px 24px -12px rgba(var(--ag-rgb),.8);transition:transform .2s,filter .2s,box-shadow .2s}
+button:hover,a.btn:hover{transform:translateY(-1px);filter:brightness(1.06)}
+button:active,a.btn:active{transform:none}
+button.secondary,a.secondary{background:var(--ag-glass-2)!important;color:var(--text)!important;border-color:var(--ag-line)!important;box-shadow:none}
+button.danger{background:rgba(255,120,140,.14)!important;color:#ffb5bf!important;border-color:rgba(255,140,160,.25)!important;box-shadow:none}
+button:disabled{transform:none}
+
+input,select,textarea{border-radius:14px!important;background:rgba(10,8,20,.55)!important;border:1px solid rgba(196,181,253,.18)!important;padding:12px 14px!important;transition:border-color .2s,box-shadow .2s}
+input:focus,select:focus,textarea:focus{outline:none!important;border-color:rgba(var(--ag-rgb),.7)!important;box-shadow:0 0 0 4px rgba(var(--ag-rgb),.16)}
+table th{text-transform:uppercase;letter-spacing:.08em;font-size:11px}
+table tr:hover td{background:rgba(255,255,255,.025)}
+.linkbox{border-radius:14px!important;background:rgba(10,8,20,.5)!important}
+#notice{border-radius:16px!important;border:1px solid var(--ag-line);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:var(--ag-shadow)}
+.v16-admin-tabs button{min-height:42px}
+
+@media (max-width:760px){
+  header{margin:8px 8px 0;border-radius:18px}
+  .panel{padding:16px!important;border-radius:18px!important}
+  .table-wrap{-webkit-overflow-scrolling:touch}
+}

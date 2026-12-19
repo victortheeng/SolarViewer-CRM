@@ -287,7 +287,7 @@ html .layout[data-texture] .side-bottom small{color:#a9b5c7!important}
 @keyframes sv-energy-flow{to{stroke-dashoffset:-55}}
 @keyframes sv-sun-pulse{50%{opacity:.35;transform:scale(1.07)}}
 .layout.v17-collapsed .sv-side-art,.layout .side-scroll:has(.v16-navbox[open]) .sv-side-art{display:none}
-@media(prefers-reduced-motion:reduce){.sv-art-energy,.sv-art-sun{animation:none}}
+@media (prefers-reduced-motion:reduce) and (scripting:none){.sv-art-energy,.sv-art-sun{animation:none}}
 @media(max-height:680px){.sv-side-art{display:none}}
 .sv-texture-field{border:1px solid var(--sv-border);border-radius:10px;padding:13px;margin:0;min-width:0}
 .sv-texture-field legend{padding:0 5px;font-weight:650;font-size:13px}
@@ -582,7 +582,7 @@ html[data-theme=light] .layout .sv-account-menu{background:#fff}
  .layout .topbar .logged.sv356-user{max-width:138px}
  .layout .topbar .sv-account-identity b,.layout .topbar .sv-account-identity small{max-width:78px}
 }
-@media(prefers-reduced-motion:reduce){.layout .topbar .sv-account-trigger,.layout .topbar .sv-account-chevron{transition:none}}
+@media (prefers-reduced-motion:reduce) and (scripting:none){.layout .topbar .sv-account-trigger,.layout .topbar .sv-account-chevron{transition:none}}
 
 /* Keep the mobile navigation drawer above the account header while open. */
 @media(max-width:1000px){.layout .side.mobile-open{z-index:120!important}}

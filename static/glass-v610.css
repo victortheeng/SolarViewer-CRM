@@ -1,0 +1,187 @@
+/* V610: fixes from the site-wide audit + interaction polish. Loaded after glass-v600.css. */
+
+/* ---------- 1. Fields: light glass instead of near-black (was rgba(0,0,0,.18)) ---------- */
+html[data-theme=dark]{--g-input:rgba(255,255,255,.045);--g-input-hover:rgba(255,255,255,.075)}
+html[data-theme=light]{--g-input:rgba(255,255,255,.46);--g-input-hover:rgba(255,255,255,.62)}
+html body :is(.layout,#modal) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),select,textarea):hover{background-color:var(--g-input-hover)!important}
+
+/* ---------- 2. Wrappers that already draw the field box: one box only ----------
+   Found by the audit: div.search (18 screens), label.sv434-search (Procurações), span.sv435-period (Dashboard),
+   label.ops415-search (Arquivos), div.sv434-upload (Identidade, Arquivos, Monitoramento). */
+html body .layout :is(div.search,label.sv434-search,label.ops415-search,span.sv435-period,label.v234-map-search-label){
+  background:var(--g-input)!important;border:1px solid var(--g-border)!important;border-radius:14px!important;box-shadow:none!important;
+  transition:border-color .2s var(--g-ease),box-shadow .25s var(--g-ease),background-color .2s var(--g-ease)}
+html body .layout :is(div.search,label.sv434-search,label.ops415-search,span.sv435-period,label.v234-map-search-label):hover{background:var(--g-input-hover)!important}
+html body .layout :is(div.search,label.sv434-search,label.ops415-search,span.sv435-period,label.v234-map-search-label):focus-within{
+  border-color:rgba(var(--accent-rgb),.75)!important;box-shadow:0 0 0 4px rgba(var(--accent-rgb),.16),0 0 24px -6px rgba(var(--accent-rgb),.55)!important}
+html body :is(.layout,#modal) :is(div.search,label.sv434-search,label.ops415-search,span.sv435-period,label.v234-map-search-label) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),select),
+html body :is(.layout,#modal) :is(div.search,label.sv434-search,label.ops415-search,span.sv435-period,label.v234-map-search-label) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),select):is(:hover,:focus,:focus-visible){
+  background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important;outline:none!important}
+html body :is(.layout,#modal) div.sv434-upload input[type=file]:not([type=checkbox]){border:0!important;background:transparent!important;padding:0!important}
+html body .layout div.sv434-upload{border-radius:16px!important}
+/* Toolbars that only hold a search + buttons are not cards: no second frame around the field. */
+html body .layout .content :is(.module-toolbar,.v23-search,.ops-toolbar,.sv434-power-toolbar){background:var(--g-surface-soft)!important}
+
+/* ---------- 3. Collapsed sidebar: clean icon column (was cutting icons) ---------- */
+html body #app .layout.v17-collapsed{grid-template-columns:88px minmax(0,1fr)!important}
+html body #app .layout.v17-collapsed #side#side{width:auto;padding:10px 0!important;overflow-x:hidden;overflow-y:auto;scrollbar-width:none}
+html body #app .layout.v17-collapsed #side#side::-webkit-scrollbar{display:none}
+html body #app .layout.v17-collapsed #side#side .side-top{justify-content:center!important;padding:6px 0 12px!important}
+html body #app .layout.v17-collapsed #side#side .v16-navbox>summary{display:none!important}
+html body #app .layout.v17-collapsed #side#side .v16-navbox{margin:0!important;padding:6px 0!important;border-top:1px solid var(--g-border-soft)!important;border-radius:0!important}
+html body #app .layout.v17-collapsed #side#side .v16-navbox:first-of-type{border-top:0!important}
+html body #app .layout.v17-collapsed #side#side .v16-navbox[open]>:not(summary){border-left:0!important;margin-left:0!important;padding:0!important}
+html body #app .layout.v17-collapsed #side#side a.nav-item{
+  width:46px!important;height:46px!important;min-width:0!important;padding:0!important;margin:4px auto!important;
+  display:grid!important;place-items:center!important;gap:0!important;border-radius:16px!important;font-size:0!important;overflow:visible!important}
+html body #app .layout.v17-collapsed #side#side a.nav-item svg{width:20px!important;height:20px!important;margin:0!important;flex:none}
+html body #app .layout.v17-collapsed #side#side a.nav-item > :not(svg):not(:has(svg)):not(.sv-ripple){display:none!important}
+html body #app .layout.v17-collapsed #side#side a.nav-item > :has(svg){display:grid!important;place-items:center;margin:0!important;width:auto!important}
+html body #app .layout.v17-collapsed #side#side :is(a.nav-item):hover{transform:scale(1.06)}
+html body #app .layout.v17-collapsed #side#side .sv-side-art,
+html body #app .layout.v17-collapsed #side#side .sv270-footer-text{display:none!important}
+/* Tooltip with the screen name in the collapsed column (text comes from the link's own label). */
+.sv-side-tip{position:fixed;z-index:95;padding:6px 12px;border-radius:12px;font:600 12.5px/1.3 'Outfit',system-ui,sans-serif;white-space:nowrap;pointer-events:none;
+  background:var(--g-surface-strong);border:1px solid var(--g-border);color:inherit;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+  box-shadow:var(--g-shadow);animation:sv-tip-in .18s var(--g-ease) both}
+@keyframes sv-tip-in{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
+
+/* Brand in the sidebar toggles the menu (fx-ui.js). */
+html body #app .layout #side#side .side-top{cursor:pointer}
+html body #app .layout #side#side .side-top > :first-child{transition:transform .35s var(--g-spring)}
+html body #app .layout #side#side .side-top:hover > :first-child{transform:scale(1.04)}
+html body #app .layout #side#side .side-top:active > :first-child{transform:scale(.96)}
+
+/* ---------- 4. Sidebar buttons: icon in a small glass tile, slide on hover ---------- */
+html body #app .layout:not(.v17-collapsed) #side#side :is(a.nav-item,.v16-navbox>summary) svg{
+  padding:6px;box-sizing:content-box;border-radius:10px;background:var(--g-ctrl);border:1px solid var(--g-border-soft);
+  transition:background-color .25s var(--g-ease),transform .3s var(--g-spring),border-color .25s}
+html body #app .layout:not(.v17-collapsed) #side#side :is(a.nav-item,.v16-navbox>summary):hover svg{transform:scale(1.08) rotate(-4deg);background:rgba(var(--accent-rgb),.18);border-color:rgba(var(--accent-rgb),.35)}
+html body #app .layout #side#side :is(a.nav-item[aria-current=page],summary[aria-current=true]) svg{background:rgba(255,255,255,.18)!important;border-color:transparent!important}
+
+/* ---------- 5. Hover and press on every control ---------- */
+html body :is(.layout,#modal) :is(.btn,.iconbtn,button:not(.sv-ripple)){transition:transform .22s var(--g-spring),background-color .25s var(--g-ease),border-color .25s var(--g-ease),box-shadow .3s var(--g-ease),color .2s!important}
+html body :is(.layout,#modal) :is(.btn:not(.primary):not(.danger),.iconbtn):hover{
+  transform:translateY(-2px);background:rgba(var(--accent-rgb),.16)!important;border-color:rgba(var(--accent-rgb),.55)!important;
+  box-shadow:0 10px 26px -12px rgba(var(--accent-rgb),.75),0 0 0 3px rgba(var(--accent-rgb),.08)!important}
+html body :is(.layout,#modal) .btn.primary:hover{filter:brightness(1.08) saturate(1.1);transform:translateY(-2px)}
+html body :is(.layout,#modal) .btn.danger:hover{transform:translateY(-2px);box-shadow:0 10px 26px -12px rgba(239,68,68,.8)!important}
+html body :is(.layout,#modal) :is(.btn,.iconbtn,button):active{transform:scale(.95)!important;transition-duration:.08s!important}
+html body :is(.layout,#modal) .btn svg{transition:transform .3s var(--g-spring)}
+html body :is(.layout,#modal) .btn:hover svg{transform:translateX(2px) scale(1.08)}
+/* Links: animated underline */
+html body .layout .content a:not(.btn):not(.nav-item):not([class*=tab]):not(:has(svg,img)){background-image:linear-gradient(currentColor,currentColor);background-size:0 1px;background-repeat:no-repeat;background-position:0 100%;transition:background-size .3s var(--g-ease),color .2s}
+html body .layout .content a:not(.btn):not(.nav-item):not([class*=tab]):not(:has(svg,img)):hover{background-size:100% 1px}
+/* Chips, tabs, table rows, checkboxes */
+html body .layout :is(.v17-tabs > span,.v18-subtabs a,.chip,.pill,.badge){transition:transform .22s var(--g-spring),background-color .25s,border-color .25s}
+html body .layout :is(.v17-tabs > span,.v18-subtabs a):hover{transform:translateY(-1px)}
+html body .layout .v17-tabs > span button{transition:transform .2s var(--g-spring),opacity .2s;opacity:.6}
+html body .layout .v17-tabs > span:hover button{opacity:1;transform:rotate(90deg)}
+html body .layout .content table tbody tr{transition:background-color .2s var(--g-ease),transform .25s var(--g-ease)}
+html body .layout .content table tbody tr:hover{transform:translateX(3px)}
+html body :is(.layout,#modal) :is(input[type=checkbox],input[type=radio]){transition:transform .2s var(--g-spring)}
+html body :is(.layout,#modal) :is(input[type=checkbox],input[type=radio]):checked{animation:sv-pop .35s var(--g-spring)}
+@keyframes sv-pop{50%{transform:scale(1.25)}}
+/* Cards: glow edge on hover (the moving highlight is drawn by fx-ui.js) */
+html body .layout .content :is(.panel,.kanban-col,.table-wrap):hover{border-color:rgba(255,255,255,.16)!important}
+/* Topbar controls */
+html body #app .layout .topbar :is(.br-time,.sv356-pending,.top-search,.sv-account-trigger){transition:transform .22s var(--g-spring),background-color .25s,border-color .25s,box-shadow .3s!important}
+html body #app .layout .topbar :is(.br-time,.sv356-pending,.top-search,.sv-account-trigger):hover{transform:translateY(-1px);border-color:rgba(var(--accent-rgb),.45)!important;box-shadow:0 8px 22px -12px rgba(var(--accent-rgb),.8)!important}
+
+/* ---------- 6. Cursor spotlight (fx-ui.js) ---------- */
+.sv-spot{position:fixed;z-index:58;pointer-events:none;opacity:0;transition:opacity .25s ease;border-radius:var(--r,22px);
+  padding:1.5px;filter:drop-shadow(0 0 6px rgba(var(--accent-rgb,139,92,246),.85)) drop-shadow(0 0 14px rgba(var(--accent-rgb,139,92,246),.45));background:radial-gradient(260px circle at var(--x,50%) var(--y,50%),rgba(var(--accent-rgb,139,92,246),.95),rgba(var(--accent-rgb,139,92,246),.25) 35%,transparent 60%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.sv-spot-glow{position:fixed;z-index:57;pointer-events:none;opacity:0;transition:opacity .25s ease;border-radius:var(--r,22px);
+  background:radial-gradient(300px circle at var(--x,50%) var(--y,50%),rgba(var(--accent-rgb,139,92,246),.16),rgba(255,255,255,.04) 40%,transparent 65%)}
+.sv-spot-glow.on{opacity:1}
+.sv-spot.on{opacity:1}
+.sv-spot-fill{position:fixed;z-index:1;pointer-events:none;opacity:0;transition:opacity .25s;border-radius:var(--r,22px);
+  background:radial-gradient(340px circle at var(--x,50%) var(--y,50%),rgba(var(--accent-rgb,139,92,246),.10),transparent 60%)}
+.sv-spot-fill.on{opacity:1}
+
+/* ---------- 7. Appearance menu on the top button (fx-ui.js) ---------- */
+html body #app .layout .topbar .v17-collapse{font-size:0!important}
+html body #app .layout .topbar .v17-collapse svg{width:19px;height:19px;transition:transform .4s var(--g-spring)}
+html body #app .layout .topbar .v17-collapse:hover svg{transform:rotate(18deg)}
+html body #app .layout .topbar .v17-collapse[aria-expanded=true] svg{transform:rotate(90deg)}
+.sv-menu{position:fixed;z-index:96;min-width:270px;padding:8px;border-radius:20px;font-family:'Outfit',system-ui,sans-serif;
+  background:var(--g-surface-strong);border:1px solid var(--g-border);box-shadow:0 30px 70px -30px rgba(0,0,0,.7),var(--g-highlight);
+  -webkit-backdrop-filter:blur(26px) saturate(160%);backdrop-filter:blur(26px) saturate(160%);transform-origin:top left;animation:sv-menu-in .32s var(--g-spring) both}
+html[data-theme=dark] .sv-menu{color:#eef0f6}
+html[data-theme=light] .sv-menu{color:#1c1a24}
+@keyframes sv-menu-in{from{opacity:0;transform:translateY(-6px) scale(.94)}to{opacity:1;transform:none}}
+.sv-menu h4{margin:6px 10px 8px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;opacity:.6;font-weight:600}
+.sv-menu button{all:unset;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;cursor:pointer;font-size:14px;font-weight:550;
+  transition:background-color .2s,transform .2s var(--g-spring)}
+.sv-menu button:hover{background:var(--g-ctrl-hover)}
+.sv-menu button:active{transform:scale(.97)}
+.sv-menu button svg{width:18px;height:18px;opacity:.85;flex:none}
+.sv-menu button span{flex:1}
+.sv-menu .sv-switch{width:38px;height:22px;border-radius:999px;background:var(--g-ctrl);border:1px solid var(--g-border);position:relative;flex:none;transition:background-color .25s}
+.sv-menu .sv-switch::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.3);transition:transform .3s var(--g-spring)}
+.sv-menu [aria-checked=true] .sv-switch{background:rgb(var(--accent-rgb));border-color:transparent}
+.sv-menu [aria-checked=true] .sv-switch::after{transform:translateX(16px)}
+.sv-menu hr{border:0;border-top:1px solid var(--g-border-soft);margin:6px 4px}
+
+/* ---------- 8. Login + public site over purple silk ---------- */
+html:is(.sv-auth-on,.sv-public-on) body{background:#07050f!important}
+html:is(.sv-auth-on,.sv-public-on) body #app{position:relative;z-index:1}
+#sv-sky{position:fixed;inset:0;width:100vw;height:100vh;z-index:0;pointer-events:none}
+#sv-silk.is-hold{z-index:80}
+.sv-auth-fx{position:fixed;inset:0;z-index:88;pointer-events:none}
+.sv-auth-ghost{position:fixed!important;z-index:86;margin:0!important;pointer-events:none}
+.sv-auth-welcome{position:fixed;inset:0;z-index:90;display:grid;place-content:center;justify-items:center;gap:10px;pointer-events:none;font-family:'Outfit',system-ui,sans-serif;color:#fff;text-align:center}
+.sv-auth-welcome p{margin:0;font-size:clamp(28px,4vw,52px);font-weight:400;letter-spacing:-.03em;text-shadow:0 6px 50px rgba(180,150,255,.7)}
+.sv-auth-welcome b{font-weight:600;background:linear-gradient(90deg,#fff,#c4b5fd);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sv-auth-welcome small{font-size:14px;letter-spacing:.16em;text-transform:uppercase;opacity:.7;animation:sv-blink 1.4s ease-in-out infinite}
+@keyframes sv-blink{50%{opacity:.35}}
+
+/* Public site (landing, planos, contato, etc.) */
+html.sv-public-on .sv-landing,html.sv-public-on .sv-landing *:not(svg,svg *){font-family:'Outfit',system-ui,sans-serif!important}
+html.sv-public-on #app > *{background:transparent!important;color:#efeaff}
+html.sv-public-on #app :is(h1,h2,h3,h4,strong,b){color:#fff!important}
+html.sv-public-on #app :is(p,li,small,span,label){color:rgba(239,234,255,.78)}
+html.sv-public-on #app h1{font-weight:500!important;letter-spacing:-.03em}
+html.sv-public-on #app :is(h1,h2) :is(em,i,span[class*=accent],.accent){color:#c4b5fd!important;-webkit-text-fill-color:currentColor;background:none!important}
+html.sv-public-on #app a:not(.btn){color:#d8ccff}
+html.sv-public-on #app :is(.v8-header,.v8-footer){
+  background:rgba(14,10,28,.35)!important;border:1px solid rgba(255,255,255,.10)!important;-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%)}
+html.sv-public-on #app .v8-header{position:sticky;top:12px;margin:12px;border-radius:22px!important;z-index:20}
+html.sv-public-on #app :is(.v8-texture)::before,html.sv-public-on #app :is(.v8-texture)::after{display:none!important}
+html.sv-public-on #app :is(.v8-card,.v8-screen,.sv-demo-layout,.sv-demo-screen,.v8-roi-controls,.v8-roi-result,.plan,.price-card,[class*=plan-card],.checkout-pending,.contact-card,.faq-item,details){
+  background:linear-gradient(160deg,rgba(255,255,255,.10),rgba(255,255,255,.03))!important;border:1px solid rgba(255,255,255,.14)!important;border-radius:24px!important;
+  box-shadow:0 30px 70px -36px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.16)!important;
+  -webkit-backdrop-filter:blur(20px) saturate(150%);backdrop-filter:blur(20px) saturate(150%);
+  transition:transform .35s cubic-bezier(.2,.8,.2,1),border-color .3s,box-shadow .35s!important}
+html.sv-public-on #app .v8-card:hover{transform:translateY(-4px);border-color:rgba(196,181,253,.45)!important;box-shadow:0 30px 70px -30px rgba(139,92,246,.55),inset 0 1px 0 rgba(255,255,255,.2)!important}
+html.sv-public-on #app :is(.v8-section,.v8-hero){background:transparent!important}
+html.sv-public-on #app :is(.v8-card,.v8-screen,.sv-demo-screen) *:not(svg,svg *,img,canvas,.btn,button,i,[class*=bar],[class*=chart] *){background-color:transparent}
+html.sv-public-on #app :is(.btn,button){border-radius:999px!important;transition:transform .22s cubic-bezier(.34,1.56,.64,1),box-shadow .3s,background-color .25s,filter .25s!important}
+html.sv-public-on #app :is(.btn.primary,button.primary,.btn-primary){background:linear-gradient(90deg,#8b5cf6,#c084fc)!important;color:#fff!important;border:0!important;box-shadow:0 14px 34px -14px rgba(139,92,246,.95),inset 0 1px 0 rgba(255,255,255,.4)!important}
+html.sv-public-on #app :is(.btn.primary,button.primary,.btn-primary):hover{transform:translateY(-2px);filter:brightness(1.1)}
+html.sv-public-on #app :is(.btn:not(.primary),button:not(.primary)){background:rgba(255,255,255,.07)!important;border:1px solid rgba(255,255,255,.16)!important;color:#fff!important}
+html.sv-public-on #app :is(.btn:not(.primary),button:not(.primary)):hover{transform:translateY(-2px);background:rgba(139,92,246,.22)!important;border-color:rgba(196,181,253,.55)!important;box-shadow:0 10px 26px -12px rgba(139,92,246,.8)!important}
+html.sv-public-on #app :is(.btn,button):active{transform:scale(.95)}
+html.sv-public-on #app :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea){background:rgba(255,255,255,.06)!important;border:1px solid rgba(255,255,255,.16)!important;color:#fff!important;border-radius:14px!important}
+html.sv-public-on #app :is(input,select,textarea):focus{outline:none!important;border-color:rgba(196,181,253,.8)!important;box-shadow:0 0 0 4px rgba(196,181,253,.16),0 0 30px -6px rgba(196,181,253,.7)!important}
+html.sv-public-on #app input[type=range]{accent-color:#a78bfa}
+html.sv-public-on #app :is(.v8-header nav a,.v8-header a:not(.btn)){border-radius:999px;padding:6px 12px;transition:background-color .2s,color .2s}
+html.sv-public-on #app :is(.v8-header nav a,.v8-header a:not(.btn)):hover{background:rgba(255,255,255,.08);color:#fff!important}
+html.sv-public-on #app .v8-window-bar{background:rgba(255,255,255,.06)!important;border-bottom:1px solid rgba(255,255,255,.10)!important}
+html.sv-public-on #app :is(.sun-icon,.v8-step-icon){background:rgba(139,92,246,.22)!important;border:1px solid rgba(196,181,253,.3)!important;color:#e9e1ff!important}
+
+/* ---------- 9. Audit round 2 ---------- */
+/* Selected KPI filter card (Leads, Propostas): tinted glass instead of solid */
+html body #app .layout .content .module-stat[aria-pressed=true]{background:rgba(var(--accent-rgb),.16)!important;border-color:rgba(var(--accent-rgb),.6)!important;box-shadow:0 0 0 3px rgba(var(--accent-rgb),.10),0 18px 40px -24px rgba(var(--accent-rgb),.7)!important}
+/* Procurações columns and toolbar */
+html body #app .layout .content .sv434-power-column{background:var(--g-surface)!important;border:1px solid var(--g-border)!important;border-radius:var(--g-radius)!important;box-shadow:var(--g-shadow),var(--g-highlight)!important;-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur)}
+html body #app .layout .content .sv434-power-toolbar{background-image:none!important;border-color:var(--g-border)!important}
+/* Sidebar icons: centre the icon wrapper on the text line (it is an inline span) */
+html body #app .layout #side#side :is(a.nav-item,.v16-navbox>summary){display:flex!important;align-items:center!important}
+html body #app .layout #side#side :is(a.nav-item,.v16-navbox>summary) > :has(svg){display:inline-grid!important;place-items:center;flex:none;line-height:0}
+html body #app .layout #side#side :is(a.nav-item,.v16-navbox>summary) svg{vertical-align:middle;margin:0!important}
+/* Sub-links: plain icon (no tile) so the list stays light; tiles only on the group headers */
+html body #app .layout:not(.v17-collapsed) #side#side a.nav-item svg{padding:0!important;background:transparent!important;border-color:transparent!important;box-sizing:border-box}
+html body #app .layout:not(.v17-collapsed) #side#side a.nav-item:hover svg{background:transparent!important;transform:scale(1.12)}
+html body #app .layout #side#side .v16-navbox>summary .sv410-group-icon{height:auto!important;min-height:0!important;margin:0!important;padding:0!important;align-self:center!important;transform:none!important;top:auto!important}

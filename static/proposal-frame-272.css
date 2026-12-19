@@ -13,7 +13,7 @@
 .sv269-fire-back,.sv269-fire-front{transform-box:fill-box;transform-origin:center bottom;animation:sv269-flicker 1.9s ease-in-out infinite alternate}
 .sv269-fire-front{animation-duration:1.4s;animation-delay:-.5s}
 @keyframes sv269-flicker{0%{transform:scaleY(.82) skewX(-1.1deg)}100%{transform:scaleY(1) skewX(1.1deg)}}
-@media(prefers-reduced-motion:reduce){.sv269-fire-back,.sv269-fire-front{animation:none}}
+@media (prefers-reduced-motion:reduce) and (scripting:none){.sv269-fire-back,.sv269-fire-front{animation:none}}
 
 /* 271 — Compact organic flame silhouettes; motion is gentle and independent. */
 :is(#app,#modal) article.sv269-frame[data-proposal-heat=hot]{padding-bottom:30px!important}
@@ -28,7 +28,7 @@
 .sv270-demo-options button[aria-pressed=true]{background:var(--accent,#8055c7);border-color:var(--accent,#8055c7);color:var(--brand-ink,#fff)}
 .sv270-demo-preview{display:grid;place-items:center;padding:12px;border-radius:12px;background:var(--sv-soft,#f3f2f7);min-width:0}
 .sv270-preview-card{width:min(100%,340px);min-width:0}.sv270-preview-card .v23-card-open{cursor:default!important}.sv270-demo-end{display:flex;justify-content:flex-end}
-@media(prefers-reduced-motion:reduce){.sv270-tongue-motion{animation:none!important}}
+@media (prefers-reduced-motion:reduce) and (scripting:none){.sv270-tongue-motion{animation:none!important}}
 /* Sidebar: only the navigation scrolls; account and appearance remain at the viewport bottom. */
 #app .layout>.side{box-sizing:border-box;display:flex;flex-direction:column;height:100vh;height:100dvh;max-height:100dvh;overflow:hidden;align-self:start}
 #app .layout>.side>.side-top,#app .layout>.side>.org-chip{flex:0 0 auto}

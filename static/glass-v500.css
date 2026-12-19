@@ -1,0 +1,390 @@
+/* V500 Glass: translucent "frosted glass" layer over an ambient background.
+   Loaded last in index.html. It only overrides surfaces; layout, data and logic are untouched.
+   Remove the <link> to glass-v500.css to return to the previous look. */
+
+/* ---------- Tokens ---------- */
+html[data-theme=light]{
+  --g-base:#ecebf0;
+  --g-orb-1:rgba(255,196,120,.55);
+  --g-orb-2:rgba(236,150,210,.40);
+  --g-orb-3:rgba(120,200,190,.40);
+  --g-orb-4:rgba(110,160,250,.38);
+  --g-orb-5:rgba(var(--accent-rgb,139,92,246),.40);
+  --g-surface:rgba(255,255,255,.26);
+  --g-surface-strong:rgba(255,255,255,.70);
+  --g-surface-soft:rgba(255,255,255,.22);
+  --g-chrome:rgba(255,255,255,.16);
+  --g-ctrl:rgba(255,255,255,.10);
+  --g-ctrl-hover:rgba(255,255,255,.45);
+  --g-active:rgba(255,255,255,.55);
+  --g-border:rgba(255,255,255,.75);
+  --g-border-soft:rgba(120,90,190,.14);
+  --g-highlight:inset 0 1px 0 rgba(255,255,255,.85);
+  --g-shadow:0 10px 40px -12px rgba(76,42,150,.22),0 2px 8px rgba(76,42,150,.06);
+  --g-input:rgba(255,255,255,.58);
+}
+html[data-theme=dark]{
+  --g-base:#0d0d11;
+  --g-orb-1:rgba(255,160,70,.38);
+  --g-orb-2:rgba(200,70,190,.38);
+  --g-orb-3:rgba(40,170,160,.30);
+  --g-orb-4:rgba(60,120,255,.34);
+  --g-orb-5:rgba(var(--accent-rgb,139,92,246),.42);
+  --g-surface:rgba(255,255,255,.04);
+  --g-surface-strong:rgba(28,28,34,.72);
+  --g-surface-soft:rgba(255,255,255,.035);
+  --g-chrome:rgba(255,255,255,.025);
+  --g-ctrl:rgba(255,255,255,.015);
+  --g-ctrl-hover:rgba(255,255,255,.09);
+  --g-active:rgba(255,255,255,.10);
+  --g-border:rgba(255,255,255,.11);
+  --g-border-soft:rgba(255,255,255,.07);
+  --g-highlight:inset 0 1px 0 rgba(255,255,255,.08);
+  --g-shadow:0 18px 50px -18px rgba(0,0,0,.65),0 2px 10px rgba(0,0,0,.25);
+  --g-input:rgba(255,255,255,.05);
+}
+html{--g-blur:blur(22px) saturate(165%);--g-radius:20px}
+
+/* ---------- Ambient background ---------- */
+html body:has(> #app > .layout){background:var(--g-base)!important;min-height:100vh}
+html body:has(> #app > .layout)::before{
+  content:"";position:fixed;inset:-10vmax;z-index:0;pointer-events:none;
+  background:
+    radial-gradient(26vmax 26vmax at 90% 4%,var(--g-orb-1),transparent 64%),
+    radial-gradient(34vmax 34vmax at 94% 92%,var(--g-orb-2),transparent 60%),
+    radial-gradient(30vmax 30vmax at 4% 96%,var(--g-orb-3),transparent 62%),
+    radial-gradient(30vmax 30vmax at 46% 104%,var(--g-orb-4),transparent 62%),
+    radial-gradient(28vmax 28vmax at 62% 46%,var(--g-orb-5),transparent 64%);
+  filter:blur(10px);
+  animation:g-drift 38s ease-in-out infinite alternate;
+}
+@keyframes g-drift{
+  0%{transform:translate3d(0,0,0) scale(1)}
+  50%{transform:translate3d(2vmax,-1.5vmax,0) scale(1.05)}
+  100%{transform:translate3d(-2vmax,1vmax,0) scale(1.02)}
+}
+html.sv-motion-reduced body:has(> #app > .layout)::before{animation:none}
+html body #app{position:relative;z-index:1}
+
+/* Make the app's own backgrounds transparent so the ambient light shows through. */
+html body .layout,
+html[data-theme] body .layout,
+html[data-company-brand=true] body .layout{
+  --sv-bg:transparent;
+  --sv-panel:var(--g-surface);
+  --sv-panel-hover:var(--g-surface-strong);
+  --sv-input:var(--g-input);
+  --sv-soft:var(--g-surface-soft);
+  --panel:var(--g-surface);
+  background:transparent!important;
+}
+html body .layout > .main,
+html body .layout .content{background:transparent!important}
+html body .layout[data-texture]::before,
+html body .layout[data-texture]::after,
+html body .layout .main::before,
+html body .layout .main::after{opacity:0!important}
+html body .layout .main{background-image:none!important}
+
+/* ---------- Floating glass sidebar ---------- */
+html body .layout #side,
+html[data-sidebar-theme] body .layout #side,
+html[data-sidebar-theme] body .layout[data-texture] #side,
+html[data-company-brand=true] body .layout[data-texture] #side{
+  --sv-panel:var(--g-surface);
+  margin:12px 0 12px 12px;
+  top:12px;
+  height:calc(100vh - 24px);
+  border-radius:24px;
+  background:var(--g-surface)!important;
+  background-image:none!important;
+  border:1px solid var(--g-border)!important;
+  box-shadow:var(--g-shadow),var(--g-highlight)!important;
+  -webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur);
+  overflow:hidden;
+}
+html body .layout #side .side-top{background:transparent!important;background-image:none!important;border-color:var(--g-border-soft)!important}
+html body .layout #side .v16-navbox{border-radius:14px}
+html body .layout #side .v16-navbox[open],
+html body .layout #side .v16-navbox:hover{background:var(--g-surface-soft)!important}
+
+/* ---------- Topbar and tabs ---------- */
+html body .layout .topbar{
+  margin:12px 12px 0;
+  border-radius:20px;
+  background:var(--g-surface)!important;
+  background-image:none!important;
+  border:1px solid var(--g-border)!important;
+  box-shadow:var(--g-shadow),var(--g-highlight)!important;
+  -webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur);
+}
+html body .layout .v17-tabs{
+  margin:10px 12px 0;
+  border-radius:16px;
+  background:var(--g-surface-soft)!important;
+  border:1px solid var(--g-border-soft)!important;
+  -webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur);
+}
+html body .layout .topbar :is(input,button,.btn,.iconbtn,select,[class*=search],[class*=clock],[class*=user],[class*=notif]):not(svg){
+  background-color:var(--g-surface-soft)!important;
+  border-color:var(--g-border)!important;
+  border-radius:999px;
+}
+
+/* ---------- Glass cards ---------- */
+html body .layout .content :is(
+  .panel,.metric,.module-stat,.v18-quick,.dashboard-modules,.card,
+  .v16-card,.kanban-col,.pipeline-col,.ops-card,.table-wrap,.module-toolbar,.v23-search,.ops-toolbar
+){
+  background-color:var(--g-surface)!important;
+  background-image:none!important;
+  border:1px solid var(--g-border)!important;
+  border-radius:var(--g-radius)!important;
+  box-shadow:var(--g-shadow),var(--g-highlight)!important;
+  -webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur);
+}
+/* Keep the coloured status left-border of the setup notice readable. */
+html body .layout .content .panel.v240-setup{border-left:3px solid var(--accent)!important}
+/* Decorative rings inside KPI cards are noise on glass. */
+html body .layout .content .metric::before,
+html body .layout .content .metric::after{opacity:.35}
+/* Cards lift a little on hover, like the reference. */
+html body .layout .content :is(.metric,.module-stat,.panel){transition:transform .25s ease,box-shadow .25s ease,background-color .25s ease}
+html body .layout .content :is(.metric,.module-stat):hover{transform:translateY(-3px);background-color:var(--g-surface-strong)!important}
+
+/* Hero banner keeps its colour but gains a glass edge. */
+html body .layout .content .sv-nova-hero{
+  border:1px solid var(--g-border)!important;
+  box-shadow:var(--g-shadow),inset 0 1px 0 rgba(255,255,255,.18)!important;
+  border-radius:24px!important;
+}
+
+/* ---------- Inputs, tables, pills ---------- */
+html body :is(.layout,#modal) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea){
+  background-color:var(--g-input)!important;
+  border-color:var(--g-border)!important;
+  border-radius:12px;
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+}
+html body .layout .content table :is(th,td){background-color:transparent!important;border-color:var(--g-border-soft)!important}
+html body .layout .content table thead th{background-color:var(--g-surface-soft)!important}
+html body .layout .content .btn.outline{background-color:var(--g-surface-soft)!important;border-color:var(--g-border)!important;border-radius:12px}
+html body .layout .content .btn.primary{border-radius:12px;box-shadow:0 8px 24px -10px rgba(var(--accent-rgb),.8)}
+html body .layout .content :is(.v18-subtabs,.sv409-overview-tabs) a{border-radius:12px}
+
+/* ---------- Modal and popovers ---------- */
+html body #modal :is(.modal-box){
+  background-color:var(--g-surface-strong)!important;
+  background-image:none!important;
+  border:1px solid var(--g-border)!important;
+  border-radius:24px!important;
+  box-shadow:var(--g-shadow),var(--g-highlight)!important;
+  -webkit-backdrop-filter:blur(28px) saturate(170%)!important;backdrop-filter:blur(28px) saturate(170%)!important;
+}
+html body #modal .overlay{-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+html body #modal .modal-head{background:transparent!important;border-radius:24px 24px 0 0}
+html body :is(.layout,#modal) :is([class*=dropdown],[class*=popover],[class*=menu-pop],[role=menu],[role=listbox]){
+  background-color:var(--g-surface-strong)!important;
+  -webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur);
+  border-color:var(--g-border)!important;
+}
+
+/* ---------- Mobile: sidebar is an overlay drawer there, so drop the floating margins. ---------- */
+@media (max-width:900px){
+  html body .layout #side,
+  html[data-sidebar-theme] body .layout #side,
+  html[data-sidebar-theme] body .layout[data-texture] #side,
+  html[data-company-brand=true] body .layout[data-texture] #side{margin:0;top:0;height:100vh;height:100dvh;border-radius:0 24px 24px 0}
+  html body .layout .topbar{margin:8px 8px 0;border-radius:16px}
+  html body .layout .v17-tabs{margin:8px 8px 0}
+}
+
+/* Mobile bottom navigation: fixed over content, so it needs a stronger frosted surface. */
+html body .layout .sv359-mobile-nav{
+  background-color:var(--g-surface-strong)!important;
+  border-top:1px solid var(--g-border)!important;
+  -webkit-backdrop-filter:blur(24px) saturate(170%)!important;backdrop-filter:blur(24px) saturate(170%)!important;
+}
+
+/* Browsers without backdrop-filter get a more opaque surface so text stays readable. */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  html[data-theme=light]{--g-surface:rgba(255,255,255,.88);--g-surface-strong:#fff}
+  html[data-theme=dark]{--g-surface:rgba(28,22,48,.9);--g-surface-strong:#1c1730}
+}
+
+/* ---------- V501: neutral, more transparent chrome (sidebar, topbar, controls) ---------- */
+/* Double id raises specificity above the sidebar-theme rules that paint it solid. */
+html body #app .layout #side#side{
+  background:var(--g-chrome)!important;background-image:none!important;
+  border-color:var(--g-border)!important;
+  -webkit-backdrop-filter:blur(26px) saturate(150%)!important;backdrop-filter:blur(26px) saturate(150%)!important;
+}
+html body #app .layout #side#side :is(summary,.v16-navbox,.side-top,.sv-product-symbol,.sv-product-crm,.sv410-group-icon){
+  background:transparent!important;background-image:none!important;border-color:var(--g-border-soft)!important;
+}
+html body #app .layout #side#side .v16-navbox{border-color:transparent!important}
+html body #app .layout #side#side :is(summary,a,button):hover{background:var(--g-ctrl-hover)!important}
+html body #app .layout #side#side :is(.v16-navbox[open]>summary,a[aria-current=page],a.active,.active>summary,summary[aria-current=true]){
+  background:var(--g-active)!important;background-image:none!important;
+  border:1px solid var(--g-border)!important;box-shadow:var(--g-highlight)!important;
+}
+html body #app .layout #side#side .v16-navbox[open]{background:var(--g-surface-soft)!important}
+html body #app .layout #side#side .sv410-group-icon{background:var(--g-ctrl)!important;border:1px solid var(--g-border-soft)!important}
+html body #app .layout #side#side .sv-product-crm{border:1px solid var(--g-border)!important}
+
+html body #app .layout .topbar.topbar,
+html body #app .layout .v17-tabs.v17-tabs{
+  background:var(--g-chrome)!important;background-image:none!important;
+  -webkit-backdrop-filter:blur(26px) saturate(150%)!important;backdrop-filter:blur(26px) saturate(150%)!important;
+}
+/* Search, clock, notifications, user pill, tab chips: nearly clear. */
+html body #app .layout :is(.topbar,.v17-tabs) :is(button,.btn,.iconbtn,input,select,kbd,.br-time,.logged,.sv356-user,.sv-account-trigger,.top-search,.sv356-pending,a):not(svg){
+  background:var(--g-ctrl)!important;background-image:none!important;
+  border-color:var(--g-border)!important;box-shadow:none!important;
+}
+html body #app .layout :is(.topbar,.v17-tabs) :is(button,.btn,.iconbtn,a):hover{background:var(--g-ctrl-hover)!important}
+html body #app .layout .topbar .logged :is(button,.sv-account-trigger){background:transparent!important;border-color:transparent!important}
+html body #app .layout :is(.topbar,#side) :is(.avatar,.sv-account-avatar,.on){background:var(--g-active)!important;border-color:var(--g-border)!important}
+html body #app .layout .v17-tabs :is([aria-current],[aria-selected=true],.active,.on){background:var(--g-active)!important;border-color:var(--g-border)!important}
+
+/* Content controls: outline buttons, inputs, subtabs more transparent too. */
+html body .layout .content .btn.outline,
+html body .layout .content :is(.v18-subtabs,.sv409-overview-tabs) a{background:var(--g-ctrl)!important;border-color:var(--g-border)!important}
+html body .layout .content .btn.outline:hover{background:var(--g-ctrl-hover)!important}
+html body .layout .content :is(.v18-subtabs,.sv409-overview-tabs) a[aria-current]{background:var(--g-active)!important;box-shadow:var(--g-highlight)!important}
+html body :is(.layout,#modal) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea){background-color:var(--g-ctrl)!important}
+/* Modal surface follows the neutral glass. */
+html[data-theme=dark] body #modal .modal-box{background-color:rgba(24,24,30,.62)!important}
+html[data-theme=light] body #modal .modal-box{background-color:rgba(255,255,255,.62)!important}
+
+/* ---------- V502: sidebar buttons like the reference (no fill, accent pill when active) ---------- */
+html body #app .layout #side#side :is(summary,a,button,.v16-navbox,.v16-navbox[open],.v16-navbox[open]>summary){
+  background:transparent!important;background-image:none!important;
+  border-color:transparent!important;box-shadow:none!important;
+}
+html body #app .layout #side#side :is(summary,a,button){border-radius:999px!important;transition:background-color .2s ease,color .2s ease}
+html body #app .layout #side#side :is(summary,a,button):hover{background:var(--g-ctrl-hover)!important}
+html body #app .layout #side#side .sv410-group-icon{background:transparent!important;border-color:transparent!important}
+/* Active page: solid accent pill, the only coloured thing in the menu. */
+html body #app .layout #side#side :is(a[aria-current=page],a.active,summary[aria-current=true],.active>summary){
+  background:rgba(var(--accent-rgb),.9)!important;
+  color:var(--sv-brand-fill-ink,#fff)!important;
+  border-color:transparent!important;
+  box-shadow:0 8px 22px -8px rgba(var(--accent-rgb),.85)!important;
+}
+html body #app .layout #side#side :is(a[aria-current=page],a.active,summary[aria-current=true],.active>summary) :is(svg,span,i,b){color:inherit!important;background:transparent!important}
+/* Open group: just a thin guide line, no box. */
+html body #app .layout #side#side .v16-navbox[open]>:not(summary){border-left:1px solid var(--g-border-soft);margin-left:18px}
+html body #app .layout #side#side .side-top{border-bottom:1px solid var(--g-border-soft)!important}
+/* Decorative panel art at the bottom of the menu: lighter. */
+html body #app .layout #side#side .sv-side-art{opacity:.75}
+
+/* ---------- Accent picker in Identidade do CRM ---------- */
+.sv-accent-field{border:1px solid var(--g-border,var(--sv-border));border-radius:16px;padding:14px 16px;margin:4px 0}
+.sv-accent-field legend{font-weight:750;padding:0 6px}
+.sv-accent-options{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+.sv-accent-option{display:flex;align-items:center;gap:8px;padding:8px 14px 8px 8px;border-radius:999px;cursor:pointer;
+  border:1px solid var(--g-border,var(--sv-border));background:var(--g-ctrl,transparent);font-weight:650;transition:background-color .2s,border-color .2s}
+.sv-accent-option:hover{background:var(--g-ctrl-hover,transparent)}
+.sv-accent-option input{position:absolute;opacity:0;pointer-events:none}
+.sv-accent-dot{width:22px;height:22px;border-radius:50%;background:var(--sw);box-shadow:0 0 0 3px rgba(255,255,255,.08),0 4px 12px -4px var(--sw)}
+.sv-accent-option:has(input:checked){border-color:var(--sw);background:color-mix(in srgb,var(--sw) 16%,transparent)}
+.sv-accent-option:has(input:focus-visible){outline:2px solid var(--sw);outline-offset:2px}
+
+/* ---------- V503 fixes ---------- */
+/* Active menu item: beats the transparent reset above (aria-current="false" is ignored). */
+html body #app .layout #side#side :is(a.nav-item[aria-current=page],a.nav-item.selected,summary[aria-current=true],summary[aria-current=page]){
+  background:rgba(var(--accent-rgb),.9)!important;
+  color:var(--sv-brand-fill-ink,#fff)!important;
+  box-shadow:0 8px 22px -8px rgba(var(--accent-rgb),.85)!important;
+}
+html body #app .layout #side#side :is(a.nav-item[aria-current=page],a.nav-item.selected,summary[aria-current=true],summary[aria-current=page]) *{color:inherit!important;background:transparent!important;border-color:transparent!important}
+/* Identidade do CRM: the colour picker replaces the company/default mode cards. */
+html body #sv-crm-brand-form .sv433-choice-grid{display:none!important}
+html body #sv-crm-brand-form .sv-crm-logo-preview:empty{display:none}
+html body #sv-crm-brand-form .sv-accent-option{display:inline-flex!important;flex-direction:row!important;align-items:center;gap:8px;margin:0;width:auto}
+
+/* ---------- V504: photo-like room background and much clearer glass (light theme first) ---------- */
+html[data-theme=light]{
+  --g-room:url(/static/glass-room-light.webp);
+  --g-surface:rgba(255,255,255,.18);
+  --g-surface-strong:rgba(255,255,255,.52);
+  --g-surface-soft:rgba(255,255,255,.12);
+  --g-chrome:rgba(255,255,255,.14);
+  --g-ctrl:rgba(255,255,255,.10);
+  --g-ctrl-hover:rgba(255,255,255,.32);
+  --g-active:rgba(255,255,255,.40);
+  --g-input:rgba(255,255,255,.22);
+  --g-border:rgba(255,255,255,.55);
+  --g-border-soft:rgba(255,255,255,.32);
+  --g-highlight:inset 0 1px 0 rgba(255,255,255,.65),inset 0 -1px 0 rgba(255,255,255,.12);
+  --g-shadow:0 12px 40px -14px rgba(60,40,20,.28),0 2px 8px rgba(60,40,20,.06);
+}
+html[data-theme=dark]{
+  --g-room:url(/static/glass-room-dark.webp);
+  --g-surface:rgba(255,255,255,.05);
+  --g-surface-strong:rgba(30,26,24,.62);
+  --g-surface-soft:rgba(255,255,255,.03);
+  --g-chrome:rgba(255,255,255,.04);
+  --g-ctrl:rgba(255,255,255,.03);
+  --g-ctrl-hover:rgba(255,255,255,.10);
+  --g-active:rgba(255,255,255,.12);
+  --g-input:rgba(255,255,255,.05);
+  --g-border:rgba(255,255,255,.12);
+  --g-border-soft:rgba(255,255,255,.07);
+  --g-highlight:inset 0 1px 0 rgba(255,255,255,.10);
+  --g-shadow:0 18px 50px -18px rgba(0,0,0,.55),0 2px 10px rgba(0,0,0,.2);
+}
+html{--g-blur:blur(30px) saturate(180%)}
+html body:has(> #app > .layout){background:var(--g-base) var(--g-room) center/cover fixed no-repeat!important}
+/* The ambient orbs now only tint the room with the chosen colour. */
+html body:has(> #app > .layout)::before{opacity:.45;mix-blend-mode:soft-light}
+html[data-theme=dark] body:has(> #app > .layout)::before{opacity:.55;mix-blend-mode:screen}
+/* Re-apply the stronger blur everywhere glass is used. */
+html body #app .layout #side#side,
+html body #app .layout .topbar.topbar,
+html body #app .layout .v17-tabs.v17-tabs{-webkit-backdrop-filter:var(--g-blur)!important;backdrop-filter:var(--g-blur)!important}
+html body .layout .content :is(.panel,.metric,.module-stat,.v18-quick,.dashboard-modules,.card,.v16-card,.kanban-col,.pipeline-col,.ops-card,.table-wrap,.module-toolbar,.v23-search,.ops-toolbar){-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur)}
+/* Light theme: keep small grey text readable on clear glass. */
+html[data-theme=light] body .layout{--sv-muted:#4a4038;--muted:#4a4038}
+html[data-theme=light] body .layout :is(.section-hint,.sub,.fine,small){text-shadow:0 1px 0 rgba(255,255,255,.35)}
+/* Calmer: less colour amplification, ambient tint kept subtle. */
+html{--g-blur:blur(30px) saturate(135%)}
+html body:has(> #app > .layout)::before{opacity:.30}
+html[data-theme=dark] body:has(> #app > .layout)::before{opacity:.28;mix-blend-mode:soft-light}
+
+/* ---------- V505: dark theme back to the V503 look, light theme brighter middle ground ---------- */
+html[data-theme=dark]{
+  --g-room:none;
+  --g-surface:rgba(255,255,255,.04);
+  --g-surface-strong:rgba(28,28,34,.72);
+  --g-surface-soft:rgba(255,255,255,.035);
+  --g-chrome:rgba(255,255,255,.025);
+  --g-ctrl:rgba(255,255,255,.015);
+  --g-ctrl-hover:rgba(255,255,255,.09);
+  --g-active:rgba(255,255,255,.10);
+  --g-input:rgba(255,255,255,.05);
+  --g-border:rgba(255,255,255,.11);
+  --g-border-soft:rgba(255,255,255,.07);
+  --g-highlight:inset 0 1px 0 rgba(255,255,255,.08);
+  --g-shadow:0 18px 50px -18px rgba(0,0,0,.65),0 2px 10px rgba(0,0,0,.25);
+}
+html[data-theme=dark] body:has(> #app > .layout){background:var(--g-base)!important}
+html[data-theme=dark] body:has(> #app > .layout)::before{opacity:1;mix-blend-mode:normal}
+html[data-theme=dark]{--g-blur:blur(24px) saturate(160%)}
+
+html[data-theme=light]{
+  --g-surface:rgba(255,255,255,.32);
+  --g-surface-strong:rgba(255,255,255,.66);
+  --g-surface-soft:rgba(255,255,255,.20);
+  --g-chrome:rgba(255,255,255,.26);
+  --g-ctrl:rgba(255,255,255,.18);
+  --g-ctrl-hover:rgba(255,255,255,.45);
+  --g-active:rgba(255,255,255,.55);
+  --g-input:rgba(255,255,255,.40);
+  --g-border:rgba(255,255,255,.75);
+  --g-border-soft:rgba(255,255,255,.45);
+  --g-shadow:0 12px 36px -14px rgba(70,50,30,.18),0 2px 8px rgba(70,50,30,.05);
+}
+html[data-theme=light] body:has(> #app > .layout)::before{opacity:.35;mix-blend-mode:normal}
+html[data-theme=light] body .layout{--sv-muted:#5b544d;--muted:#5b544d}

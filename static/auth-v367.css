@@ -51,4 +51,4 @@
 .sv-auth367-signup .auth-card{margin:auto 0 40px}
 @media(min-width:801px) and (max-height:740px){.sv-auth367 .auth-panel{padding-top:24px;padding-bottom:20px}.sv-auth367 .sv-auth-story{margin:auto 0 58px}.sv-auth367 .auth-card{margin:auto 0 48px;padding:28px}.sv-auth367 .sv-auth-preview{margin-top:18px}.sv-auth367 .sv-auth-bars{height:45px}.sv-auth367-landscape{height:100px}}
 @media(max-width:800px){.sv-auth367.auth-layout{grid-template-columns:1fr}.sv-auth367 .auth-panel{display:none}.sv-auth367 .auth-form-area{padding:max(20px,env(safe-area-inset-top)) 20px max(26px,env(safe-area-inset-bottom));gap:24px}.sv-auth367 .sv-auth-top{max-width:480px}.sv-auth367 .auth-card{margin:auto 0;padding:25px 21px;width:min(100%,460px);border-radius:20px}.sv-auth367 .auth-card h2{font-size:32px}.sv-auth367 .auth-card input{font-size:16px}.sv-auth367 .sv-auth-password-label a{font-size:12px}.sv-auth367-landscape,.sv-auth367-ribbon{display:none}}
-@media(prefers-reduced-motion:reduce){.sv-auth367 *{transition:none!important}}
+@media (prefers-reduced-motion:reduce) and (scripting:none){.sv-auth367 *{transition:none!important}}

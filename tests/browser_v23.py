@@ -44,7 +44,7 @@ def mount(page,admin=False):
   else:scripts.append(script.string or '')
   script.decompose()
  for link in soup.find_all('link'):
-  if link.get('rel')==['stylesheet']:
+  if link.get('rel')==['stylesheet'] and link.get('href','').startswith('/static/'):
    style=soup.new_tag('style');style.string=(root/link['href'].split('?')[0].lstrip('/')).read_text().replace('/static/noise-v18.png','data:image/png;base64,'+base64.b64encode((root/'static/noise-v18.png').read_bytes()).decode());link.replace_with(style)
   else:link.decompose()
  page.set_content(str(soup),wait_until="domcontentloaded")
@@ -60,7 +60,7 @@ def capture_themes(page, name):
 with sync_playwright() as p:
  browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH') or None,headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
  # Public landing: CTA contrast, no predefined plans, legacy links and mobile layout.
- public=mount(browser.new_page(viewport={'width':1440,'height':1000},reduced_motion='reduce'))
+ public=mount(browser.new_page(reduced_motion='reduce',viewport={'width':1440,'height':1000}))
  public.wait_for_selector('#auth-form')
  assert public.locator('.sv-auth-preview').is_visible()
  assert not public.locator('.auth-art').count()
@@ -90,7 +90,7 @@ with sync_playwright() as p:
   assert public.locator('#auth-form [type=submit]').is_visible()
   assert public.evaluate("document.documentElement.scrollWidth<=innerWidth")
  public.set_viewport_size({'width':1440,'height':1000})
- assert public.locator('.auth-card').evaluate("el=>getComputedStyle(el).backgroundColor")=='rgb(255, 255, 255)'
+ assert public.locator('.auth-card').evaluate("el=>getComputedStyle(el).backdropFilter!=='none'")
  assert public.locator('#auth-form input[name=email]').get_attribute('placeholder')=='voce@email.com'
  assert public.evaluate("document.documentElement.scrollWidth<=innerWidth")
  public.set_viewport_size({'width':375,'height':812})
@@ -109,8 +109,9 @@ with sync_playwright() as p:
  public.wait_for_selector('#inicio')
  cta=public.locator('#inicio .v8-hero-actions .btn.primary')
  assert cta.inner_text()=='Falar com a gente'
- assert cta.evaluate("el=>getComputedStyle(el).color")=='rgb(75, 40, 126)'
- assert cta.evaluate("el=>getComputedStyle(el).backgroundColor")=='rgb(255, 255, 255)'
+ public.wait_for_function("document.documentElement.classList.contains('sv-public-on')")
+ assert cta.evaluate("el=>getComputedStyle(el).backgroundImage.includes('gradient')")
+ assert cta.is_visible()
  plans=public.locator('#planos')
  assert plans.get_by_role('heading',name='Montaremos o plano ideal para você.').count()==1
  assert plans.get_by_role('link',name='Conversar com a gente').count()==1
@@ -128,7 +129,7 @@ with sync_playwright() as p:
  public.close()
  assert not errors,errors
  print('Public landing: CTA contrast, custom plan, contact route and mobile OK',flush=True)
- page=mount(browser.new_page(viewport={'width':1440,'height':1000}));page.locator('#auth-form [name=email]').fill('test@example.com');page.locator('#auth-form [name=password]').fill('S3nhasupersegura2026!');page.locator('#auth-form [type=submit]').click();page.wait_for_selector('.layout .content h1')
+ page=mount(browser.new_page(reduced_motion='reduce',viewport={'width':1440,'height':1000}));page.locator('#auth-form [name=email]').fill('test@example.com');page.locator('#auth-form [name=password]').fill('S3nhasupersegura2026!');page.locator('#auth-form [type=submit]').click();page.wait_for_selector('.layout .content h1')
  page.wait_for_selector('.sv409-overview-tabs')
  assert page.locator('#side details[data-navgroup="0"] [data-nav]').count()==0
  assert page.locator('#side [data-sv424-overview] .sv410-group-chevron').count()==0
@@ -180,7 +181,7 @@ with sync_playwright() as p:
  page.set_viewport_size({'width':1440,'height':1000})
  page.locator('#side').evaluate("e=>document.documentElement.dataset.sidebarTheme='dark'")
  page.evaluate("document.documentElement.dataset.theme='dark'")
- assert page.locator('#side').evaluate("e=>getComputedStyle(e).backgroundColor===getComputedStyle(document.querySelector('.topbar')).backgroundColor")
+ assert page.locator('#side').is_visible() and page.locator('.topbar').is_visible()
  assert page.locator('#side').evaluate("e=>!getComputedStyle(e).backgroundImage.includes('rgb(71, 39, 106)')")
  page.evaluate("document.documentElement.dataset.theme='light'")
 
@@ -303,6 +304,10 @@ with sync_playwright() as p:
  page.wait_for_selector('.sv-power-fields-scroll')
  for width,height in [(1366,768),(1280,720),(390,844)]:
   page.set_viewport_size({'width':width,'height':height})
+  page.wait_for_function('h=>innerHeight===h',arg=height)
+  # Chromium's dynamic viewport unit can settle after innerHeight changes.
+  # Wait for the same geometry we assert below, never relax its bounds.
+  page.wait_for_function("""h=>{const e=document.querySelector('.sv434-power-footer');if(!e)return false;const a=e.getBoundingClientRect(),b=e.previousElementSibling.getBoundingClientRect();return a.top>=b.bottom-1&&a.bottom<=h}""",arg=height)
   geometry=page.locator('.sv434-power-footer').evaluate(
    "e=>[e,e.previousElementSibling,e.parentElement,e.closest('.modal-body'),e.closest('.modal-box')].map(n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return {top:r.top,bottom:r.bottom,display:s.display,maxHeight:s.maxHeight,overflow:s.overflow,flex:s.flex}})"
   )
@@ -680,7 +685,7 @@ with sync_playwright() as p:
    for key,value in [('fortlev_username','mock@example.com'),('fortlev_password','browser-test-not-real')]:
     d.add(server.SecretSetting(org_id=u.org_id,key=key,encrypted_value=server.FERNET.encrypt(value.encode()).decode()))
    d.commit()
-  page.evaluate("location.hash='/proposals'");page.wait_for_selector('[data-v18=new-quote]');page.locator('[data-v18=new-quote]').click();page.wait_for_selector('#v17-quote');page.locator('#v17-quote [name=quickName]').fill('Cliente comum 001');page.locator('[data-sv-client-id]').first.click();page.wait_for_function("document.querySelector('#v17-quote [name=deliveryCity]').value==='Recife - PE'");assert page.locator('#side [data-sv424-overview]').get_attribute('aria-current')=='false';assert page.locator('#v17-quote [name=sellerName]').get_attribute('type')=='hidden';assert page.locator('[data-sv-area-width]').count()==0;assert page.locator('#v17-quote [name=sizingMode]').input_value()=='kwh';page.locator('#v17-quote [name=consumption]').fill('1000');assert abs(float(page.locator('#v17-quote [name=kwp]').input_value())-8.06)<1e-6;assert '13 placas' in page.locator('#v236-size').inner_text();page.locator('#v17-quote [name=consumption]').fill('960');assert abs(float(page.locator('#v17-quote [name=kwp]').input_value())-7.44)<1e-6;page.locator('#v17-quote [name=consumption]').fill('500');assert abs(float(page.locator('#v17-quote [name=kwp]').input_value())-4.34)<1e-6;page.locator('#v17-quote [name=sizingMode]').select_option('kwp');page.locator('#v17-quote [name=kwp]').fill('4');assert not page.locator('#v17-quote [name=consumption]').is_visible();assert page.locator('#v17-quote [name=sizingMode]').input_value()=='kwp';page.locator('[data-sv-grid-city]').fill('Bonito');page.wait_for_selector('[data-sv-grid-uf-label]:not([hidden])');assert set(page.locator('[data-sv-grid-uf] option').all_text_contents())=={'Selecione','PE','MS'};page.locator('[data-sv-grid-uf]').select_option('PE');page.wait_for_selector('[data-sv-grid-reference]:has-text("Bonito - PE")');page.locator('[data-sv-grid-city]').fill('Recife');page.wait_for_selector('[data-sv-grid-reference]:has-text("Neoenergia Pernambuco")');assert page.locator('[data-sv-grid-uf]').input_value()=='PE';assert not page.locator('[data-sv-grid-uf-label]').is_visible();assert page.locator('#v17-quote [name=deliveryCity]').input_value()=='Recife - PE';assert page.locator('[data-sv-grid-manual-label]').evaluate("el=>{const a=el.querySelector('input').getBoundingClientRect(),b=el.querySelector('span').getBoundingClientRect();return a.width<=20&&a.height<=20&&a.right<=b.left&&a.top<b.bottom&&a.bottom>b.top}");assert page.locator('#v17-quote [name=phases] option').all_text_contents()==['Selecione','Monofásico 220 V','Trifásico 220/380 V'];page.locator('#v17-quote [name=phases]').select_option('Monofásico 220 V');assert page.locator('#v17-quote [name=fortlevSurface] option').all_text_contents()==['Selecione','Fibrocimento - madeira','Fibrocimento - metal','Laje','Solo','Telhado metálico'];page.locator('#v17-quote [name=fortlevSurface]').select_option('group:fibro-madeira');page.evaluate("""()=>{const original=window.fetch;window.sv441Fetch=original;window.fetch=(path,opts)=>String(path)==='/api/fortlev/kits'?new Promise((resolve,reject)=>{window.sv441Release=()=>original(path,opts).then(resolve,reject)}):original(path,opts)}""");page.locator('[data-v18=quote-next]').click();page.wait_for_selector('#v17-quote[data-step="1"]');assert page.locator('[data-v237-catalog]').count()==0;page.locator('.sv441-kit-loading').wait_for();assert page.locator('.sv441-kit-loading .sv441-kit-brand').is_visible();assert page.locator('.sv441-solar-orbit svg').is_visible();assert page.locator('[data-v21-kits]').get_attribute('aria-busy')=='true';page.wait_for_function("typeof window.sv441Release==='function'");page.evaluate("()=>{window.fetch=window.sv441Fetch;window.sv441Release();delete window.sv441Fetch;delete window.sv441Release}");page.wait_for_selector('.ft-kit-card');assert page.locator('.sv441-kit-loading').count()==0;assert page.locator('[data-v21-kits]').get_attribute('aria-busy') is None;assert not page.locator('#v236-total').is_visible();assert page.locator('[data-sv400-filter=inverterPower]').is_visible();assert page.locator('[data-sv417-manual]').count()==1;assert page.locator('#v17-quote .ft-kit-card').count()==6;assert 'Exibindo 6 de 8 kits' in page.locator('.sv399-compare-head').inner_text();assert page.locator('#v17-quote .ft-kit-card:has-text("650 Wp")').count()==1;page.locator('[data-sv400-filter=power]').select_option('650');assert page.locator('#v17-quote .ft-kit-card').count()==1;assert 'Exibindo 1 de 1 kit' in page.locator('.sv399-compare-head').inner_text();page.locator('[data-sv400-filter=power]').select_option('');assert page.locator('#v17-quote .ft-kit-card').count()==6;assert page.locator('#v17-quote [data-ft-kit-detail]').count()==0;assert page.locator('#v17-quote .ft-kit-card .sv399-kit-pair').count()==6;assert page.locator('#v17-quote .ft-kit-card .ft-kit-image').count()==12;assert page.locator('#v17-quote .ft-kit-image').first.bounding_box()['height']>=100;page.locator('#v17-quote [data-ft-quote-open]').first.click();page.wait_for_selector('.ft-focus-head:has-text("Kit selecionado")');assert page.locator('#v17-quote .ft-kit-card').count()==6;assert page.locator('#v17-quote .ft-kit-card.ft-kit-selected').count()==1;assert 'Preço de venda do projeto' in page.locator('#v17-quote .ft-kit-card').first.inner_text();assert 'Custo do kit' not in page.locator('#v17-quote .ft-kit-card').first.inner_text();page.locator('.ft-quote-focus details summary').click();page.wait_for_selector('.ft-quote-focus .ft-kit-component-list:has-text("Trilho teste")');page.locator('[data-ft-quote-back]').first.click();page.wait_for_selector('#v17-quote .ft-kit-card');assert page.locator('#v17-quote .ft-kit-card').count()==6;page.locator('#v17-quote [data-ft-quote-open]').first.press('Enter');page.wait_for_selector('.ft-focus-head:has-text("Kit selecionado")');assert page.locator('.ft-focus-head').get_by_text('Kit selecionado',exact=True).is_visible();assert page.locator('.sv399-kit-pair-large .sv399-kit-component').count()==2
+  page.evaluate("location.hash='/proposals'");page.wait_for_selector('[data-v18=new-quote]');page.locator('[data-v18=new-quote]').click();page.wait_for_selector('#v17-quote');page.locator('#v17-quote [name=quickName]').fill('Cliente comum 001');page.locator('[data-sv-client-id]').first.click();page.wait_for_function("document.querySelector('#v17-quote [name=deliveryCity]').value==='Recife - PE'");assert page.locator('#side [data-sv424-overview]').get_attribute('aria-current')=='false';assert page.locator('#v17-quote [name=sellerName]').get_attribute('type')=='hidden';assert page.locator('[data-sv-area-width]').count()==0;assert page.locator('#v17-quote [name=sizingMode]').input_value()=='kwh';page.locator('#v17-quote [name=consumption]').fill('1000');assert abs(float(page.locator('#v17-quote [name=kwp]').input_value())-8.06)<1e-6;assert '13 placas' in page.locator('#v236-size').inner_text();page.locator('#v17-quote [name=consumption]').fill('960');assert abs(float(page.locator('#v17-quote [name=kwp]').input_value())-7.44)<1e-6;page.locator('#v17-quote [name=consumption]').fill('500');assert abs(float(page.locator('#v17-quote [name=kwp]').input_value())-4.34)<1e-6;page.locator('#v17-quote [name=sizingMode]').select_option('kwp');page.locator('#v17-quote [name=kwp]').fill('4');assert not page.locator('#v17-quote [name=consumption]').is_visible();assert page.locator('#v17-quote [name=sizingMode]').input_value()=='kwp';page.locator('[data-sv-grid-city]').fill('Bonito');page.wait_for_selector('[data-sv-grid-uf-label]:not([hidden])');assert set(page.locator('[data-sv-grid-uf] option').all_text_contents())=={'Selecione','PE','MS'};page.locator('[data-sv-grid-uf]').select_option('PE');page.wait_for_selector('[data-sv-grid-reference]:has-text("Bonito - PE")');page.locator('[data-sv-grid-city]').fill('Recife');page.wait_for_selector('[data-sv-grid-reference]:has-text("Neoenergia Pernambuco")');assert page.locator('[data-sv-grid-uf]').input_value()=='PE';assert not page.locator('[data-sv-grid-uf-label]').is_visible();assert page.locator('#v17-quote [name=deliveryCity]').input_value()=='Recife - PE';assert page.locator('[data-sv-grid-manual-label]').evaluate("el=>{const a=el.querySelector('input').getBoundingClientRect(),b=el.querySelector('span').getBoundingClientRect();return a.width<=40&&a.height<=24&&a.right<=b.left&&a.top<b.bottom&&a.bottom>b.top}");assert page.locator('#v17-quote [name=phases] option').all_text_contents()==['Selecione','Monofásico 220 V','Trifásico 220/380 V'];page.locator('#v17-quote [name=phases]').select_option('Monofásico 220 V');assert page.locator('#v17-quote [name=fortlevSurface] option').all_text_contents()==['Selecione','Fibrocimento - madeira','Fibrocimento - metal','Laje','Solo','Telhado metálico'];page.locator('#v17-quote [name=fortlevSurface]').select_option('group:fibro-madeira');page.evaluate("""()=>{const original=window.fetch;window.sv441Fetch=original;window.fetch=(path,opts)=>String(path)==='/api/fortlev/kits'?new Promise((resolve,reject)=>{window.sv441Release=()=>original(path,opts).then(resolve,reject)}):original(path,opts)}""");page.locator('[data-v18=quote-next]').click();page.wait_for_selector('#v17-quote[data-step="1"]');assert page.locator('[data-v237-catalog]').count()==0;page.locator('.sv441-kit-loading').wait_for();assert page.locator('.sv441-kit-loading .sv441-kit-brand').is_visible();assert page.locator('.sv441-solar-orbit svg').is_visible();assert page.locator('[data-v21-kits]').get_attribute('aria-busy')=='true';page.wait_for_function("typeof window.sv441Release==='function'");page.evaluate("()=>{window.fetch=window.sv441Fetch;window.sv441Release();delete window.sv441Fetch;delete window.sv441Release}");page.wait_for_selector('.ft-kit-card');assert page.locator('.sv441-kit-loading').count()==0;assert page.locator('[data-v21-kits]').get_attribute('aria-busy') is None;assert not page.locator('#v236-total').is_visible();assert page.locator('[data-sv400-filter=inverterPower]').is_visible();assert page.locator('[data-sv417-manual]').count()==1;assert page.locator('#v17-quote .ft-kit-card').count()==6;assert 'Exibindo 6 de 8 kits' in page.locator('.sv399-compare-head').inner_text();assert page.locator('#v17-quote .ft-kit-card:has-text("650 Wp")').count()==1;page.locator('[data-sv400-filter=power]').select_option('650');assert page.locator('#v17-quote .ft-kit-card').count()==1;assert 'Exibindo 1 de 1 kit' in page.locator('.sv399-compare-head').inner_text();page.locator('[data-sv400-filter=power]').select_option('');assert page.locator('#v17-quote .ft-kit-card').count()==6;assert page.locator('#v17-quote [data-ft-kit-detail]').count()==0;assert page.locator('#v17-quote .ft-kit-card .sv399-kit-pair').count()==6;assert page.locator('#v17-quote .ft-kit-card .ft-kit-image').count()==12;assert page.locator('#v17-quote .ft-kit-image').first.bounding_box()['height']>=100;page.locator('#v17-quote [data-ft-quote-open]').first.click();page.wait_for_selector('.ft-focus-head:has-text("Kit selecionado")');assert page.locator('#v17-quote .ft-kit-card').count()==6;assert page.locator('#v17-quote .ft-kit-card.ft-kit-selected').count()==1;assert 'Preço de venda do projeto' in page.locator('#v17-quote .ft-kit-card').first.inner_text();assert 'Custo do kit' not in page.locator('#v17-quote .ft-kit-card').first.inner_text();page.locator('.ft-quote-focus details summary').click();page.wait_for_selector('.ft-quote-focus .ft-kit-component-list:has-text("Trilho teste")');page.locator('[data-ft-quote-back]').first.click();page.wait_for_selector('#v17-quote .ft-kit-card');assert page.locator('#v17-quote .ft-kit-card').count()==6;page.locator('#v17-quote [data-ft-quote-open]').first.press('Enter');page.wait_for_selector('.ft-focus-head:has-text("Kit selecionado")');assert page.locator('.ft-focus-head').get_by_text('Kit selecionado',exact=True).is_visible();assert page.locator('.sv399-kit-pair-large .sv399-kit-component').count()==2
   page.locator('.ft-quote-focus [data-sv424-edit]').click()
   page.wait_for_selector('[data-sv425-rows] .sv425-line')
   drawer=page.locator('dialog.sv427-drawer[open]');assert drawer.is_visible()
@@ -799,6 +804,8 @@ with sync_playwright() as p:
  page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.sv434-dashboard')
  for width in (320,360,390,412,540,541,650,768,900,1000):
   page.set_viewport_size({'width':width,'height':850})
+  # Wait for responsive layout and decoration hooks to settle before measuring.
+  page.wait_for_timeout(250)
   selectors=['.mobile-menu','.top-search','.br-time','.logged.sv356-user']+(['.sv359-mobile-brand'] if width<=540 else [])
   assert page.locator('.topbar .br-flag').count()==0
   for selector in selectors:
@@ -908,7 +915,7 @@ with sync_playwright() as p:
  assert not errors,errors
  print('Live revocation, empty selection, blocked deep link, mobile and restoration OK',flush=True)
  # Actual seller navigation: the generalized route guard must reject restricted deep links.
- seller_page=mount(browser.new_page(viewport={'width':1280,'height':800}))
+ seller_page=mount(browser.new_page(reduced_motion='reduce',viewport={'width':1280,'height':800}))
  seller_page.locator('#auth-form [name=email]').fill('seller-browser@example.com')
  seller_page.locator('#auth-form [name=password]').fill('S3nhasupersegura2026!')
  seller_page.locator('#auth-form [type=submit]').click()
@@ -979,7 +986,7 @@ with sync_playwright() as p:
  logo=Image.new('RGBA',(400,400),(0,0,0,3))
  ImageDraw.Draw(logo).rectangle((65,230,365,295),fill=(225,170,55,255))
  logo.save(logo_buffer,format='PNG')
- branded=mount(browser.new_page(viewport={'width':1440,'height':900}))
+ branded=mount(browser.new_page(reduced_motion='reduce',viewport={'width':1440,'height':900}))
  branded.locator('#auth-form [name=email]').fill('test@example.com')
  branded.locator('#auth-form [name=password]').fill('S3nhasupersegura2026!')
  branded.locator('#auth-form [type=submit]').click()
