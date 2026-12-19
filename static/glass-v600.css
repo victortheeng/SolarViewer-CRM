@@ -1,0 +1,228 @@
+/* V600 "Lucent" layer: silk background, cleaner glass, geometric type, pill controls.
+   Loaded after glass-v500.css. Only visual: no layout of data, no logic. */
+
+@font-face{font-family:'Outfit';font-style:normal;font-weight:100 900;font-display:swap;
+  src:url(/static/fonts/outfit-latin-wght-normal.woff2) format('woff2');
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Outfit';font-style:normal;font-weight:100 900;font-display:swap;
+  src:url(/static/fonts/outfit-latin-ext-wght-normal.woff2) format('woff2');
+  unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+
+/* ---------- Tokens ---------- */
+html[data-theme=dark]{
+  --g-surface:rgba(6,10,14,.30);
+  --g-surface-strong:rgba(10,14,18,.72);
+  --g-surface-soft:rgba(255,255,255,.035);
+  --g-chrome:rgba(6,10,14,.20);
+  --g-ctrl:rgba(255,255,255,.045);
+  --g-ctrl-hover:rgba(255,255,255,.11);
+  --g-active:rgba(255,255,255,.14);
+  --g-input:rgba(0,0,0,.18);
+  --g-border:rgba(255,255,255,.10);
+  --g-border-soft:rgba(255,255,255,.06);
+  --g-highlight:inset 0 1px 0 rgba(255,255,255,.07);
+  --g-shadow:0 20px 50px -24px rgba(0,0,0,.6);
+  --g-blur:blur(20px) saturate(150%);
+}
+html[data-theme=light]{
+  --g-surface:rgba(255,255,255,.34);
+  --g-surface-strong:rgba(255,255,255,.72);
+  --g-surface-soft:rgba(255,255,255,.22);
+  --g-chrome:rgba(255,255,255,.24);
+  --g-ctrl:rgba(255,255,255,.26);
+  --g-ctrl-hover:rgba(255,255,255,.55);
+  --g-active:rgba(255,255,255,.65);
+  --g-input:rgba(255,255,255,.42);
+  --g-border:rgba(255,255,255,.70);
+  --g-border-soft:rgba(255,255,255,.42);
+  --g-highlight:inset 0 1px 0 rgba(255,255,255,.75);
+  --g-shadow:0 18px 44px -24px rgba(30,40,50,.28);
+  --g-blur:blur(20px) saturate(160%);
+}
+html{--g-ease:cubic-bezier(.2,.8,.2,1);--g-spring:cubic-bezier(.34,1.56,.64,1);--g-radius:22px}
+
+/* ---------- Type ---------- */
+html body:has(> #app > .layout),
+html body:has(> #app > .layout) :is(.layout,.layout *,#modal,#modal *,#toast):not(svg,svg *,code,pre,kbd){font-family:'Outfit','Plus Jakarta Sans',system-ui,sans-serif!important}
+html body .layout .content :is(h1,.page-title){font-weight:500!important;letter-spacing:-.025em;line-height:1.02}
+html body .layout .content h2{font-weight:550;letter-spacing:-.015em}
+html body .layout :is(.metric strong,.metric b,.module-stat strong){font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+
+/* ---------- Silk background replaces the colour orbs ---------- */
+#sv-silk{position:fixed;inset:0;width:100vw;height:100vh;z-index:0;pointer-events:none;display:none}
+html:not(.sv-no-silk) body:has(> #app > .layout)::before{display:none!important}
+html:not(.sv-no-silk) body:has(> #app > .layout){background:#0b0f13!important}
+html[data-theme=light]:not(.sv-no-silk) body:has(> #app > .layout){background:#e8ecef!important}
+/* Film grain over the silk, like the reference. */
+html body:has(> #app > .layout)::after{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.07;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+
+/* ---------- Sidebar: fully transparent, pill items ---------- */
+html body #app .layout #side#side{background:var(--g-chrome)!important;border-color:var(--g-border)!important;border-radius:28px}
+html body #app .layout #side#side :is(summary,a.nav-item,button){border-radius:999px!important;transition:background-color .25s var(--g-ease),color .25s var(--g-ease),transform .2s var(--g-ease)}
+html body #app .layout #side#side :is(summary,a.nav-item):hover{background:var(--g-ctrl-hover)!important;transform:translateX(2px)}
+html body #app .layout #side#side .v16-navbox[open]>:not(summary){border-left-color:var(--g-border)}
+html body #app .layout #side#side .side-top{border-bottom-color:var(--g-border-soft)!important}
+
+/* ---------- Topbar ---------- */
+html body #app .layout .topbar.topbar{border-radius:24px}
+html body #app .layout :is(.topbar,.v17-tabs) :is(button,.btn,.iconbtn,a,.br-time,.top-search,.sv356-pending){border-radius:999px!important}
+html body #app .layout .topbar .iconbtn{width:40px;height:40px;place-items:center;padding:0}
+
+/* ---------- Buttons ---------- */
+html body :is(.layout,#modal) .btn{border-radius:999px!important;font-weight:600;letter-spacing:.005em;
+  transition:transform .18s var(--g-ease),background-color .25s var(--g-ease),box-shadow .25s var(--g-ease),border-color .25s var(--g-ease)!important}
+html body :is(.layout,#modal) .btn.primary{
+  background:color-mix(in srgb,rgb(var(--accent-rgb)) 82%,#fff)!important;
+  color:var(--sv-brand-fill-ink,#0b0f13)!important;border:1px solid rgba(255,255,255,.35)!important;
+  box-shadow:0 10px 26px -12px rgba(var(--accent-rgb),.9),inset 0 1px 0 rgba(255,255,255,.45)!important}
+html body :is(.layout,#modal) .btn.primary:hover{transform:translateY(-1px);box-shadow:0 14px 32px -12px rgba(var(--accent-rgb),1),inset 0 1px 0 rgba(255,255,255,.5)!important}
+html body :is(.layout,#modal) :is(.btn.outline,.btn.ghost,.btn.secondary,.btn:not(.primary):not(.danger)){
+  background:var(--g-ctrl)!important;border:1px solid var(--g-border)!important;
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+html body :is(.layout,#modal) :is(.btn.outline,.btn.ghost,.btn.secondary,.btn:not(.primary):not(.danger)):hover{background:var(--g-ctrl-hover)!important}
+html body :is(.layout,#modal) :is(.btn,button,.iconbtn,.nav-item,summary):active{transform:scale(.96)!important}
+html body :is(.layout,#modal) .iconbtn{border-radius:999px!important;background:var(--g-ctrl)!important;border:1px solid var(--g-border)!important}
+html body :is(.layout,#modal) .iconbtn:hover{background:var(--g-ctrl-hover)!important}
+
+/* Click ripple (spawned by fx-motion.js). */
+.sv-ripple{position:absolute;border-radius:50%;pointer-events:none;transform:translate(-50%,-50%) scale(0);
+  background:radial-gradient(circle,rgba(255,255,255,.45),rgba(255,255,255,0) 70%);animation:sv-ripple .6s var(--g-ease) forwards}
+@keyframes sv-ripple{to{transform:translate(-50%,-50%) scale(1);opacity:0}}
+
+/* ---------- Fields ---------- */
+html body :is(.layout,#modal) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),select,textarea){
+  background-color:var(--g-input)!important;border:1px solid var(--g-border)!important;border-radius:14px!important;
+  transition:border-color .2s var(--g-ease),box-shadow .25s var(--g-ease),background-color .2s var(--g-ease)}
+html body :is(.layout,#modal) :is(input,select,textarea):focus-visible{
+  outline:none!important;border-color:rgba(var(--accent-rgb),.75)!important;
+  box-shadow:0 0 0 4px rgba(var(--accent-rgb),.18),0 0 24px -6px rgba(var(--accent-rgb),.6)!important}
+html body :is(.layout,#modal) :is(input[type=checkbox],input[type=radio],input[type=range]){accent-color:rgb(var(--accent-rgb))}
+/* File picker as a glass "Anexar" pill. */
+html body :is(.layout,#modal) input[type=file]{font-size:.9em;color:inherit;border:1px dashed var(--g-border)!important;border-radius:16px!important;padding:8px!important;background:var(--g-surface-soft)!important;width:100%}
+html body :is(.layout,#modal) input[type=file]::file-selector-button{
+  margin-right:12px;padding:8px 16px;border-radius:999px;border:1px solid var(--g-border);cursor:pointer;font:inherit;font-weight:600;
+  background:rgba(var(--accent-rgb),.18);color:inherit;transition:background-color .2s var(--g-ease),transform .15s var(--g-ease)}
+html body :is(.layout,#modal) input[type=file]::file-selector-button:hover{background:rgba(var(--accent-rgb),.32)}
+html body :is(.layout,#modal) input[type=file]:hover{border-color:rgba(var(--accent-rgb),.6)!important}
+
+/* ---------- Cards and lists ---------- */
+html body .layout .content :is(.panel,.metric,.module-stat,.v18-quick,.dashboard-modules,.card,.v16-card,.kanban-col,.pipeline-col,.ops-card,.table-wrap,.module-toolbar,.v23-search,.ops-toolbar){
+  border-radius:var(--g-radius)!important;
+  transition:transform .35s var(--g-ease),box-shadow .35s var(--g-ease),background-color .3s var(--g-ease),border-color .3s var(--g-ease)!important}
+html body .layout .content :is(.metric,.module-stat,.ops-card,.v16-card):hover{transform:translateY(-3px);border-color:rgba(255,255,255,.18)!important;box-shadow:0 24px 50px -24px rgba(0,0,0,.55),var(--g-highlight)!important}
+/* Kanban cards: Lucent-style tinted glass tiles. */
+html body .layout .content .kanban-cards > *{border-radius:18px!important;background:var(--g-surface-soft)!important;border:1px solid var(--g-border)!important;
+  transition:transform .3s var(--g-ease),background-color .3s var(--g-ease)!important}
+html body .layout .content .kanban-cards > *:hover{transform:translateY(-3px) rotate(-.3deg);background:var(--g-ctrl-hover)!important}
+html body .layout .content .kanban-empty{border-radius:16px!important;border-color:var(--g-border)!important}
+/* Tables */
+html body .layout .content table{border-collapse:separate;border-spacing:0}
+html body .layout .content table thead th{font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;font-weight:600;opacity:.8}
+html body .layout .content table tbody tr{transition:background-color .2s var(--g-ease)}
+html body .layout .content table tbody tr:hover{background:var(--g-ctrl)!important}
+/* Chips/tabs */
+html body .layout .content :is(.v18-subtabs,.sv409-overview-tabs) a,
+html body .layout .v17-tabs :is(a,button){border-radius:999px!important;transition:background-color .25s var(--g-ease),color .25s var(--g-ease)}
+
+/* ---------- Modal ---------- */
+html body #modal .modal-box{border-radius:28px!important}
+html[data-theme=dark] body #modal .modal-box{background-color:rgba(10,14,18,.66)!important}
+html body #modal .overlay{background:rgba(0,0,0,.28)!important;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+
+/* ---------- Scrollbars ---------- */
+html body .layout *{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
+html[data-theme=light] body .layout *{scrollbar-color:rgba(0,0,0,.18) transparent}
+
+html.sv-motion-reduced body .layout *{transition:none!important;animation:none!important}
+
+/* ---------- Motion helpers (fx-motion.js) ---------- */
+.sv-pill-box{isolation:isolate}
+html body #app .layout :is(.v17-tabs,.v18-subtabs){position:relative}
+html body #app .layout #side#side :is(a.nav-item,summary),
+html body #app .layout .v17-tabs > span,
+html body #app .layout .v18-subtabs a{position:relative;z-index:1}
+.sv-pill-ghost{position:absolute;z-index:0;pointer-events:none;transform-origin:0 0}
+html body #app .layout .sv-pill-arriving.sv-pill-arriving{background:transparent!important;box-shadow:none!important}
+.sv-rippling{position:relative;overflow:hidden}
+html body .layout .sv-pre-reveal{opacity:0}
+/* Tilt: smooth return when the pointer leaves. */
+html body .layout .content :is(.metric,.module-stat,.kanban-cards > *){transform-style:preserve-3d;will-change:transform}
+
+/* ---------- Floating dock (fx-dock.js) ---------- */
+.sv-dock{position:fixed;left:50%;bottom:16px;z-index:60;display:flex;align-items:flex-end;gap:6px;padding:8px 10px;
+  transform:translateX(-50%);border-radius:26px;background:var(--g-chrome,rgba(10,14,18,.3));border:1px solid var(--g-border,rgba(255,255,255,.12));
+  box-shadow:0 24px 60px -24px rgba(0,0,0,.6),var(--g-highlight,none);
+  -webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%);
+  animation:sv-dock-in .7s cubic-bezier(.34,1.4,.64,1) both;font-family:'Outfit',system-ui,sans-serif}
+.sv-dock[hidden]{display:none}
+@keyframes sv-dock-in{from{opacity:0;transform:translate(-50%,40px) scale(.9)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
+.sv-dock a,.sv-dock button{--s:1;position:relative;display:grid;place-items:center;width:44px;height:44px;border-radius:16px;color:inherit;text-decoration:none;
+  background:var(--g-ctrl,rgba(255,255,255,.05));border:1px solid var(--g-border-soft,rgba(255,255,255,.07));cursor:pointer;
+  transform:translateY(calc((var(--s) - 1) * -14px)) scale(var(--s));transform-origin:50% 100%;
+  transition:transform .18s cubic-bezier(.2,.8,.2,1),background-color .25s,border-color .25s,margin .18s}
+.sv-dock a{margin:0 calc((var(--s) - 1) * 10px)}
+.sv-dock a:hover,.sv-dock button:hover{background:var(--g-ctrl-hover,rgba(255,255,255,.12))}
+.sv-dock svg{width:20px;height:20px}
+.sv-dock a.on{background:rgba(var(--accent-rgb),.85);color:var(--sv-brand-fill-ink,#fff);border-color:transparent;box-shadow:0 10px 24px -10px rgba(var(--accent-rgb),.9)}
+.sv-dock a.on::after{content:"";position:absolute;bottom:-7px;left:50%;width:4px;height:4px;border-radius:50%;background:rgb(var(--accent-rgb));transform:translateX(-50%)}
+.sv-dock button{width:30px;background:transparent;border-color:transparent;opacity:.7}
+.sv-dock.is-collapsed{padding:4px 6px;border-radius:999px}
+.sv-dock-tip{position:absolute;bottom:calc(100% + 10px);left:50%;transform:translate(-50%,6px);padding:5px 10px;border-radius:10px;white-space:nowrap;font-size:12px;font-weight:600;
+  background:var(--g-surface-strong,rgba(10,14,18,.8));border:1px solid var(--g-border,rgba(255,255,255,.12));opacity:0;pointer-events:none;
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);transition:opacity .18s,transform .18s}
+.sv-dock a:hover .sv-dock-tip{opacity:1;transform:translate(-50%,0)}
+html.sv-dock-on body .layout .content{padding-bottom:96px!important}
+@media (max-width:900px){.sv-dock{display:none!important}}
+html.sv-motion-reduced .sv-dock{animation:none}html.sv-motion-reduced .sv-dock :is(a,button){transition:none}
+
+/* ---------- Sign-in over purple silk (fx-silk.js + fx-auth.js) ---------- */
+html.sv-auth-on body{background:#07050f!important}
+html.sv-auth-on body #app{position:relative;z-index:1}
+:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost]),
+:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost]) *:not(svg,svg *){font-family:'Outfit',system-ui,sans-serif!important}
+:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost]){background:transparent!important;color:#eaf6f4!important}
+:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost])::before,:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost])::after,
+html.sv-auth-on .auth-panel::before,html.sv-auth-on .auth-panel::after,
+html.sv-auth-on .auth-form-area::before,html.sv-auth-on .auth-form-area::after{display:none!important}
+html.sv-auth-on :is(.auth-panel,.auth-form-area){background:transparent!important;box-shadow:none!important;border:0!important}
+:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost]) :is(h1,h2,h3,strong,b,label,.small-over){color:#fff!important}
+:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost]) :is(p,small,span,li){color:rgba(234,246,244,.78)}
+:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost]) h1{font-weight:500!important;letter-spacing:-.03em;text-shadow:0 2px 30px rgba(0,0,0,.4)}
+:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost]) h1 em{color:#c4b5fd!important;font-style:normal;background:none!important;-webkit-text-fill-color:currentColor}
+:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost]) a{color:#c4b5fd!important}
+:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost]) .sv-auth-kicker{background:rgba(255,255,255,.08)!important;border:1px solid rgba(255,255,255,.16)!important;color:#ede9fe!important;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+/* Glass card, like the reference */
+:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost]) :is(.auth-card,.sv-auth-preview){
+  background:linear-gradient(160deg,rgba(255,255,255,.14),rgba(255,255,255,.04))!important;
+  border:1px solid rgba(255,255,255,.20)!important;border-radius:26px!important;
+  box-shadow:0 30px 80px -30px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.25)!important;
+  -webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%)}
+:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost]) .sv-auth-preview :is(.sv-auth-preview-top,.sv-auth-preview-body,.sv-auth-preview-content,.sv-auth-preview-metrics,.sv-auth-preview-top small){background-color:transparent!important;border-color:rgba(255,255,255,.14)!important}
+:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost]) .sv-auth-preview-chart{background:rgba(255,255,255,.06)!important;border:1px solid rgba(255,255,255,.14)!important;border-radius:16px!important}
+:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost]) .sv-auth-preview-chart > div:first-child,:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost]) .sv-auth-bars{background:transparent!important}
+:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost]) .sv-auth-bars i{background:linear-gradient(180deg,#c4b5fd,rgba(192,132,252,.45))!important;border-radius:6px!important;box-shadow:0 0 18px -4px rgba(196,181,253,.6)}
+:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost]) .sv-auth-preview svg{color:#c4b5fd!important}
+:is(html.sv-auth-on body .auth-layout,.auth-layout[data-sv-ghost]) .auth-card p,:is(html.sv-auth-on body .auth-layout,.auth-layout[data-sv-ghost]) .auth-card p *:not(a){color:rgba(234,246,244,.75)!important}
+:is(html.sv-auth-on body #app .auth-layout,.auth-layout[data-sv-ghost]) a,:is(html.sv-auth-on body #app .auth-layout,.auth-layout[data-sv-ghost]) a *{color:#c4b5fd!important}
+:is(html.sv-auth-on body .auth-layout,.auth-layout[data-sv-ghost]) .sv-auth-kicker i{background:#c4b5fd!important}
+:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost]) .sv-auth-preview :is(.sv-auth-preview-metrics > div,.sv-auth-preview-nav span){background:rgba(255,255,255,.06)!important;border-radius:14px!important}
+:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost]) .small-over{letter-spacing:.14em;color:#c4b5fd!important}
+:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost]) :is(input:not([type=checkbox]),select,textarea){
+  background:rgba(0,10,16,.35)!important;border:1px solid rgba(255,255,255,.16)!important;color:#fff!important;border-radius:14px!important;
+  transition:border-color .2s,box-shadow .25s}
+:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost]) input::placeholder{color:rgba(234,246,244,.45)!important}
+:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost]) :is(input,select,textarea):focus{outline:none!important;border-color:rgba(196,181,253,.8)!important;box-shadow:0 0 0 4px rgba(196,181,253,.16),0 0 30px -6px rgba(196,181,253,.7)!important}
+:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost]) :is(.sv-auth367-input-icon,.sv-auth-password button){color:rgba(234,246,244,.7)!important;background:transparent!important}
+:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost]) :is(button[type=submit],.btn.primary){
+  background:linear-gradient(90deg,#8b5cf6,#c084fc)!important;color:#fff!important;border:0!important;border-radius:14px!important;font-weight:650!important;
+  box-shadow:0 14px 36px -14px rgba(139,92,246,.85),inset 0 1px 0 rgba(255,255,255,.5)!important;transition:transform .18s cubic-bezier(.2,.8,.2,1),box-shadow .25s!important}
+:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost]) :is(button[type=submit],.btn.primary):hover{transform:translateY(-1px);box-shadow:0 18px 40px -14px rgba(139,92,246,1),inset 0 1px 0 rgba(255,255,255,.55)!important}
+:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost]) :is(button[type=submit],.btn.primary):active{transform:scale(.97)}
+:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost]) :is(button[type=submit],.btn.primary) *{color:inherit!important}
+:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost]) hr,:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost]) .auth-card > :is(div,footer){border-color:rgba(255,255,255,.12)!important}
+:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost]) .brand :is(span,small,b,strong){color:#fff!important}
+@media (max-width:900px){:is(html.sv-auth-on .auth-layout,.auth-layout[data-sv-ghost]) .sv-auth-preview{display:none}}
+
+/* CRM setting "Reduzir animações" (sv-motion=reduced) replaces the OS-level reduced-motion rules. */
+html.sv-motion-reduced.sv-motion-reduced.sv-motion-reduced body :is(#app,#modal,#toast) *,html.sv-motion-reduced.sv-motion-reduced.sv-motion-reduced body :is(#app,#modal,#toast) *::before,html.sv-motion-reduced.sv-motion-reduced.sv-motion-reduced body :is(#app,#modal,#toast) *::after,html.sv-motion-reduced body > *{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}

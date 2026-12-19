@@ -13,4 +13,4 @@
 .sv269-fire-back,.sv269-fire-front{transform-box:fill-box;transform-origin:center bottom;animation:sv269-flicker 1.9s ease-in-out infinite alternate}
 .sv269-fire-front{animation-duration:1.4s;animation-delay:-.5s}
 @keyframes sv269-flicker{0%{transform:scaleY(.82) skewX(-1.1deg)}100%{transform:scaleY(1) skewX(1.1deg)}}
-@media(prefers-reduced-motion:reduce){.sv269-fire-back,.sv269-fire-front{animation:none}}
+@media (prefers-reduced-motion:reduce) and (scripting:none){.sv269-fire-back,.sv269-fire-front{animation:none}}

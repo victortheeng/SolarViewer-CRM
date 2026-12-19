@@ -1,0 +1,929 @@
+/* V700 visual layer, on top of glass-v630.css. Only presentation: nothing here changes data or behaviour.
+   Organised by the blocks of PLANO-VISUAL-V700.md so it can be copied to the original CRM block by block. */
+
+/* =====================================================================
+   BLOCO 1: base (itens 24, 25, 26, 13, 14, 2, 3, 8, 73)
+   ===================================================================== */
+
+/* ---------- 24. Line icons in place of text symbols (inserted by fx-v700.js) ---------- */
+html body .sv-ic{display:inline-flex;align-items:center;justify-content:center;width:1.05em;height:1.05em;flex:none;vertical-align:-.16em;margin-right:.42em;line-height:1}
+html body .sv-ic svg{width:100%;height:100%;display:block}
+html body .sv-ic.sv-ic-only{margin-right:0}
+html body .iconbtn > .sv-ic.sv-ic-only{width:18px;height:18px}
+html body .sv-ic-star-on svg{fill:currentColor}
+
+/* ---------- 25. Thin glass scrollbars everywhere ---------- */
+html,html body,html body *{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
+html[data-theme=light],html[data-theme=light] body,html[data-theme=light] body *{scrollbar-color:rgba(40,30,60,.22) transparent}
+html body ::-webkit-scrollbar{width:9px;height:9px;background:transparent}
+html body ::-webkit-scrollbar-track{background:transparent}
+html body ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:999px;border:2px solid transparent;background-clip:padding-box}
+html body ::-webkit-scrollbar-thumb:hover{background:rgba(var(--accent-rgb,150,110,230),.55);background-clip:padding-box}
+html[data-theme=light] body ::-webkit-scrollbar-thumb{background:rgba(40,30,60,.2);background-clip:padding-box}
+html[data-theme=light] body ::-webkit-scrollbar-thumb:hover{background:rgba(var(--accent-rgb,110,70,190),.5);background-clip:padding-box}
+html body ::-webkit-scrollbar-corner{background:transparent}
+
+/* ---------- 26. Focus ring in the theme colour (keyboard only) ---------- */
+html body:not(#sv-x) :is(a,button,summary,[role=button],[role=menuitem],[role=menuitemcheckbox],[role=tab],[tabindex]):focus-visible{
+  outline:2px solid rgba(var(--accent-rgb,150,110,230),.9)!important;outline-offset:3px!important;
+  box-shadow:0 0 0 6px rgba(var(--accent-rgb,150,110,230),.18)!important;border-radius:var(--sv-focus-r,12px)}
+html body:not(#sv-x) :is(.btn,.iconbtn,.sv-dock a,.v17-tabs a,.v18-subtabs a):focus-visible{--sv-focus-r:999px}
+html body:not(#sv-x) :is(.layout,#modal,.auth-layout) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea):focus-visible{
+  outline:none!important;box-shadow:0 0 0 2px rgba(var(--accent-rgb,150,110,230),.75),0 0 0 6px rgba(var(--accent-rgb,150,110,230),.16)!important}
+html body:not(#sv-x) :is(a,button,summary,input,select,textarea,[tabindex]):focus:not(:focus-visible){outline:none}
+
+/* ---------- 14. Thin progress bar while API calls run ---------- */
+#sv-progress{position:fixed;left:0;top:0;right:0;height:3px;z-index:10000;pointer-events:none;opacity:0;transition:opacity .35s ease}
+#sv-progress.on{opacity:1}
+#sv-progress i{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:0 3px 3px 0;
+  background:linear-gradient(90deg,rgba(var(--accent-rgb,150,110,230),.25),rgb(var(--accent-rgb,150,110,230)) 60%,#fff);
+  box-shadow:0 0 12px rgba(var(--accent-rgb,150,110,230),.85),0 0 3px rgba(var(--accent-rgb,150,110,230),.9);transition:width .45s cubic-bezier(.2,.8,.2,1)}
+#sv-progress.done i{width:100%!important;transition:width .2s ease}
+
+/* ---------- 2. Skeleton loading in place of "Carregando..." ---------- */
+@keyframes sv-skel{0%{background-position:120% 0}100%{background-position:-120% 0}}
+html body .sv-skel-bar{display:block;border-radius:14px;
+  background:linear-gradient(100deg,rgba(255,255,255,.045) 30%,rgba(255,255,255,.12) 50%,rgba(255,255,255,.045) 70%) 0 0/250% 100%,var(--g-surface,rgba(255,255,255,.04));
+  border:1px solid var(--g-border-soft,rgba(255,255,255,.06));animation:sv-skel 1.5s ease-in-out infinite}
+html[data-theme=light] body .sv-skel-bar{background:linear-gradient(100deg,rgba(255,255,255,.35) 30%,rgba(255,255,255,.85) 50%,rgba(255,255,255,.35) 70%) 0 0/250% 100%,rgba(255,255,255,.3)}
+html body .loading.sv-skel{display:block!important;min-height:0!important;padding:4px 0 24px;place-items:initial}
+html body .sv-skel-text{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+html body .sv-skel-page{display:grid;gap:16px}
+html body .sv-skel-head{display:grid;gap:10px;margin-bottom:6px}
+html body .sv-skel-head .sv-skel-bar:first-child{width:180px;height:12px;border-radius:999px}
+html body .sv-skel-head .sv-skel-bar:nth-child(2){width:min(360px,70%);height:34px}
+html body .sv-skel-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
+html body .sv-skel-cards .sv-skel-bar{height:96px;border-radius:20px}
+html body .sv-skel-table .sv-skel-bar{height:44px;margin-top:10px;border-radius:12px}
+html body .sv-skel-table .sv-skel-bar:first-child{height:52px;margin-top:0}
+html body .sv-skel-table .sv-skel-bar:nth-child(odd){opacity:.75}
+html body .sv-skel-cards .sv-skel-bar:nth-child(2),html body .sv-skel-table .sv-skel-bar:nth-child(2){animation-delay:.12s}
+html body .sv-skel-cards .sv-skel-bar:nth-child(3),html body .sv-skel-table .sv-skel-bar:nth-child(3){animation-delay:.24s}
+html body .sv-skel-cards .sv-skel-bar:nth-child(4),html body .sv-skel-table .sv-skel-bar:nth-child(4){animation-delay:.36s}
+/* short inline "Carregando..." texts: shimmering lines with the text kept for screen readers */
+html body .sv-skel-line{position:relative;color:transparent!important;min-height:58px;display:block!important}
+html body .sv-skel-line::before,html body .sv-skel-line::after{content:"";position:absolute;left:0;height:12px;border-radius:999px;
+  background:linear-gradient(100deg,rgba(255,255,255,.05) 30%,rgba(255,255,255,.14) 50%,rgba(255,255,255,.05) 70%) 0 0/250% 100%;animation:sv-skel 1.5s ease-in-out infinite}
+html body .sv-skel-line::before{top:8px;width:72%}
+html body .sv-skel-line::after{top:32px;width:46%;animation-delay:.15s}
+html[data-theme=light] body .sv-skel-line::before,html[data-theme=light] body .sv-skel-line::after{background:linear-gradient(100deg,rgba(60,40,90,.06) 30%,rgba(60,40,90,.14) 50%,rgba(60,40,90,.06) 70%) 0 0/250% 100%}
+
+/* ---------- 3. Empty screens: line drawing and the screen's own create button ---------- */
+html body .layout .content .empty.sv-empty{min-height:260px;gap:4px;padding:36px 24px}
+html body .layout .content .empty.sv-empty > .sv-empty-art{width:132px;height:96px;font-size:0;color:rgb(var(--accent-rgb,150,110,230));margin-bottom:10px;opacity:.95}
+html body .layout .content .empty.sv-empty > .sv-empty-art svg{width:100%;height:100%;overflow:visible}
+html body .sv-empty-art .sv-e-float{animation:sv-e-float 4.5s ease-in-out infinite;transform-origin:center}
+@keyframes sv-e-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+html body .layout .content .empty.sv-empty strong{font-size:15px!important;font-weight:600;color:var(--sv-text,inherit)!important;margin:4px 0 0}
+html[data-theme=dark] body .layout .content .empty.sv-empty strong{color:#f1edf8!important}
+html body .layout .content .empty.sv-empty p{margin:2px 0 0;opacity:.8}
+html body .layout .content .empty.sv-empty .sv-empty-cta{margin-top:16px}
+:where(.layout .content :is(.kanban-empty,.empty-small,.ops415-empty,.v231-empty,.sv434-empty)){position:relative}
+html body .layout .content .kanban-empty::before{content:"";display:block;width:26px;height:26px;margin:0 auto 8px;opacity:.55;background:currentColor;
+  -webkit-mask:var(--sv-m-inbox) center/contain no-repeat;mask:var(--sv-m-inbox) center/contain no-repeat}
+html{--sv-m-inbox:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 13l2.5-7h13L21 13v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/%3E%3Cpath d='M3 13h5l1.5 2.5h5L16 13h5'/%3E%3C/svg%3E")}
+
+/* ---------- 8. Toasts: glass, icon per type, timer bar ---------- */
+html body #toast{
+  display:flex;align-items:center;gap:12px;min-width:240px;max-width:440px;padding:14px 18px 16px 14px!important;border-radius:18px!important;overflow:hidden;
+  background:rgba(14,12,22,.62)!important;color:#f3effa!important;border:1px solid rgba(255,255,255,.14)!important;
+  -webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 24px 60px -20px rgba(0,0,0,.65)!important;font-weight:550!important;line-height:1.4}
+html[data-theme=light] body #toast{background:rgba(255,255,255,.72)!important;color:#22182f!important;border-color:rgba(255,255,255,.9)!important;box-shadow:inset 0 1px 0 #fff,0 20px 50px -20px rgba(40,25,70,.35)!important}
+html body #toast::before{content:"";flex:none;width:28px;height:28px;border-radius:50%;
+  background:rgba(46,204,138,.18) var(--sv-m-ok) center/16px no-repeat;box-shadow:inset 0 0 0 1px rgba(46,204,138,.45)}
+html body #toast.bad::before{background:rgba(239,90,90,.18) var(--sv-m-err) center/16px no-repeat;box-shadow:inset 0 0 0 1px rgba(239,90,90,.5)}
+html body #toast::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:100%;transform-origin:left;transform:scaleX(0);
+  background:linear-gradient(90deg,#2ecc8a,#7cf0c0);border-radius:0 3px 3px 0}
+html body #toast.bad::after{background:linear-gradient(90deg,#ef5a5a,#ff9d9d)}
+html body #toast.show.sv-t-run::after{animation:sv-toast-time 4.2s linear forwards}
+@keyframes sv-toast-time{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+html{
+  --sv-m-ok:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232ecc8a' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  --sv-m-err:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ef5a5a' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M12 7v6M12 17h.01'/%3E%3C/svg%3E")}
+
+/* ---------- 73. "Salvo": the button that saved turns into a green check for a moment ---------- */
+html body .sv-saved{color:transparent!important;background:#1fa971!important;border-color:#1fa971!important;box-shadow:0 0 0 4px rgba(31,169,113,.22),0 10px 26px -10px rgba(31,169,113,.8)!important;transition:background .25s,box-shadow .25s}
+html body .sv-saved > *{visibility:hidden}
+html body .sv-saved::after{content:"";position:absolute;inset:0;margin:auto;width:20px;height:20px;background:#fff;
+  -webkit-mask:var(--sv-m-check) center/contain no-repeat;mask:var(--sv-m-check) center/contain no-repeat;animation:sv-check-pop .45s cubic-bezier(.34,1.56,.64,1)}
+/* positioned only if the button was not already (never overrides an absolute or fixed button) */
+:where(.sv-saved){position:relative}
+@keyframes sv-check-pop{from{transform:scale(.3);opacity:0}to{transform:none;opacity:1}}
+html{--sv-m-check:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E")}
+
+html.sv-motion-reduced body :is(.sv-skel-bar,.sv-e-float),html.sv-motion-reduced body .sv-skel-line::before,html.sv-motion-reduced body .sv-skel-line::after{animation:none!important}
+
+/* =====================================================================
+   BLOCO 2: painel (itens 1, 12, 22, 78)
+   ===================================================================== */
+
+/* ---------- 1. Metric cards: big number, small label, aligned icon ---------- */
+html body .layout .content .metrics .metric{display:grid!important;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:14px;row-gap:2px;align-items:center;padding:20px 22px!important;min-height:112px;position:relative;overflow:hidden}
+html body .layout .content .metrics .metric .metric-top{grid-row:1 / span 2;grid-column:1;display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin:0!important}
+html body .layout .content .metrics .metric .metric-ic{width:46px!important;height:46px!important;border-radius:15px!important;display:grid!important;place-items:center;font-size:0!important;
+  color:rgb(var(--accent-rgb,150,110,230))!important;background:rgba(var(--accent-rgb,150,110,230),.13)!important;box-shadow:inset 0 0 0 1px rgba(var(--accent-rgb,150,110,230),.28),inset 0 1px 0 rgba(255,255,255,.12)!important}
+html body .layout .content .metrics .metric .metric-ic .sv-ic{width:22px;height:22px;margin:0;vertical-align:0}
+html body .layout .content .metrics .metric .metric-note{position:absolute;right:16px;top:14px;font-size:11px!important;opacity:.7;max-width:46%;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html body .layout .content .metrics .metric > small{grid-column:2;grid-row:1;align-self:end;font-size:12px!important;font-weight:500!important;letter-spacing:.01em;text-transform:none!important;opacity:.72;margin:0!important}
+html body .layout .content .metrics .metric > strong{grid-column:2;grid-row:2;align-self:start;font-size:clamp(26px,2.4vw,34px)!important;line-height:1.05!important;font-weight:600!important;letter-spacing:-.025em;font-variant-numeric:tabular-nums;margin:0!important;transition:color .4s}
+/* ---------- 22. Up and down ---------- */
+html body .layout .content .metric strong.sv-up{color:#25b77b!important}
+html body .layout .content .metric strong.sv-down{color:#ef5a5a!important}
+html body .layout .content .metric.sv-went-up{box-shadow:inset 0 0 0 1px rgba(37,183,123,.45),0 0 0 4px rgba(37,183,123,.1)!important}
+html body .layout .content .metric.sv-went-down{box-shadow:inset 0 0 0 1px rgba(239,90,90,.45),0 0 0 4px rgba(239,90,90,.1)!important}
+html body .layout .content .metric strong.sv-up::after,html body .layout .content .metric strong.sv-down::after{content:"";display:inline-block;width:.5em;height:.5em;margin-left:.3em;vertical-align:.18em;background:currentColor;clip-path:polygon(50% 0,100% 100%,0 100%)}
+html body .layout .content .metric strong.sv-down::after{transform:rotate(180deg)}
+
+/* ---------- 12. Greeting and summary of the day ---------- */
+html body .layout .content .dashboard-heading .dashboard-date{display:flex!important;align-items:center;flex-wrap:wrap;gap:6px}
+html body .layout .content .dashboard-heading .dashboard-date .sv-ic{margin-right:2px;opacity:.75}
+html body .layout .content .dashboard-heading .sv-greet{font-weight:600;color:var(--sv-text,inherit)}
+html[data-theme=dark] body .layout .content .dashboard-heading .sv-greet{color:#f3effa}
+html body .layout .content .dashboard-heading .sv-day-summary{display:flex;align-items:center;gap:8px;margin:10px 0 0;padding:7px 14px 7px 10px;width:max-content;max-width:100%;border-radius:999px;font-size:13px;
+  background:var(--g-ctrl,rgba(255,255,255,.05));border:1px solid var(--g-border-soft,rgba(255,255,255,.08));-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur)}
+html body .layout .content .dashboard-heading .sv-day-summary .sv-ic{margin:0;color:rgb(var(--accent-rgb,150,110,230))}
+
+/* ---------- 78. First steps ---------- */
+html body .layout .content .sv-first-steps{padding:18px 22px!important;margin:-4px 0 18px;display:grid;gap:14px}
+html body .layout .content .v240-setup.sv-has-steps + .sv-first-steps{margin-top:-10px}
+html body .layout .content .sv-first-steps header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+html body .layout .content .sv-first-steps header b{display:block;font-size:15px;font-weight:600}
+html body .layout .content .sv-first-steps header small{opacity:.7;font-size:12px}
+html body .layout .content .sv-fs-bar{display:block;flex:1;max-width:280px;min-width:120px;height:6px;border-radius:99px;background:rgba(var(--accent-rgb,150,110,230),.14);overflow:hidden}
+html body .layout .content .sv-fs-bar > i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,rgba(var(--accent-rgb,150,110,230),.6),rgb(var(--accent-rgb,150,110,230)));transition:width .8s cubic-bezier(.2,.8,.2,1)}
+html body .layout .content .sv-first-steps ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+html body .layout .content .sv-first-steps li a{display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:14px;text-decoration:none;color:inherit;font-size:13px;font-weight:500;
+  background:var(--g-ctrl,rgba(255,255,255,.04));border:1px solid var(--g-border-soft,rgba(255,255,255,.07));transition:background .2s,transform .2s}
+html body .layout .content .sv-first-steps li a:hover{background:var(--g-ctrl-hover,rgba(255,255,255,.1));transform:translateY(-1px)}
+html body .layout .content .sv-fs-dot{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;border:1.6px solid rgba(var(--accent-rgb,150,110,230),.55)}
+html body .layout .content .sv-fs-dot svg{width:13px;height:13px;color:#fff}
+html body .layout .content .sv-first-steps li.is-done .sv-fs-dot{background:#25b77b;border-color:#25b77b}
+html body .layout .content .sv-first-steps li.is-done span:last-child{text-decoration:line-through;opacity:.55}
+
+/* =====================================================================
+   BLOCO 9: login (itens 53 a 57, 51)
+   ===================================================================== */
+
+/* ---------- 53. Show password: animated eye with a slash, Caps Lock notice ---------- */
+html body .auth-layout .sv-auth-show{transition:transform .25s cubic-bezier(.34,1.56,.64,1),color .2s}
+html body .auth-layout .sv-auth-show:active{transform:translateY(-50%) scale(.86)}
+html body .auth-layout .sv-auth-show svg{transition:transform .35s cubic-bezier(.34,1.56,.64,1)}
+html body .auth-layout .sv-auth-show[aria-pressed=true]{color:rgb(var(--accent-rgb,160,120,240))!important}
+html body .auth-layout .sv-auth-show[aria-pressed=true] svg{animation:sv-blink .35s ease}
+html body .auth-layout .sv-auth-show::after{content:"";position:absolute;left:50%;top:50%;width:22px;height:2px;border-radius:2px;background:currentColor;
+  transform:translate(-50%,-50%) rotate(-45deg) scaleX(0);transition:transform .3s cubic-bezier(.2,.8,.2,1);pointer-events:none;box-shadow:0 0 0 1.5px var(--sv-auth-card-bg,rgba(20,16,30,.9))}
+html body .auth-layout .sv-auth-show[aria-pressed=true]::after{transform:translate(-50%,-50%) rotate(-45deg) scaleX(1)}
+@keyframes sv-blink{0%{transform:none}40%{transform:scaleY(.1)}100%{transform:none}}
+html body .auth-layout .sv-caps,html body .auth-layout .sv-auth-err{display:flex;align-items:center;gap:7px;margin:-6px 0 12px;font-size:12.5px;font-weight:550;line-height:1.35;animation:sv-msg-in .3s cubic-bezier(.2,.8,.2,1)}
+html body .auth-layout .sv-caps{color:#f2b94b}
+html body .auth-layout .sv-caps .sv-ic,html body .auth-layout .sv-auth-err::before{margin:0;width:15px;height:15px;flex:none}
+html body .auth-layout .sv-auth-err{color:#ff8a8a}
+html[data-theme=light] body .auth-layout .sv-auth-err{color:#c63a3a}
+html body .auth-layout .sv-auth-err::before{content:"";background:currentColor;-webkit-mask:var(--sv-m-err) center/15px no-repeat;mask:var(--sv-m-err) center/15px no-repeat;border-radius:50%;box-shadow:inset 0 0 0 1.6px currentColor}
+html body .auth-layout #auth-form.sv-auth-bad .sv-auth-password input{box-shadow:0 0 0 1.5px rgba(239,90,90,.75),0 0 0 5px rgba(239,90,90,.14)!important}
+@keyframes sv-msg-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+
+/* ---------- 57. Phrases turning over the silk ---------- */
+html body .auth-layout .sv-auth-rotator{display:flex;align-items:center;gap:10px;margin:16px 0 4px;min-height:24px;font-size:15px;font-weight:500;color:rgba(255,255,255,.86)}
+html[data-theme=light] body .auth-layout .sv-auth-rotator{color:rgba(40,25,70,.8)}
+html body .auth-layout .sv-auth-rotator .sv-ic{margin:0;width:18px;height:18px;color:rgb(var(--accent-rgb,180,140,255))}
+html body .auth-layout .sv-auth-rotator .sv-rot-text{display:inline-block}
+
+/* ---------- 51. Company logo next to the SolarViewer brand and on the loading screen ---------- */
+html body .auth-layout .sv-auth-company-logo{height:40px;max-width:150px;object-fit:contain;margin-left:14px;padding-left:14px;border-left:1px solid rgba(255,255,255,.18)}
+html[data-theme=light] body .auth-layout .sv-auth-company-logo{border-left-color:rgba(40,25,70,.15)}
+html body .auth-layout :is(.auth-panel > .brand,.sv-auth-mobile-brand):has(.sv-auth-company-logo){display:flex;align-items:center}
+html body #app > .startup{display:grid;gap:18px;place-content:center;justify-items:center}
+html body #app > .startup .sv-startup-logo{max-height:64px;max-width:200px;object-fit:contain;animation:sv-msg-in .5s ease}
+
+/* =====================================================================
+   BLOCO 11: celular (itens 28 a 33)
+   ===================================================================== */
+@media (max-width:900px){
+  /* ---------- 28. Text and controls inside their boxes ---------- */
+  html body .layout .content :is(h1,h2,h3,h4,p,li,td,th,label,.metric strong,.badge){overflow-wrap:break-word;min-width:0}
+  html body .layout .content :is(img,canvas,video){max-width:100%}
+  html body .layout .content .page-head{flex-wrap:wrap;gap:12px}
+  html body .layout .content .page-head .head-actions{flex-wrap:wrap;gap:8px;max-width:100%}
+  html body .layout .content .page-head .head-actions > *{flex:1 1 auto}
+  html body .layout .content :is(.panel,.table-wrap,.metrics,.dashboard-grid,form){max-width:100%;min-width:0}
+
+  /* ---------- 32. Touch targets of at least 44px ---------- */
+  html body :is(.layout,#modal) :is(.btn,.iconbtn,select,input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),.v17-tabs a,.v18-subtabs a,#side a.nav-item,#side summary){min-height:44px}
+  html body :is(.layout,#modal) .iconbtn{min-width:44px}
+  html body :is(.layout,#modal) :is(input[type=checkbox],input[type=radio]){min-width:22px;min-height:22px}
+
+  /* ---------- 31. Bottom menu: same glass and motion as the desktop bar ---------- */
+  html body .layout .sv359-mobile-nav{left:10px!important;right:10px!important;bottom:calc(10px + env(safe-area-inset-bottom,0px))!important;border-radius:24px!important;border:1px solid var(--g-border,rgba(255,255,255,.12))!important;
+    background:var(--g-surface-strong,rgba(14,12,22,.6))!important;-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);
+    box-shadow:var(--g-highlight,inset 0 1px 0 rgba(255,255,255,.08)),0 18px 40px -16px rgba(0,0,0,.55)!important;padding:4px!important;overflow:hidden;animation:sv-nav-up .5s cubic-bezier(.2,.8,.2,1) both}
+  html body .layout .sv359-mobile-nav > :is(a,button){border-radius:18px!important;transition:background .25s,color .25s,transform .25s cubic-bezier(.34,1.56,.64,1)}
+  html body .layout .sv359-mobile-nav > :is(a,button):active{transform:scale(.9)}
+  html body .layout .sv359-mobile-nav > a[aria-current=page]{background:rgba(var(--accent-rgb,150,110,230),.16)!important}
+  html body .layout .sv359-mobile-nav > a[aria-current=page]::after{content:"";position:absolute;bottom:5px;left:50%;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:currentColor;animation:sv-check-pop .4s cubic-bezier(.34,1.56,.64,1)}
+  html body .layout:has(.sv359-mobile-nav) .content{padding-bottom:110px!important}
+
+  /* ---------- 29. Modals rise from the bottom as a sheet with a handle ---------- */
+  html body #modal .overlay{align-items:flex-end!important;justify-content:center!important;padding:0!important;overflow:hidden!important}
+  html body #modal .modal-box,html body #modal .modal-box.wide{width:100%!important;max-width:100%!important;margin:0!important;max-height:92dvh!important;overflow-y:auto!important;overscroll-behavior:contain;
+    border-radius:26px 26px 0 0!important;padding-bottom:env(safe-area-inset-bottom,0px);animation:sv-sheet-up .42s cubic-bezier(.2,.8,.2,1)}
+  html[data-theme=dark] body #modal .modal-box{background-color:rgba(16,14,24,.9)!important}
+  html[data-theme=light] body #modal .modal-box{background-color:rgba(250,248,253,.92)!important}
+  html body:has(#modal .modal-box) .layout .sv359-mobile-nav{transform:translateY(140%)!important;opacity:0;pointer-events:none;transition:transform .3s,opacity .3s}
+  html body #modal .sv-sheet-handle{position:sticky;top:0;z-index:3;display:flex;justify-content:center;padding:10px 0 4px;margin-bottom:-8px;touch-action:none;cursor:grab}
+  html body #modal .sv-sheet-handle i{display:block;width:44px;height:5px;border-radius:99px;background:currentColor;opacity:.3}
+  html body #modal .modal-box.sv-dragging{transition:none!important;animation:none!important}
+
+  /* ---------- 30. Tables become stacked cards ---------- */
+  html body .layout .content table.sv-cards,html body .layout .content table.sv-cards tbody{display:block;width:100%;border:0!important;background:none!important}
+  html body .layout .content table.sv-cards thead{display:none}
+  html body .layout .content table.sv-cards tr{display:block;margin:0 0 12px;padding:12px 14px;border-radius:18px;border:1px solid var(--g-border-soft,rgba(255,255,255,.08));
+    background:var(--g-surface,rgba(255,255,255,.04));-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur)}
+  html body .layout .content table.sv-cards td{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:7px 0!important;border:0!important;text-align:right;min-height:0;width:auto!important}
+  html body .layout .content table.sv-cards td + td{border-top:1px solid var(--g-border-soft,rgba(255,255,255,.06))!important}
+  html body .layout .content table.sv-cards td[data-label]::before{content:attr(data-label);flex:none;max-width:45%;text-align:left;font-size:11.5px;font-weight:600;letter-spacing:.02em;opacity:.6}
+  html body .layout .content table.sv-cards td:not([data-label]),html body .layout .content table.sv-cards td[data-label=""]{justify-content:flex-end}
+  html body .layout .content table.sv-cards td[data-label=""]::before{display:none}
+  html body .layout .content :has(> table.sv-cards){overflow:visible!important}
+}
+@keyframes sv-sheet-up{from{transform:translateY(100%)}to{transform:none}}
+@keyframes sv-nav-up{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+
+/* =====================================================================
+   BLOCO 10: site público, carregamento, impressão (itens 58 a 68, 40, 72)
+   ===================================================================== */
+
+/* ---------- 40. Loading screen mark ---------- */
+html body #app > .startup.sv-boot-on{min-height:100vh;color:#e9e1fb;background:radial-gradient(ellipse at 50% 40%,rgba(120,80,200,.25),transparent 60%)}
+html body #app > .startup .sv-boot{width:84px;height:84px;color:#b896ff;filter:drop-shadow(0 0 18px rgba(160,110,255,.55))}
+html body #app > .startup .sv-boot svg{width:100%;height:100%}
+html body #app > .startup .sv-boot path,html body #app > .startup .sv-boot circle{stroke-dasharray:120;stroke-dashoffset:120;animation:sv-draw 1.1s cubic-bezier(.2,.8,.2,1) forwards}
+html body #app > .startup .sv-boot .sv-b-grid{animation-delay:.35s}
+html body #app > .startup .sv-boot .sv-b-sun{animation-delay:.55s;color:#ffc65c}
+html body #app > .startup .sv-boot .sv-b-ray{animation:sv-draw .6s .8s forwards,sv-ray 2.4s 1.4s ease-in-out infinite;color:#ffc65c}
+html body #app > .startup .sv-boot-text{font:500 14px/1.4 'Outfit',system-ui,sans-serif;letter-spacing:.02em;opacity:.8;animation:sv-msg-in .6s .4s both}
+@keyframes sv-draw{to{stroke-dashoffset:0}}
+@keyframes sv-ray{0%,100%{opacity:1}50%{opacity:.35}}
+
+/* ---------- 65. Top bar shrinks and turns more transparent when scrolling ---------- */
+html body .v8-landing .v8-header{transition:padding .35s cubic-bezier(.2,.8,.2,1),background-color .35s,box-shadow .35s,-webkit-backdrop-filter .35s,backdrop-filter .35s}
+html.sv-scrolled body:not(#sv-x) .v8-landing .v8-header{padding-top:6px!important;padding-bottom:6px!important;background-color:rgba(14,10,24,.42)!important;-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%);box-shadow:0 10px 30px -18px rgba(0,0,0,.6)}
+html.sv-scrolled body .v8-landing .v8-header .brand{transform:scale(.92);transform-origin:left center;transition:transform .35s}
+
+/* ---------- 58, 59. Hero: CRM preview in a floating glass frame, soft parallax ---------- */
+html body .v8-landing .v8-hero .v8-screen{border-radius:24px!important;border:1px solid rgba(255,255,255,.18)!important;background-color:rgba(18,12,32,.45)!important;
+  -webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 40px 90px -40px rgba(10,0,30,.85),0 0 0 8px rgba(255,255,255,.035)!important;
+  translate:0 var(--sv-par,0px)}
+html body .v8-landing .v8-hero #v8-showcase{animation:sv-float 7s ease-in-out infinite}
+@keyframes sv-float{0%,100%{translate:0 0}50%{translate:0 -6px}}
+html body .v8-landing .v8-reveal.v8-await{transition-timing-function:cubic-bezier(.2,.8,.2,1)!important}
+html body .v8-landing :is(.v8-problems,.v8-modules,.v8-differences,.v8-process) > .v8-reveal:nth-child(2){transition-delay:.08s}
+html body .v8-landing :is(.v8-problems,.v8-modules,.v8-differences,.v8-process) > .v8-reveal:nth-child(3){transition-delay:.16s}
+html body .v8-landing :is(.v8-problems,.v8-modules,.v8-differences,.v8-process) > .v8-reveal:nth-child(4){transition-delay:.24s}
+html.sv-motion-reduced body .v8-landing .v8-hero #v8-showcase{animation:none}
+
+/* ---------- 62. Comparison: spreadsheet and WhatsApp versus SolarViewer ---------- */
+html body .v8-landing .sv-compare-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px;max-width:980px;margin:0 auto}
+html body:not(#sv-x) .v8-landing #comparativo .sv-cmp{padding:28px!important;border-radius:24px!important}
+html body:not(#sv-x) .v8-landing #comparativo .sv-cmp h3{display:flex;align-items:center;gap:10px;margin:0 0 16px}
+html body:not(#sv-x) .v8-landing #comparativo .sv-cmp ul{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+html body:not(#sv-x) .v8-landing #comparativo .sv-cmp li{display:flex;gap:12px;align-items:flex-start;line-height:1.45}
+html body:not(#sv-x) .v8-landing #comparativo .sv-cmp li .sv-ic{width:22px;height:22px;padding:4px;border-radius:50%;margin:1px 0 0;flex:none}
+html body:not(#sv-x) .v8-landing #comparativo .sv-cmp.is-old{opacity:.88}
+html body:not(#sv-x) .v8-landing #comparativo .sv-cmp.is-old li .sv-ic{color:#ef6a6a;background:rgba(239,90,90,.14)}
+html body:not(#sv-x) .v8-landing #comparativo .sv-cmp.is-good{border-color:rgba(150,110,240,.55)!important;box-shadow:0 0 0 1px rgba(150,110,240,.35),0 30px 70px -40px rgba(120,70,220,.8)!important;
+  background:linear-gradient(150deg,rgba(120,80,210,.22),rgba(255,255,255,.04))!important}
+html body:not(#sv-x) .v8-landing #comparativo .sv-cmp.is-good li .sv-ic{color:#2fd28f;background:rgba(46,204,138,.15)}
+html body:not(#sv-x) .v8-landing #comparativo .sv-cmp.is-good h3 .sv-ic{color:#b896ff;width:22px;height:22px;margin:0}
+
+/* ---------- 63. Plans card in glass, highlighted ---------- */
+html body .v8-landing .v8-custom-plan{border-radius:26px!important;border:1px solid rgba(150,110,240,.45)!important;box-shadow:0 0 0 1px rgba(150,110,240,.25),0 40px 90px -50px rgba(120,70,220,.8)!important;
+  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+
+/* ---------- 68. Full glass footer ---------- */
+html body .v8-landing .v8-footer{background:rgba(14,10,24,.45)!important;border-top:1px solid rgba(255,255,255,.1)!important;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+html body .v8-landing .v8-footer .sv-foot-grid{display:grid!important;grid-template-columns:1.4fr 2fr;gap:22px 40px;align-items:start}
+html body .v8-landing .v8-footer .sv-foot-grid > :not(.sv-foot-links){grid-column:1}
+html body .v8-landing .v8-footer .sv-foot-links{grid-column:2;grid-row:1 / span 4;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px}
+html body .v8-landing .v8-footer .sv-foot-links div{display:grid;gap:8px;align-content:start}
+html body .v8-landing .v8-footer .sv-foot-links b{font-size:12px;letter-spacing:.12em;text-transform:uppercase;opacity:.6}
+html body .v8-landing .v8-footer .sv-foot-links a{text-decoration:none;opacity:.85}
+html body .v8-landing .v8-footer .sv-foot-links a:hover{opacity:1;color:#c9b2ff}
+@media (max-width:760px){html body .v8-landing .v8-footer .sv-foot-grid{grid-template-columns:1fr}html body .v8-landing .v8-footer .sv-foot-links{grid-column:1;grid-row:auto}}
+
+/* ---------- 72. Print or save as PDF: no glass, no background ---------- */
+@media print{
+  html,html body{background:#fff!important;color:#111!important}
+  html body :is(canvas,.sv-spot,.sv-spot-glow,.sv-dock,#sv-progress,#sv-demo-badge,#toast,.sv359-mobile-nav,#side,.topbar,.v17-tabs,.sv-back,.v8-header,.sv-auth-fx){display:none!important}
+  html body *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important;text-shadow:none!important;animation:none!important;transition:none!important}
+  html body :is(.panel,.metric,.card,.v8-card,.table-wrap,.modal-box,.kanban-col){background:#fff!important;border:1px solid #ddd!important;color:#111!important}
+  html body .layout{display:block!important}
+  html body .layout .content{padding:0!important;margin:0!important;max-width:none!important}
+  html body .layout .content *{color:#111!important}
+  html body a{text-decoration:none}
+}
+
+/* =====================================================================
+   BLOCO 3: formulários (itens 16, 18, 19, 20, 17)
+   ===================================================================== */
+
+/* ---------- 16. Floating labels ---------- */
+html body #modal label.sv-fl,html body .layout .content label.sv-fl{position:relative;display:block}
+html body :is(#modal,.layout .content) label.sv-fl > .sv-fl-text{position:absolute;left:14px;top:calc(var(--sv-fl-top,0px) + 50%);z-index:2;pointer-events:none;transform-origin:left center;
+  transition:transform .22s cubic-bezier(.2,.8,.2,1),top .22s cubic-bezier(.2,.8,.2,1),color .2s,background .2s,padding .2s;font-size:14px;opacity:.75;white-space:nowrap;max-width:calc(100% - 28px);overflow:hidden;text-overflow:ellipsis;line-height:1.2;margin:0!important}
+html body :is(#modal,.layout .content) label.sv-fl:not(.sv-fl-up) > .sv-fl-text{transform:translateY(-50%)}
+html body :is(#modal,.layout .content) label.sv-fl > :is(input,select,textarea){margin-top:0!important}
+html body :is(#modal,.layout .content) label.sv-fl > textarea ~ .sv-fl-text,html body :is(#modal,.layout .content) label.sv-fl:has(> textarea) > .sv-fl-text{top:22px}
+html body :is(#modal,.layout .content) label.sv-fl.sv-fl-up > .sv-fl-text{top:0;transform:translateY(-50%) scale(.8);opacity:1;padding:1px 7px;border-radius:999px;left:10px;
+  color:rgb(var(--accent-rgb,150,110,230));background:var(--sv-fl-bg,rgba(22,18,34,.96));box-shadow:0 0 0 1px rgba(var(--accent-rgb,150,110,230),.25)}
+html[data-theme=light] body :is(#modal,.layout .content) label.sv-fl.sv-fl-up > .sv-fl-text{--sv-fl-bg:rgba(255,255,255,.96)}
+html body :is(#modal,.layout .content) label.sv-fl{margin-top:8px}
+
+/* ---------- 18. Step line that fills ---------- */
+html body #modal .sv-steps-line{position:relative;isolation:isolate}
+html body #modal .sv-steps-line::before,html body #modal .sv-steps-line::after{content:"";position:absolute;left:24px;right:24px;top:var(--sv-line-top,22px);height:3px;border-radius:3px;z-index:-1;pointer-events:none}
+html body #modal .sv-steps-line::before{background:rgba(var(--accent-rgb,150,110,230),.16)}
+html body #modal .sv-steps-line::after{right:auto;width:calc((100% - 48px) * var(--sv-p,0));background:linear-gradient(90deg,rgba(var(--accent-rgb,150,110,230),.55),rgb(var(--accent-rgb,150,110,230)));box-shadow:0 0 12px rgba(var(--accent-rgb,150,110,230),.6);transition:width .55s cubic-bezier(.2,.8,.2,1)}
+html body #modal .sv-steps-line :is(button,span).sv-done b{background:rgb(var(--accent-rgb,150,110,230))!important;color:#fff!important;border-color:transparent!important}
+html body #modal .sv-steps-line :is(button,span).sv-cur b{box-shadow:0 0 0 4px rgba(var(--accent-rgb,150,110,230),.22)!important;border-color:rgb(var(--accent-rgb,150,110,230))!important}
+html body #modal .sv-steps-line :is(button,span) b{transition:background .3s,box-shadow .3s}
+
+/* ---------- 19. Drop zone ---------- */
+html body .sv-file-native{position:absolute!important;width:1px!important;height:1px!important;opacity:0!important;overflow:hidden;clip:rect(0 0 0 0);pointer-events:none}
+html body .sv-dropzone{display:grid;justify-items:center;gap:6px;padding:20px 16px;margin:6px 0;border-radius:18px;text-align:center;cursor:pointer;font-size:13.5px;
+  border:1.5px dashed rgba(var(--accent-rgb,150,110,230),.45);background:rgba(var(--accent-rgb,150,110,230),.06);transition:background .2s,border-color .2s,transform .25s cubic-bezier(.34,1.56,.64,1)}
+html body .sv-dropzone:hover{background:rgba(var(--accent-rgb,150,110,230),.11)}
+html body .sv-dropzone.is-over{transform:scale(1.02);border-style:solid;border-color:rgb(var(--accent-rgb,150,110,230));background:rgba(var(--accent-rgb,150,110,230),.16);box-shadow:0 0 0 6px rgba(var(--accent-rgb,150,110,230),.12)}
+html body .sv-dropzone.is-over .sv-dz-ic{animation:sv-dz-bob .7s ease-in-out infinite}
+html body .sv-dropzone.has-file{border-style:solid;border-color:rgba(46,204,138,.6);background:rgba(46,204,138,.08)}
+html body .sv-dz-ic{width:36px;height:36px;padding:8px;border-radius:12px;color:rgb(var(--accent-rgb,150,110,230));background:rgba(var(--accent-rgb,150,110,230),.14)}
+html body .sv-dz-ic svg{width:100%;height:100%}
+html body .sv-dz-main u{color:rgb(var(--accent-rgb,150,110,230));text-underline-offset:3px}
+html body .sv-dz-sub{opacity:.55;font-size:11px;letter-spacing:.04em}
+html body .sv-file-native:focus-visible + *,html body .sv-dropzone:has(+ .sv-file-native:focus-visible){outline:2px solid rgba(var(--accent-rgb,150,110,230),.9);outline-offset:3px}
+@keyframes sv-dz-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+
+/* ---------- 20. Date fields in the theme ---------- */
+html[data-theme=dark] body :is(.layout,#modal) input:is([type=date],[type=datetime-local],[type=time],[type=month]){color-scheme:dark}
+html[data-theme=light] body :is(.layout,#modal) input:is([type=date],[type=datetime-local],[type=time],[type=month]){color-scheme:light}
+html body :is(.layout,#modal) input:is([type=date],[type=datetime-local],[type=month])::-webkit-calendar-picker-indicator{cursor:pointer;opacity:.85;filter:none;
+  background:rgb(var(--accent-rgb,150,110,230));-webkit-mask:var(--sv-m-cal) center/18px no-repeat;mask:var(--sv-m-cal) center/18px no-repeat;width:20px;height:20px}
+html{--sv-m-cal:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round'%3E%3Crect x='3.5' y='5' width='17' height='15.5' rx='2.5'/%3E%3Cpath d='M3.5 10h17M8 3v4M16 3v4'/%3E%3C/svg%3E")}
+html body :is(.layout,#modal) :is(.date-br,.sv-date-br) button{color:rgb(var(--accent-rgb,150,110,230))!important}
+
+/* ---------- 17. Long forms open as a side panel on large screens ----------
+   Aparência > Formulários de criar > "No meio" (html.sv-modal-center) volta para a janela no centro, como era antes. */
+@media (min-width:1100px){
+  html:not(.sv-modal-center) body #modal .overlay:has(> .modal-box :is(form.v231-lead-form,.v18-quote-steps)){justify-content:flex-end!important;align-items:stretch!important;padding:12px!important}
+  html:not(.sv-modal-center) body #modal .modal-box:has(:is(form.v231-lead-form,.v18-quote-steps)){width:min(760px,60vw)!important;max-width:min(760px,60vw)!important;height:calc(100vh - 24px)!important;max-height:calc(100vh - 24px)!important;
+    margin:0!important;overflow-y:auto!important;border-radius:28px!important;animation:sv-side-in .5s cubic-bezier(.2,.8,.2,1)!important}
+}
+@keyframes sv-side-in{from{transform:translateX(60px);opacity:0}to{transform:none;opacity:1}}
+
+/* =====================================================================
+   BLOCO 4: listas, funil e gráficos (itens 6, 7, 21)
+   ===================================================================== */
+
+/* ---------- 6. Rows, initials and status tags ---------- */
+html body .layout .content table tbody tr{transition:background-color .18s}
+html body .layout .content table tbody tr:hover > td{background-color:rgba(var(--accent-rgb,150,110,230),.07)!important}
+html body .layout .content table tbody tr:hover > td:first-child{box-shadow:inset 3px 0 0 rgba(var(--accent-rgb,150,110,230),.8)}
+html body .layout .content td.sv-has-avatar{white-space:nowrap}
+html body .sv-avatar{display:inline-grid;place-items:center;width:30px;height:30px;margin-right:10px;vertical-align:middle;border-radius:50%;flex:none;
+  font-size:11.5px;font-weight:650;letter-spacing:.02em;color:#fff;background:linear-gradient(135deg,hsl(var(--sv-h,265) 62% 58%),hsl(calc(var(--sv-h,265) + 40) 58% 42%));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 4px 10px -4px hsl(var(--sv-h,265) 60% 40% / .7)}
+html body :is(.layout,#modal) .tag{display:inline-flex!important;align-items:center;gap:6px;padding:3px 10px 3px 8px!important;border-radius:999px!important;font-size:11.5px!important;font-weight:600!important;
+  line-height:1.5;border:1px solid transparent!important;white-space:nowrap}
+html body :is(.layout,#modal) .tag::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+html body :is(.layout,#modal) .tag.green{color:#2fc98a!important;background:rgba(46,204,138,.13)!important;border-color:rgba(46,204,138,.28)!important}
+html body :is(.layout,#modal) .tag.red{color:#f07070!important;background:rgba(239,90,90,.13)!important;border-color:rgba(239,90,90,.28)!important}
+html body :is(.layout,#modal) .tag.amber{color:#f0b445!important;background:rgba(240,180,69,.13)!important;border-color:rgba(240,180,69,.3)!important}
+html body :is(.layout,#modal) .tag.gray{color:var(--sv-muted,#a8a2b6)!important;background:rgba(160,150,180,.12)!important;border-color:rgba(160,150,180,.22)!important}
+html[data-theme=light] body :is(.layout,#modal) .tag.green{color:#13895a!important}
+html[data-theme=light] body :is(.layout,#modal) .tag.red{color:#c23b3b!important}
+html[data-theme=light] body :is(.layout,#modal) .tag.amber{color:#a76a00!important}
+html[data-theme=light] body :is(.layout,#modal) .tag.gray{color:#6a6378!important}
+
+/* ---------- 7. Funnel cards ---------- */
+html body .layout .content .kanban-cards > *{transition:transform .25s cubic-bezier(.34,1.56,.64,1),box-shadow .25s,opacity .2s}
+html body .layout .content .kanban-cards > *:hover{box-shadow:0 14px 30px -16px rgba(0,0,0,.55)!important}
+html body .layout .content .sv-drag-src{transform:rotate(-2.5deg) scale(1.03)!important;box-shadow:0 24px 50px -18px rgba(0,0,0,.7)!important}
+html body .layout .content .sv-drag-src.sv-drag-ghost{transform:none!important;opacity:.35;box-shadow:none!important;outline:1.5px dashed rgba(var(--accent-rgb,150,110,230),.6);outline-offset:-1px}
+html body .layout .content .sv-drop-target{box-shadow:inset 0 0 0 2px rgba(var(--accent-rgb,150,110,230),.75),0 0 0 6px rgba(var(--accent-rgb,150,110,230),.14),0 0 40px -6px rgba(var(--accent-rgb,150,110,230),.45)!important;
+  background-color:rgba(var(--accent-rgb,150,110,230),.08)!important;transition:box-shadow .2s,background-color .2s}
+
+/* ---------- 21. Charts ---------- */
+html body .layout .content svg[data-sv-chart]{color:rgb(var(--accent-rgb,150,110,230));overflow:visible}
+html body .layout .content svg[data-sv-chart] path.sv-smooth{fill:none!important;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 4px 8px rgba(var(--accent-rgb,150,110,230),.35))}
+html body .layout .content svg[data-sv-chart] path.sv-area{stroke:none!important;pointer-events:none}
+html body .layout .content svg[data-sv-chart] path.sv-smooth{stroke-dasharray:1600;stroke-dashoffset:1600;animation:sv-line-draw 1.4s .1s cubic-bezier(.2,.8,.2,1) forwards}
+@keyframes sv-line-draw{to{stroke-dashoffset:0}}
+html body .layout .content svg[data-sv-chart] .sv-tip-host{cursor:pointer;transition:opacity .2s,filter .2s}
+html body .layout .content svg[data-sv-chart] rect.sv-tip-host:hover{filter:brightness(1.25) drop-shadow(0 0 8px rgba(var(--accent-rgb,150,110,230),.6))}
+html body .layout .content svg[data-sv-chart] circle.sv-tip-host:hover{r:6}
+.sv-chart-tip{position:fixed;z-index:10001;pointer-events:none;padding:8px 12px;border-radius:12px;font:550 12.5px/1.35 'Outfit',system-ui,sans-serif;white-space:nowrap;
+  color:#f3effa;background:rgba(14,12,22,.72);border:1px solid rgba(255,255,255,.16);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:0 14px 34px -14px rgba(0,0,0,.7);
+  transform:translate(-50%,calc(-100% - 14px)) scale(.94);opacity:0;transition:opacity .15s,transform .15s}
+.sv-chart-tip.on{opacity:1;transform:translate(-50%,calc(-100% - 14px))}
+html[data-theme=light] .sv-chart-tip{color:#22182f;background:rgba(255,255,255,.85);border-color:rgba(255,255,255,.95)}
+html.sv-motion-reduced body .layout .content svg[data-sv-chart] path.sv-smooth{animation:none;stroke-dasharray:none;stroke-dashoffset:0}
+html body .layout .content .sv434-chart-body svg[data-sv-chart]{color:#1598c8}
+
+/* =====================================================================
+   BLOCO 5: agenda semanal (item 4)
+   ===================================================================== */
+html body .sv-calendar-panel .sv-cal-toggle{display:inline-flex;gap:4px;padding:4px;margin:6px 0 14px;border-radius:999px;background:var(--g-ctrl,rgba(255,255,255,.05));border:1px solid var(--g-border-soft,rgba(255,255,255,.08))}
+html body .sv-calendar-panel .sv-cal-toggle button{border:0;background:transparent;color:inherit;font:inherit;font-size:13px;font-weight:600;padding:7px 16px;border-radius:999px;cursor:pointer;opacity:.7;transition:background .2s,opacity .2s}
+html body .sv-calendar-panel .sv-cal-toggle button[aria-pressed=true]{opacity:1;background:rgba(var(--accent-rgb,150,110,230),.2);box-shadow:inset 0 0 0 1px rgba(var(--accent-rgb,150,110,230),.35)}
+html.sv-cal-week body .sv-calendar-panel .v16-calendar{display:none!important}
+html body .sv-week{display:grid;gap:14px}
+html body .sv-week-bar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+html body .sv-week-bar b{font-size:16px;font-weight:600;text-transform:capitalize}
+html body .sv-week-bar .btn{width:40px;height:40px;padding:0!important;display:grid;place-items:center}
+html body .sv-week-bar .btn svg{width:18px;height:18px}
+html body .sv-week-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+html body .sv-wd{display:flex;flex-direction:column;min-height:340px;border-radius:18px;overflow:hidden;background:var(--g-surface,rgba(255,255,255,.035));border:1px solid var(--g-border-soft,rgba(255,255,255,.07));
+  background-image:repeating-linear-gradient(to bottom,transparent 0 47px,var(--g-border-soft,rgba(255,255,255,.05)) 47px 48px)}
+html body .sv-wd header{display:flex;align-items:center;gap:6px;padding:10px 10px 10px 12px;border-bottom:1px solid var(--g-border-soft,rgba(255,255,255,.07));background:var(--g-ctrl,rgba(255,255,255,.03))}
+html body .sv-wd header span{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;opacity:.6}
+html body .sv-wd header b{font-size:18px;font-weight:600}
+html body .sv-wd.is-today{border-color:rgba(var(--accent-rgb,150,110,230),.55);box-shadow:0 0 0 1px rgba(var(--accent-rgb,150,110,230),.3)}
+html body .sv-wd.is-today header b{display:grid;place-items:center;min-width:30px;height:30px;padding:0 6px;border-radius:999px;color:#fff;background:rgb(var(--accent-rgb,150,110,230))}
+html body .sv-wd-out{opacity:.35}
+html body .sv-wd-add{margin-left:auto;width:28px;height:28px;display:grid;place-items:center;border-radius:9px;border:0;cursor:pointer;color:inherit;background:transparent;opacity:.5;transition:opacity .2s,background .2s}
+html body .sv-wd-add:hover{opacity:1;background:rgba(var(--accent-rgb,150,110,230),.18)}
+html body .sv-wd-add svg{width:16px;height:16px}
+html body .sv-wd-body{display:grid;gap:6px;padding:8px;align-content:start}
+html body .sv-wev{display:grid;gap:2px;padding:8px 10px;border-radius:12px;text-decoration:none;color:inherit;font-size:12.5px;line-height:1.3;
+  --c:var(--accent-rgb,150,110,230);background:rgba(var(--c),.16);box-shadow:inset 3px 0 0 rgb(var(--c));transition:transform .2s,background .2s;animation:sv-msg-in .35s ease both}
+html body .sv-wev:hover{transform:translateY(-1px);background:rgba(var(--c),.26)}
+html body .sv-wev small{font-size:10.5px;font-weight:600;letter-spacing:.04em;opacity:.75;text-transform:uppercase}
+html body .sv-wev span{font-weight:550;overflow-wrap:anywhere}
+html body .sv-wev[data-kind=appointments]{--c:88,168,243}
+html body .sv-wev[data-kind=tasks]{--c:240,180,69}
+html body .sv-wev:is([data-kind=installations],[data-kind=workorders]){--c:46,204,138}
+html body .sv-wd-empty{margin:4px 2px;font-size:12px;opacity:.4}
+@media (max-width:900px){html body .sv-week-grid{grid-template-columns:1fr}html body .sv-wd{min-height:0;background-image:none}html body .sv-wd-out{display:none}}
+
+/* =====================================================================
+   BLOCO 6: navegação (itens 5, 9, 10, 15, 27, 43, 44)
+   ===================================================================== */
+
+/* ---------- 5. Tabs inside the top bar ---------- */
+@media (min-width:901px){
+  html body #app > .layout .topbar > .v17-tabs.sv-tabs-in-top{flex:1 1 auto;min-width:0;margin:0 12px!important;padding:3px!important;border:0!important;background:transparent!important;box-shadow:none!important;
+    -webkit-backdrop-filter:none!important;backdrop-filter:none!important;overflow-x:auto;scrollbar-width:none;display:flex;align-items:center;gap:6px;position:static!important;max-width:none!important;width:auto!important}
+  html body #app > .layout .topbar > .v17-tabs.sv-tabs-in-top::-webkit-scrollbar{display:none}
+  html body #app > .layout .topbar > .v17-tabs.sv-tabs-in-top > span{flex:none}
+  html body #app > .layout .topbar:has(> .v17-tabs){display:flex!important;align-items:center}
+}
+
+/* ---------- 9. Ctrl+K search: centered glass window like Spotlight ---------- */
+html body #modal .overlay:has(> .modal-box.sv-spotlight){align-items:flex-start!important;padding-top:12vh!important}
+html body #modal .modal-box.sv-spotlight{width:min(680px,92vw)!important;max-width:min(680px,92vw)!important;border-radius:26px!important;animation:sv-spot-in .38s cubic-bezier(.2,.8,.2,1)!important;
+  background-color:rgba(16,13,26,.78)!important;-webkit-backdrop-filter:blur(30px) saturate(170%)!important;backdrop-filter:blur(30px) saturate(170%)!important;box-shadow:0 0 0 1px rgba(255,255,255,.12),0 40px 100px -30px rgba(0,0,0,.8)!important}
+html[data-theme=light] body #modal .modal-box.sv-spotlight{background-color:rgba(255,255,255,.82)!important}
+html body #modal .modal-box.sv-spotlight #global-query{font-size:18px!important;min-height:54px;border-radius:16px!important}
+@keyframes sv-spot-in{from{opacity:0;transform:translateY(-14px) scale(.97);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+@media (max-width:900px){html body #modal .overlay:has(> .modal-box.sv-spotlight){padding-top:0!important}}
+
+/* ---------- 10. Bottom bar: group name on hover and a clear current screen ---------- */
+html body .sv-dock button:is(:hover,:focus-visible):not([aria-expanded=true]) .sv-dock-tip{opacity:1;transform:translate(-50%,0)}
+html body .sv-dock [data-g].on{background:rgba(var(--accent-rgb,150,110,230),.22)!important;box-shadow:inset 0 0 0 1px rgba(var(--accent-rgb,150,110,230),.45),0 0 18px -4px rgba(var(--accent-rgb,150,110,230),.7)!important;color:rgb(var(--accent-rgb,150,110,230))!important}
+html body .sv-dock [data-g].on::after{content:"";position:absolute;left:50%;bottom:-7px;width:16px;height:3px;margin-left:-8px;border-radius:3px;background:rgb(var(--accent-rgb,150,110,230));box-shadow:0 0 8px rgb(var(--accent-rgb,150,110,230))}
+html body .sv-dock [data-g]{position:relative}
+
+/* ---------- 15. Sidebar groups open and close with animation ---------- */
+@supports (interpolate-size:allow-keywords){
+  html{interpolate-size:allow-keywords}
+  html body #side details[data-navgroup]::details-content{height:0;overflow:clip;transition:height .32s cubic-bezier(.2,.8,.2,1),content-visibility .32s allow-discrete}
+  html body #side details[data-navgroup][open]::details-content{height:auto}
+  html.sv-motion-reduced body #side details[data-navgroup]::details-content{transition:none}
+}
+html body #side details[data-navgroup] > summary > svg:last-child{transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+
+/* ---------- 27. Company logo in the top bar when the sidebar is hidden ---------- */
+html body .sv-top-logo{display:none;align-items:center;gap:8px;margin-right:8px;text-decoration:none;color:inherit;font-weight:650;font-size:15px;white-space:nowrap}
+html.sv-side-off body .sv-top-logo{display:inline-flex}
+@media (max-width:900px){html.sv-side-off body .sv-top-logo{display:none}}
+html body .sv-top-logo-img{height:30px;max-width:130px;object-fit:contain}
+html body .sv-top-mark{width:30px;height:30px;padding:6px;border-radius:10px;color:#fff;background:linear-gradient(135deg,rgba(var(--accent-rgb,150,110,230),1),rgba(var(--accent-rgb,150,110,230),.6))}
+html body .sv-top-mark svg{width:100%;height:100%}
+html body .sv-top-logo b span{color:rgb(var(--accent-rgb,150,110,230))}
+
+/* ---------- 44. Saving status dot ---------- */
+html body .sv-save-dot{display:inline-flex;align-items:center;gap:7px;margin-right:10px;padding:5px 11px;border-radius:999px;font-size:12px;font-weight:600;opacity:0;transform:translateY(-4px);transition:opacity .25s,transform .25s;pointer-events:none;
+  background:var(--g-ctrl,rgba(255,255,255,.05));border:1px solid var(--g-border-soft,rgba(255,255,255,.08));white-space:nowrap}
+html body .sv-save-dot[data-state=saving],html body .sv-save-dot[data-state=saved],html body .sv-save-dot[data-state=error]{opacity:1;transform:none}
+html body .sv-save-dot i{width:8px;height:8px;border-radius:50%;background:#f0b445}
+html body .sv-save-dot[data-state=saving] i{animation:sv-pulse 1s ease-in-out infinite}
+html body .sv-save-dot[data-state=saved] i{background:#2ecc8a;box-shadow:0 0 8px #2ecc8a}
+html body .sv-save-dot[data-state=error] i{background:#ef5a5a}
+@keyframes sv-pulse{50%{opacity:.35;transform:scale(.7)}}
+@media (max-width:900px){html body .sv-save-dot span{display:none}html body .sv-save-dot{padding:6px}}
+
+/* ---------- 43. Notifications as a glass panel sliding from the right ---------- */
+@media (min-width:901px){
+  html body #modal .overlay:has(> .modal-box:has(.sv354-inbox)){justify-content:flex-end!important;align-items:stretch!important;padding:12px!important}
+  html body #modal .modal-box:has(.sv354-inbox){width:min(480px,92vw)!important;max-width:min(480px,92vw)!important;height:calc(100vh - 24px)!important;max-height:calc(100vh - 24px)!important;margin:0!important;overflow-y:auto!important;animation:sv-side-in .45s cubic-bezier(.2,.8,.2,1)!important}
+}
+html body #modal .sv-notice-group{margin:16px 2px 6px;font-size:11.5px;font-weight:650;letter-spacing:.12em;text-transform:uppercase;opacity:.6}
+html body #modal .sv-notice-group:first-child{margin-top:4px}
+
+/* =========================== BLOCO 7: Aparência =========================== */
+/* Padrão = visual atual. Cada regra abaixo só vale quando a pessoa escolhe a opção (classe no html). */
+
+/* 38. Vidro mais transparente ou mais sólido */
+html.sv-glass-light[data-theme=dark]{--g-surface:rgba(6,10,14,.16);--g-surface-strong:rgba(10,14,18,.52);--g-chrome:rgba(6,10,14,.10);--g-blur:blur(14px) saturate(150%)}
+html.sv-glass-light[data-theme=light]{--g-surface:rgba(255,255,255,.20);--g-surface-strong:rgba(255,255,255,.55);--g-chrome:rgba(255,255,255,.14);--g-blur:blur(14px) saturate(160%)}
+html:is(.sv-glass-solid,.sv-contrast)[data-theme=dark]{--g-surface:rgba(14,18,23,.86);--g-surface-strong:rgba(16,20,25,.95);--g-surface-soft:rgba(255,255,255,.05);--g-chrome:rgba(12,16,20,.88);--g-input:rgba(0,0,0,.32)}
+html:is(.sv-glass-solid,.sv-contrast)[data-theme=light]{--g-surface:rgba(255,255,255,.88);--g-surface-strong:rgba(255,255,255,.97);--g-surface-soft:rgba(255,255,255,.6);--g-chrome:rgba(255,255,255,.86);--g-input:rgba(255,255,255,.9)}
+
+/* 49. Alto contraste: textos e bordas mais fortes */
+html.sv-contrast[data-theme=dark]{--g-border:rgba(255,255,255,.30);--g-border-soft:rgba(255,255,255,.20);--sv-muted:#d5d9e2;--muted:#d5d9e2;--sv-text:#ffffff;--text:#ffffff;--sv-border:rgba(255,255,255,.28)}
+html.sv-contrast[data-theme=light]{--g-border:rgba(20,24,32,.30);--g-border-soft:rgba(20,24,32,.20);--sv-muted:#2c3240;--muted:#2c3240;--sv-text:#05070b;--text:#05070b;--sv-border:rgba(20,24,32,.28)}
+html.sv-contrast body #app .layout :is(small,.sub,.fine,.muted,.panel-head p){opacity:1!important}
+
+/* 39. Fundo liso: sem seda */
+html.sv-bg-plain #sv-silk{display:none!important}
+
+/* 48. Tamanho da letra (área de conteúdo e janelas) */
+html.sv-font-sm body #app .layout .content,html.sv-font-sm #modal .modal-box{zoom:.92}
+html.sv-font-lg body #app .layout .content,html.sv-font-lg #modal .modal-box{zoom:1.1}
+
+/* 37. Densidade compacta (usa a opção que o CRM já tem) */
+#app .layout[data-density=compact] .content :is(.panel,.table-wrap){padding:14px}
+#app .layout[data-density=compact] .content :is(.dashboard-grid,.metric-grid,.settings-grid){gap:12px}
+#app .layout[data-density=compact] .content .data-table :is(td,th){padding-block:7px}
+#app .layout[data-density=compact] .content .page-head{margin-bottom:12px}
+
+/* 36. Modo foco */
+html.sv-focus body #app .layout.layout,html.sv-focus body #app .layout.layout.v17-collapsed{grid-template-columns:minmax(0,1fr)!important}
+html.sv-focus body #app .layout.layout > #side{display:none!important}
+html.sv-focus body #app .layout.layout > :not(#side){grid-column:1 / -1!important}
+html.sv-focus :is(.v17-tabs,.sv-dock,.sv359-mobile-nav){display:none!important}
+#sv-focus-exit{position:fixed;left:50%;bottom:18px;z-index:80;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:9px 12px 9px 14px;border-radius:999px;
+  border:1px solid var(--g-border);background:var(--g-surface-strong);-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur);color:inherit;font:600 13px/1 inherit;cursor:pointer;
+  box-shadow:var(--g-shadow);animation:sv-ap-pop .4s var(--g-spring) both;opacity:.55;transition:opacity .25s}
+#sv-focus-exit:hover,#sv-focus-exit:focus-visible{opacity:1}
+#sv-focus-exit svg{width:16px;height:16px}
+#sv-focus-exit kbd,#sv-keys kbd{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:4px 7px;border-radius:7px;border:1px solid var(--g-border);background:var(--g-ctrl)}
+html[data-theme=dark] #sv-focus-exit{color:#eef0f6}html[data-theme=light] #sv-focus-exit{color:#1c1a24}
+@keyframes sv-ap-pop{from{opacity:0;transform:translate(-50%,12px) scale(.94)}}
+
+/* 35. Janela de atalhos */
+#sv-keys{position:fixed;inset:0;z-index:120;display:grid;place-items:center;padding:20px;background:rgba(5,7,10,.45);animation:sv-keys-in .2s ease both}
+#sv-keys .sv-keys-box{width:min(460px,100%);border-radius:24px;padding:18px 18px 10px;border:1px solid var(--g-border);background:var(--g-surface-strong);
+  -webkit-backdrop-filter:blur(26px) saturate(160%);backdrop-filter:blur(26px) saturate(160%);box-shadow:var(--g-shadow),var(--g-highlight);animation:sv-keys-box .35s var(--g-spring) both}
+html[data-theme=dark] #sv-keys .sv-keys-box{color:#eef0f6}html[data-theme=light] #sv-keys .sv-keys-box{color:#1c1a24}
+#sv-keys header{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+#sv-keys h3{margin:0;font-size:16px}
+#sv-keys .sv-keys-x{all:unset;cursor:pointer;width:32px;height:32px;display:grid;place-items:center;border-radius:50%}
+#sv-keys .sv-keys-x:hover{background:var(--g-ctrl-hover)}#sv-keys .sv-keys-x svg{width:16px;height:16px}
+#sv-keys ul{list-style:none;margin:0;padding:0}
+#sv-keys li{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 4px;border-top:1px solid var(--g-border-soft);font-size:13.5px}
+#sv-keys li:first-child{border-top:0}
+#sv-keys .sv-keys-k{display:flex;align-items:center;gap:4px;flex:none}#sv-keys .sv-keys-k i{font-style:normal;opacity:.5;font-size:11px}
+@keyframes sv-keys-in{from{opacity:0}}@keyframes sv-keys-box{from{opacity:0;transform:translateY(10px) scale(.96)}}
+
+/* "Mais opções" no menu de cima e na janela Preferências */
+.sv-menu .sv-ap-more,.appearance-section .sv-ap-more{margin-top:6px;border-top:1px solid var(--g-border-soft)!important;border-radius:0 0 14px 14px!important}
+.appearance-section .sv-ap-more{all:unset;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:10px;margin-top:14px;padding:12px 4px 4px;cursor:pointer;font-weight:600;color:var(--accent)}
+.appearance-section .sv-ap-more svg{width:18px;height:18px;flex:none}.appearance-section .sv-ap-more span{flex:1}
+.sv-menu .sv-ap-more .sv-ap-more-go,.appearance-section .sv-ap-more .sv-ap-more-go{width:14px;height:14px;opacity:.6}
+
+/* 45. Seção Aparência */
+.sv-aparencia{scroll-margin-top:90px}
+.sv-aparencia .panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.sv-ap-grid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:28px;align-items:start;margin-top:8px}
+.sv-ap-opts{display:flex;flex-direction:column;min-width:0}
+.sv-ap-row{display:grid;grid-template-columns:190px minmax(0,1fr);gap:16px;align-items:center;padding:14px 0;border-top:1px solid var(--g-border-soft)}
+.sv-ap-row:first-child{border-top:0}
+.sv-ap-label b{display:block;font-size:14px}.sv-ap-label small{display:block;margin-top:3px;font-size:12px;opacity:.7;line-height:1.35}
+.sv-ap-chips{display:flex;flex-wrap:wrap;gap:6px;padding:4px;border-radius:999px;background:var(--g-ctrl);border:1px solid var(--g-border-soft);width:max-content;max-width:100%}
+.sv-ap-chip{all:unset;cursor:pointer;padding:8px 14px;border-radius:999px;font-size:13px;font-weight:600;opacity:.75;transition:background-color .2s,opacity .2s,transform .2s var(--g-spring)}
+.sv-ap-chip:hover{opacity:1;background:var(--g-ctrl-hover)}
+.sv-ap-chip[aria-checked=true]{opacity:1;background:rgb(var(--accent-rgb));color:#fff;box-shadow:0 6px 16px -8px rgba(var(--accent-rgb),.9)}
+.sv-ap-chip:active{transform:scale(.95)}
+.sv-ap-chip:focus-visible,.sv-ap-sw:focus-visible,.sv-ap-preset:focus-visible,.sv-ap-switch:focus-visible{outline:2px solid rgb(var(--accent-rgb));outline-offset:2px}
+.sv-ap-presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.sv-ap-preset{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:7px;padding:6px;border-radius:16px;border:1px solid var(--g-border-soft);background:var(--g-ctrl);font-size:12.5px;font-weight:600;text-align:center;transition:transform .25s var(--g-spring),border-color .2s}
+.sv-ap-preset i{display:block;height:44px;border-radius:11px;background:radial-gradient(120% 90% at 85% 10%,var(--p1),transparent 60%),linear-gradient(160deg,var(--p0),var(--p0))}
+.sv-ap-preset:hover{transform:translateY(-2px)}
+.sv-ap-preset[aria-pressed=true]{border-color:rgb(var(--accent-rgb));box-shadow:0 0 0 1px rgb(var(--accent-rgb))}
+.sv-ap-swatches{display:flex;flex-wrap:wrap;align-items:center;gap:9px}
+.sv-ap-sw{all:unset;box-sizing:border-box;cursor:pointer;width:30px;height:30px;border-radius:50%;background:var(--sw);border:2px solid transparent;box-shadow:0 0 0 1px var(--g-border);position:relative;transition:transform .25s var(--g-spring)}
+.sv-ap-sw:hover{transform:scale(1.1)}
+.sv-ap-sw[aria-pressed=true]{box-shadow:0 0 0 2px var(--sv-panel,transparent),0 0 0 4px var(--sw,rgb(var(--accent-rgb)))}
+.sv-ap-sw-co{width:auto;padding:0 12px;border-radius:999px;background:var(--g-ctrl);font-size:12px;font-weight:600;display:flex;align-items:center}
+.sv-ap-sw-pick{background:conic-gradient(#ef4444,#f5b400,#22c55e,#14b8a6,#3b82f6,#8b5cf6,#ec4899,#ef4444);overflow:hidden}
+.sv-ap-sw-pick input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;border:0;padding:0}
+.sv-ap-switches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-top:14px;border-top:1px solid var(--g-border-soft)}
+.sv-ap-switch{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:var(--g-ctrl);border:1px solid var(--g-border-soft);transition:background-color .2s}
+.sv-ap-switch:hover{background:var(--g-ctrl-hover)}
+.sv-ap-switch > span{flex:1;min-width:0}.sv-ap-switch b{display:block;font-size:13.5px}.sv-ap-switch small{display:block;font-size:11.5px;opacity:.7;margin-top:2px}
+.sv-ap-switch .sv-switch{width:38px;height:22px;border-radius:999px;background:var(--g-ctrl-hover);border:1px solid var(--g-border);position:relative;flex:none;transition:background-color .25s}
+.sv-ap-switch .sv-switch::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.3);transition:transform .3s var(--g-spring)}
+.sv-ap-switch[aria-checked=true] .sv-switch{background:rgb(var(--accent-rgb));border-color:transparent}
+.sv-ap-switch[aria-checked=true] .sv-switch::after{transform:translateX(16px)}
+.sv-ap-actions{display:flex;flex-wrap:wrap;gap:8px;padding-top:14px}
+.sv-ap-actions .btn svg{width:16px;height:16px;margin-right:4px;vertical-align:-3px}
+/* prévia ao vivo: usa as mesmas variáveis e classes, então muda junto */
+.sv-ap-preview{position:sticky;top:96px;display:flex;flex-direction:column;align-items:center;gap:8px}
+.sv-ap-preview > small{opacity:.6;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase}
+.sv-ap-mini{position:relative;width:100%;aspect-ratio:4/3;border-radius:18px;overflow:hidden;display:grid;grid-template-columns:22% 1fr;gap:6px;padding:8px;border:1px solid var(--g-border);
+  background:radial-gradient(90% 70% at 85% 0%,rgba(var(--accent-rgb),.55),transparent 62%),radial-gradient(80% 60% at 0% 100%,rgba(var(--accent-rgb),.28),transparent 60%),var(--sv-ap-base,#0b0f13);font-size:7px;
+  transition:background .4s}
+html[data-theme=light] .sv-ap-mini{--sv-ap-base:#e8ecef}
+html.sv-bg-plain .sv-ap-mini{background:var(--sv-ap-base,#0b0f13)}
+html.sv-bg-still .sv-ap-mini{background:radial-gradient(90% 70% at 70% 10%,rgba(var(--accent-rgb),.4),transparent 62%),var(--sv-ap-base,#0b0f13)}
+.sv-ap-mini i,.sv-ap-mini span{font-style:normal}
+.sv-ap-mini :is(.sv-ap-mini-side,.sv-ap-mini-top,.sv-ap-mini-cards > i,.sv-ap-mini-list){display:block;border-radius:9px;border:1px solid var(--g-border-soft);background:var(--g-surface);-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur)}
+.sv-ap-mini-side{display:flex!important;flex-direction:column;gap:5px;padding:7px 6px;background:var(--g-chrome)!important}
+.sv-ap-mini-side b{height:9px;border-radius:4px;background:rgb(var(--accent-rgb));margin-bottom:4px}
+.sv-ap-mini-side u{height:5px;border-radius:3px;background:currentColor;opacity:.22;text-decoration:none}
+.sv-ap-mini-side u:first-of-type{opacity:.55;background:rgb(var(--accent-rgb))}
+.sv-ap-mini-main{display:flex;flex-direction:column;gap:6px;min-width:0}
+.sv-ap-mini-top{display:flex!important;align-items:center;justify-content:space-between;height:16px;padding:0 6px}
+.sv-ap-mini-top u{width:36%;height:4px;border-radius:3px;background:currentColor;opacity:.3}
+.sv-ap-mini-top b{width:9px;height:9px;border-radius:50%;background:rgb(var(--accent-rgb))}
+.sv-ap-mini-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.sv-ap-mini-cards > i{padding:6px;display:flex!important;flex-direction:column;gap:4px}
+.sv-ap-mini-cards u{width:60%;height:3px;border-radius:2px;background:currentColor;opacity:.3;text-decoration:none}
+.sv-ap-mini-cards b{font-size:1.25em;font-weight:700;white-space:nowrap}
+.sv-ap-mini-list{flex:1;display:flex!important;flex-direction:column;justify-content:space-around;padding:6px}
+.sv-ap-mini-list s{display:block;height:4px;border-radius:3px;background:currentColor;opacity:.18;text-decoration:none}
+.sv-ap-mini-btn{position:absolute;right:12px;bottom:14px;padding:4px 8px;border-radius:999px;background:rgb(var(--accent-rgb));color:#fff;font-weight:700}
+.sv-ap-mini-dock{position:absolute;left:50%;bottom:5px;width:30%;height:6px;transform:translateX(-50%);border-radius:999px;background:var(--g-surface-strong);border:1px solid var(--g-border-soft)}
+html[data-theme=dark] .sv-ap-mini{color:#eef0f6}html[data-theme=light] .sv-ap-mini{color:#1c1a24}
+html.sv-font-sm .sv-ap-mini{font-size:6.3px}html.sv-font-lg .sv-ap-mini{font-size:7.9px}
+#app .layout[data-density=compact] .sv-ap-mini{gap:3px;padding:5px}#app .layout[data-density=compact] .sv-ap-mini-main{gap:3px}
+html.sv-side-off .sv-ap-mini{grid-template-columns:0 1fr;gap:0 6px}html.sv-side-off .sv-ap-mini-side{visibility:hidden}
+html.sv-contrast .sv-ap-mini :is(u,s){opacity:.6}
+@media (max-width:1100px){.sv-ap-grid{grid-template-columns:1fr}.sv-ap-preview{position:static;order:-1;max-width:300px;justify-self:center;width:100%}}
+@media (max-width:700px){.sv-ap-row{grid-template-columns:1fr;gap:8px}.sv-ap-presets{grid-template-columns:repeat(2,minmax(0,1fr))}.sv-ap-switches{grid-template-columns:1fr}}
+
+/* =========================== BLOCO 8: Tour =========================== */
+#sv-tour{position:fixed;inset:0;z-index:140}
+#sv-tour .sv-tour-hole{position:fixed;border-radius:18px;box-shadow:0 0 0 2px rgba(var(--accent-rgb),.9),0 0 0 9999px rgba(4,6,10,.62),0 0 40px 6px rgba(var(--accent-rgb),.45);
+  transition:left .38s var(--g-ease),top .38s var(--g-ease),width .38s var(--g-ease),height .38s var(--g-ease);pointer-events:none}
+#sv-tour .sv-tour-tip{position:fixed;box-sizing:border-box;padding:16px 16px 14px;border-radius:22px;border:1px solid var(--g-border);background:var(--g-surface-strong);
+  -webkit-backdrop-filter:blur(26px) saturate(160%);backdrop-filter:blur(26px) saturate(160%);box-shadow:var(--g-shadow),var(--g-highlight);outline:0;
+  transition:left .38s var(--g-ease),top .38s var(--g-ease);animation:sv-tour-in .4s var(--g-spring) both}
+html[data-theme=dark] #sv-tour .sv-tour-tip{color:#eef0f6}html[data-theme=light] #sv-tour .sv-tour-tip{color:#1c1a24}
+@keyframes sv-tour-in{from{opacity:0;transform:translateY(8px) scale(.96)}}
+#sv-tour .sv-tour-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+#sv-tour .sv-tour-count{font-size:11.5px;font-weight:700;letter-spacing:.06em;color:rgb(var(--accent-rgb))}
+#sv-tour h4{margin:0 0 6px;font-size:16px;line-height:1.25}
+#sv-tour p{margin:0;font-size:13.5px;line-height:1.5;opacity:.85}
+#sv-tour .sv-tour-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px}
+#sv-tour .sv-tour-dots{display:flex;gap:5px;flex-wrap:wrap}
+#sv-tour .sv-tour-dots i{width:7px;height:7px;border-radius:999px;background:currentColor;opacity:.22;cursor:pointer;transition:width .3s var(--g-spring),opacity .2s}
+#sv-tour .sv-tour-dots i.past{opacity:.45}
+#sv-tour .sv-tour-dots i.on{width:20px;opacity:1;background:rgb(var(--accent-rgb))}
+#sv-tour .sv-tour-btns{display:flex;gap:6px}
+#sv-tour button{all:unset;cursor:pointer;border-radius:999px;font-size:13px;font-weight:600;transition:background-color .2s,transform .2s var(--g-spring)}
+#sv-tour button:active{transform:scale(.95)}
+#sv-tour button:focus-visible{outline:2px solid rgb(var(--accent-rgb));outline-offset:2px}
+#sv-tour .sv-tour-skip{padding:5px 10px;opacity:.7}#sv-tour .sv-tour-skip:hover{opacity:1;background:var(--g-ctrl-hover)}
+#sv-tour .sv-tour-back{padding:8px 14px;background:var(--g-ctrl)}#sv-tour .sv-tour-back:hover{background:var(--g-ctrl-hover)}
+#sv-tour .sv-tour-next{padding:8px 16px;background:rgb(var(--accent-rgb));color:#fff;box-shadow:0 8px 18px -10px rgba(var(--accent-rgb),.9)}
+html.sv-motion-reduced #sv-tour :is(.sv-tour-hole,.sv-tour-tip){transition:none;animation:none}
+.sv-menu .sv-tour-link{margin-top:2px}
+#sv-account-menu .sv-tour-link svg{vertical-align:-3px}
+.content .page-head .head-actions .sv-tour-help{min-width:38px;padding-inline:0;justify-content:center;font-weight:700;border-radius:999px}
+#modal #v17-quote .sv-tour-help-q{all:unset;box-sizing:border-box;cursor:pointer;display:inline-grid;place-items:center;width:30px;height:30px;margin:6px 0 0 auto;border-radius:50%;font-weight:700;
+  border:1px solid var(--g-border);background:var(--g-ctrl);float:right}
+#modal #v17-quote .sv-tour-help-q:hover{background:var(--g-ctrl-hover)}
+
+/* =========================== BLOCO 12: tema claro =========================== */
+html[data-theme=light] body #app > .startup.sv-boot-on{color:#3b2a66;background:radial-gradient(ellipse at 50% 40%,rgba(120,80,200,.16),transparent 60%)}
+
+/* =========================== BLOCO 13 =========================== */
+/* 79. Troca de tema em círculo: a página nova cresce a partir do botão */
+html.sv-vt::view-transition-old(root),html.sv-vt::view-transition-new(root){animation:none;mix-blend-mode:normal}
+html.sv-vt::view-transition-old(root){z-index:1}html.sv-vt::view-transition-new(root){z-index:2}
+
+/* =========================== V710: ajustes pedidos pelo dono =========================== */
+/* Saudação: maior, na cor do texto do tema (sem branco puro), nome na cor de destaque */
+html body .layout .content .dashboard-heading .sv-greet-big{margin:0 0 6px;font-size:clamp(24px,2.4vw,32px);line-height:1.15;font-weight:600;letter-spacing:-.02em;color:var(--sv-text,inherit)}
+html[data-theme=dark] body .layout .content .dashboard-heading .sv-greet-big{color:rgba(236,232,245,.92)}
+html[data-theme=light] body .layout .content .dashboard-heading .sv-greet-big{color:#221a33}
+html body .layout .content .dashboard-heading .sv-greet-big b{font-weight:700;color:rgb(var(--accent-rgb,150,110,230))}
+html[data-theme=dark] body .layout .content .dashboard-heading .sv-greet-big b{color:color-mix(in srgb,rgb(var(--accent-rgb,150,110,230)) 45%,#fff)}
+html[data-theme=light] body .layout .content .dashboard-heading .sv-greet-big b{color:color-mix(in srgb,rgb(var(--accent-rgb,150,110,230)) 80%,#000)}
+
+/* Primeiros passos de configuração */
+html body .layout .content .sv-setup-steps header{position:relative;padding-right:34px}
+html body .layout .content .sv-setup-steps .sv-setup-hide{all:unset;position:absolute;right:-6px;top:-4px;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;cursor:pointer;opacity:.55}
+html body .layout .content .sv-setup-steps .sv-setup-hide:hover{opacity:1;background:var(--g-ctrl-hover)}
+html body .layout .content .sv-setup-steps .sv-setup-hide svg{width:15px;height:15px}
+html body .layout .content .sv-setup-steps ol{grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+html body .layout .content .sv-setup-steps li a > span:last-child{display:flex;flex-direction:column;gap:2px;min-width:0}
+html body .layout .content .sv-setup-steps li a b{font-weight:600;font-size:13px}
+html body .layout .content .sv-setup-steps li a small{font-size:11.5px;opacity:.65}
+html body .layout .content .sv-setup-steps li.is-done span:last-child{text-decoration:none}
+html body .layout .content .sv-setup-steps li.is-done b{text-decoration:line-through}
+
+/* Banner do painel: reage ao tema e à cor, vidro que se destaca sem ficar transparente */
+html body .layout .content .sv-nova-hero.sv-nova-hero{
+  background:radial-gradient(120% 140% at 82% 0%,rgba(var(--accent-rgb),.42),transparent 58%),radial-gradient(90% 120% at 0% 100%,rgba(var(--accent-rgb),.16),transparent 60%),linear-gradient(125deg,rgba(10,13,20,.82),rgba(16,18,28,.74))!important;
+  -webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%);border:1px solid rgba(var(--accent-rgb),.32)!important}
+html[data-theme=light] body .layout .content .sv-nova-hero.sv-nova-hero{
+  background:radial-gradient(120% 140% at 82% 0%,rgba(var(--accent-rgb),.30),transparent 58%),radial-gradient(90% 120% at 0% 100%,rgba(var(--accent-rgb),.12),transparent 60%),linear-gradient(125deg,rgba(255,255,255,.80),rgba(250,248,255,.66))!important;
+  border-color:rgba(var(--accent-rgb),.28)!important;color:#1d1730!important;box-shadow:0 22px 50px -26px rgba(var(--accent-rgb),.55),inset 0 1px 0 rgba(255,255,255,.9)!important}
+html[data-theme=light] body .layout .sv-nova-hero :is(h2,b,strong){color:#1d1730!important}
+html[data-theme=light] body .layout .sv-nova-hero :is(p,small,.sv-nova-caption){color:rgba(29,23,48,.68)!important}
+html[data-theme=light] body .layout .sv-nova-hero .sv-nova-link{color:rgb(var(--accent-rgb))!important}
+html[data-theme=light] body .layout .sv-nova-hero .sv-nova-kicker{color:rgba(29,23,48,.75)!important}
+html body .layout .content .sv-nova-hero .sv-hero-sky{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;border-radius:inherit}
+html body .layout .content .sv-nova-hero > :not(.sv-hero-sky){position:relative;z-index:1}
+
+/* Placa solar com cara de módulo real: 6 x 10 células monocristalinas, barramentos de prata, moldura de alumínio
+   com espessura, reflexo do céu e um brilho que passa de vez em quando */
+html body .layout .content .sv-nova-hero .sv-nova-array > i:empty{
+  position:relative;overflow:hidden;border-radius:2px!important;border:2px solid #dfe6ee!important;
+  background:
+    linear-gradient(135deg,rgba(255,255,255,.22) 0%,rgba(255,255,255,0) 32%,rgba(255,255,255,0) 64%,rgba(140,190,255,.16) 100%),
+    linear-gradient(90deg,transparent 0 31%,rgba(225,232,242,.22) 31% 33%,transparent 33% 65%,rgba(225,232,242,.22) 65% 67%,transparent 67%) 0 0/calc(100%/6) 100%,
+    linear-gradient(90deg,rgba(214,224,238,.62) 0 1px,transparent 1px) 0 0/calc(100%/6) 100%,
+    linear-gradient(0deg,rgba(214,224,238,.62) 0 1px,transparent 1px) 0 0/100% calc(100%/10),
+    radial-gradient(ellipse at 28% 18%,#2f66a8 0,#123056 52%,#0a1a31 100%)!important;
+  box-shadow:inset 0 0 0 1px #8e9cab,inset 0 0 14px rgba(110,170,255,.22),0 3px 0 #75828f,0 4px 0 #5d6874,0 10px 22px -8px rgba(0,0,0,.6)!important}
+html body .layout .content .sv-nova-hero .sv-nova-array > i:empty::after{content:"";position:absolute;inset:-40%;background:linear-gradient(115deg,transparent 44%,rgba(255,255,255,.42) 50%,rgba(255,240,200,.18) 53%,transparent 58%);
+  transform:translateX(-120%);animation:sv-panel-glint 5.5s ease-in-out infinite;animation-delay:calc(var(--sv-i,0) * 90ms)}
+html body .layout .content .sv-nova-hero .sv-nova-array{filter:drop-shadow(14px 26px 22px rgba(4,10,24,.55))!important}
+
+/* Sol de verdade: núcleo quente, coroa de luz em camadas, raios que giram devagar e uma pulsação leve */
+html body .layout .content .sv-nova-hero .sv-nova-sun{z-index:2;isolation:isolate;
+  background:radial-gradient(circle at 46% 44%,#fffef6 0 18%,#fff3b8 30%,#ffd56a 48%,#ffab3d 66%,#ff8a2b 80%,#f2701f 100%)!important;
+  box-shadow:0 0 18px 4px rgba(255,236,170,.85),0 0 46px 16px rgba(255,190,80,.55),0 0 110px 42px rgba(255,150,50,.28),0 0 200px 80px rgba(255,130,40,.12)!important;
+  animation:sv-sun-pulse 4.5s ease-in-out infinite}
+html body .layout .content .sv-nova-hero .sv-nova-sun::before{content:"";position:absolute;inset:-95%;border-radius:50%;z-index:-1;pointer-events:none;
+  background:repeating-conic-gradient(from 0deg,rgba(255,226,150,.38) 0deg 3deg,rgba(255,226,150,0) 3deg 15deg);
+  -webkit-mask:radial-gradient(circle,transparent 0 25%,#000 27%,rgba(0,0,0,.55) 42%,transparent 68%);mask:radial-gradient(circle,transparent 0 25%,#000 27%,rgba(0,0,0,.55) 42%,transparent 68%);
+  animation:sv-sun-rays 60s linear infinite}
+html body .layout .content .sv-nova-hero .sv-nova-sun::after{content:"";position:absolute;inset:-35%;border-radius:50%;z-index:-1;pointer-events:none;
+  background:radial-gradient(circle,rgba(255,214,120,.55) 0,rgba(255,170,70,.22) 40%,transparent 70%);animation:sv-sun-corona 4.5s ease-in-out infinite}
+@keyframes sv-sun-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.035)}}
+@keyframes sv-sun-rays{to{transform:rotate(360deg)}}
+@keyframes sv-sun-corona{0%,100%{opacity:.75;transform:scale(1)}50%{opacity:1;transform:scale(1.12)}}
+html.sv-motion-reduced body .layout .content .sv-nova-hero .sv-nova-sun,html.sv-motion-reduced body .layout .content .sv-nova-hero .sv-nova-sun::before,html.sv-motion-reduced body .layout .content .sv-nova-hero .sv-nova-sun::after{animation:none!important}
+@keyframes sv-panel-glint{0%,55%{transform:translateX(-120%)}80%,100%{transform:translateX(120%)}}
+html body .layout .content .sv-nova-hero .sv-nova-array{animation:sv-panel-bob 6s ease-in-out infinite!important}
+html body .layout .content .sv-nova-hero .sv-nova-array[style*="transform"]{animation:none!important}
+@keyframes sv-panel-bob{0%,100%{translate:0 0}50%{translate:0 -6px}}
+html.sv-motion-reduced body .layout .content .sv-nova-hero .sv-nova-array,html.sv-motion-reduced body .layout .content .sv-nova-hero .sv-nova-array > i::after{animation:none!important}
+
+/* Letras que entram uma a uma (títulos, saudação e "Bem-vindo ao CRM") */
+.sv-typed{display:inline-block;white-space:pre;animation:sv-type-in .5s cubic-bezier(.16,1,.3,1) both}
+@keyframes sv-type-in{from{opacity:0;filter:blur(6px);transform:translateY(.25em)}to{opacity:1;filter:blur(0);transform:none}}
+.sv-auth-welcome .sv-wl{display:inline-block;white-space:pre;animation:sv-wl-in .7s cubic-bezier(.16,1,.3,1) both}
+@keyframes sv-wl-in{from{opacity:0;filter:blur(12px);transform:translateY(.35em) scale(.9)}to{opacity:1;filter:blur(0);transform:none}}
+.sv-auth-welcome b .sv-wl{-webkit-text-fill-color:color-mix(in srgb,rgb(var(--accent-rgb,150,110,230)) 55%,#fff);color:color-mix(in srgb,rgb(var(--accent-rgb,150,110,230)) 55%,#fff)}
+.sv-key-fx{position:fixed;inset:0;z-index:95;pointer-events:none}
+.sv-typed-w{display:inline-block;white-space:nowrap}
+
+/* =========================== V720: animações do vídeo de referência =========================== */
+/* título digitado com cursor piscando: o texto final fica reservado (invisível) para nada pular */
+.sv-tw{position:relative;display:inline-block;max-width:100%}
+.sv-tw-ghost{visibility:hidden}
+.sv-tw-live{position:absolute;left:0;top:0;width:100%}
+.sv-caret{display:inline-block;width:.07em;min-width:2px;height:.95em;margin-left:.04em;vertical-align:-.1em;border-radius:2px;background:currentColor;opacity:.85;animation:sv-caret .8s steps(1) infinite}
+@keyframes sv-caret{50%{opacity:0}}
+.sv-auth-welcome .sv-caret{height:.85em;background:color-mix(in srgb,rgb(var(--accent-rgb,150,110,230)) 60%,#fff)}
+/* anel no ponto do clique */
+.sv-click-ring{position:fixed;z-index:9999;width:34px;height:34px;border-radius:50%;pointer-events:none;border:1.5px solid rgba(var(--accent-rgb,150,110,230),.85);box-shadow:0 0 14px rgba(var(--accent-rgb,150,110,230),.45)}
+html[data-theme=light] .sv-click-ring{border-color:rgba(var(--accent-rgb,150,110,230),.9)}
+/* item 57: o lado do login não mostra números que não vêm de dados reais (o "+24%" e o "+18%" de exemplo) */
+html body .auth-layout .sv-auth-preview .sv-auth368-example{display:none!important}
+/* login: faixa de brilho depois de montar, onda de gota no clique, letras em onda no "Bem-vindo ao CRM" */
+.sv-shine{position:fixed;z-index:60;pointer-events:none;overflow:hidden}
+.sv-shine i{position:absolute;top:-10%;bottom:-10%;left:0;width:38%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.035) 30%,rgba(238,230,255,.13) 50%,rgba(255,255,255,.035) 70%,transparent)}
+.sv-drop{position:fixed;z-index:9999;width:46px;height:46px;border-radius:50%;pointer-events:none;border:1.5px solid rgba(214,196,255,.75);box-shadow:0 0 12px rgba(167,139,250,.35),inset 0 0 10px rgba(167,139,250,.25)}
+.sv-auth-welcome .sv-wave{display:inline-block;white-space:pre;animation:sv-wave-in .9s cubic-bezier(.34,1.56,.64,1) both}
+@keyframes sv-wave-in{0%{opacity:0;transform:translateY(.7em) rotate(6deg);filter:blur(6px)}55%{opacity:1;transform:translateY(-.14em) rotate(-2deg);filter:blur(0)}100%{opacity:1;transform:none}}
+.sv-auth-welcome b .sv-wave{-webkit-text-fill-color:color-mix(in srgb,rgb(var(--accent-rgb,150,110,230)) 30%,#fff);color:color-mix(in srgb,rgb(var(--accent-rgb,150,110,230)) 30%,#fff);text-shadow:0 0 24px rgba(var(--accent-rgb,150,110,230),.65)}
+.sv-auth-welcome small{color:#efe9ff!important;opacity:.92!important;text-shadow:0 2px 14px rgba(0,0,0,.6)}
+
+/* login: o fundo e o cartão não ficam selecionados com cliques rápidos (os campos continuam normais) */
+html body #app .auth-layout{-webkit-user-select:none;user-select:none}
+html body #app .auth-layout :is(input,textarea,select){-webkit-user-select:text;user-select:text}
+
+/* =========================== V730: correções da revisão das telas =========================== */
+/* barra do topo: com muitas abas, o relógio, as notificações e a conta não encolhem nem saem da barra; só as abas rolam */
+@media (min-width:901px){
+  html body #app > .layout .topbar:has(> .v17-tabs) > .top-right{flex:none;min-width:max-content}
+  html body #app > .layout .topbar:has(> .v17-tabs) > .top-right > *{flex-shrink:0}
+  html body #app > .layout .topbar:has(> .v17-tabs) > .top-left{flex:none;min-width:0}
+  html body #app > .layout .topbar:has(> .v17-tabs) > .top-left .top-search{width:clamp(150px,16vw,240px);min-width:0;white-space:nowrap}
+}
+/* celular: o nome da aba fica centrado no botão (antes ficava no alto e cortado pela borda redonda) */
+@media (max-width:900px){
+  html body #app .layout .v17-tabs > span > a{display:inline-flex;align-items:center;padding-inline:4px;background:transparent!important;border-color:transparent!important;box-shadow:none!important}
+  html body .layout .content .page-head .head-actions > .sv-tour-help{flex:0 0 44px;width:44px}
+}
+/* celular: o título da página ocupa a largura toda (antes ficava espremido no meio com uma barra alta) */
+@media (max-width:650px){
+  html body #app .layout .content .page-head > div:first-child{flex:0 0 auto!important;align-self:stretch;width:100%;min-width:0}
+}
+/* aviso do modo demonstração: fica acima da barra de atalhos e do menu de baixo, sem cobrir botões */
+html.sv-dock-on body #sv-demo-badge{bottom:90px}
+@media (max-width:900px){
+  html:has(#app > .layout) body #sv-demo-badge{top:auto;bottom:calc(92px + env(safe-area-inset-bottom,0px));white-space:nowrap}
+}
+
+/* =========================== V740: celular com mais conteúdo na tela =========================== */
+/* No celular a área da tela fica um pouco menor (mesma proporção em tudo), para caber mais coisa de uma vez.
+   "Tamanho da letra" em Aparência continua valendo: Pequeno fica ainda menor e Grande volta ao tamanho de antes.
+   Os botões continuam com 44px de toque de verdade (a altura mínima compensa a redução). */
+@media (max-width:600px){
+  html body #app .layout .content{zoom:.9;--sv-mz:.9}
+  html.sv-font-sm body #app .layout .content{zoom:.84;--sv-mz:.84}
+  html.sv-font-lg body #app .layout .content{zoom:1;--sv-mz:1}
+  html body .layout .content :is(.btn,.iconbtn,select,input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),.v18-subtabs a){min-height:calc(44px / var(--sv-mz,1))}
+  html body .layout .content .iconbtn{min-width:calc(44px / var(--sv-mz,1))}
+}
+/* menu lateral do celular: fundo escurecido atrás; tocar nele fecha o menu */
+.sv-side-scrim{position:fixed;inset:0;z-index:119;background:rgba(8,6,16,.38);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);opacity:0;transition:opacity .25s ease;pointer-events:none}
+.sv-side-scrim.is-on{opacity:1;pointer-events:auto}
+@media (min-width:1001px){.sv-side-scrim{display:none}}
+/* celular: barra do topo em uma linha só (menu, nome, hora, busca, avisos e conta), sobra mais tela para o conteúdo */
+@media (max-width:600px){
+  html body #app .layout .topbar{grid-template-columns:40px minmax(0,1fr) auto auto auto auto!important;grid-template-rows:auto!important;row-gap:0!important;column-gap:4px!important;padding:6px 8px!important;align-items:center!important;min-height:0!important}
+  html body #app .layout .topbar .mobile-menu{grid-row:1;grid-column:1}
+  html body #app .layout .topbar .sv359-mobile-brand{grid-row:1;grid-column:2;overflow:hidden;text-overflow:ellipsis}
+  html body #app .layout .topbar .br-time{grid-row:1;grid-column:3;justify-self:end;padding:0 4px}
+  html body #app .layout .topbar .br-time small{display:none}
+  html body #app .layout .topbar .top-search:not([hidden]){grid-row:1;grid-column:4;width:40px;min-width:40px;height:40px}
+  html body #app .layout .topbar .appearance-top{display:none!important}
+  html body #app .layout .topbar .logged.sv356-user{grid-row:1;grid-column:5/7;display:flex!important;flex-direction:row-reverse!important;align-items:center!important;gap:4px;max-width:none!important;padding:0!important;background:none!important;border:0!important;box-shadow:none!important}
+  html body #app .layout .topbar .sv-account-identity,html body #app .layout .topbar .sv-account-chevron{display:none!important}
+  html body #app .layout .topbar .sv-account-trigger{min-width:40px;min-height:40px;padding:0!important;justify-content:center}
+  html body #app .layout .topbar .sv356-pending{font-size:0!important;min-width:40px;min-height:40px;padding:0!important;justify-content:center;gap:0!important}
+  html body #app .layout .topbar .sv356-pending svg{width:18px;height:18px}
+}
+@media (max-width:370px){html body #app .layout .topbar .br-time{display:none!important}}
+/* celular: campos com letra de 16px de verdade, para o iPhone não dar zoom sozinho ao tocar num campo */
+@media (max-width:600px){
+  html body .layout .content :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),select,textarea){font-size:calc(16px / var(--sv-mz,1))!important}
+  html body #modal :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),select,textarea){font-size:16px!important}
+}
+/* celular: botões do topo da página ocupam a linha toda (antes ficavam centralizados e tortos em relação ao título) */
+@media (max-width:650px){
+  html body #app .layout .content .page-head > .head-actions{align-self:stretch;width:100%;justify-content:flex-start!important}
+}
+/* celular: abas de trabalho mais baixas e sem barra de rolagem aparente */
+@media (max-width:900px){
+  html body #app .layout .v17-tabs{padding:4px 6px!important;scrollbar-width:none}
+  html body #app .layout .v17-tabs::-webkit-scrollbar{display:none}
+  html body #app .layout .v17-tabs > span{padding-block:0!important;min-height:44px}
+}
+/* celular: na tela de leads, Agendamentos e Acompanhamento lado a lado com o mesmo tamanho */
+@media (max-width:600px){
+  html body .layout[data-page=leads] .content .sv-lead-command{grid-template-columns:1fr 1fr!important;align-items:stretch}
+  html body .layout[data-page=leads] .content .sv-lead-command > :first-child{grid-column:1/-1}
+  html body .layout[data-page=leads] .content .sv-lead-command > :is(.sv-lead-agenda,.sv-map-launch){width:100%;min-width:0;max-width:none;justify-content:center;text-align:center;margin:0}
+}
+/* celular: campos da calculadora com largura suficiente para o texto (ex.: "Fibrocimento") */
+@media (max-width:600px){html body #app .layout .content #v240-calc .v240-fields{grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr))}}
+/* celular: cartões de resumo mais baixos (sem espaço vazio embaixo do número) */
+@media (max-width:600px){
+  html body #app .layout .content .module-stat{min-height:0!important;padding:10px 12px!important}
+  html body #app .layout .content .metrics .metric{min-height:0}
+}
+/* celular: cartões de "Modelos e identidades" em 2 colunas, com o ícone em cima (antes as palavras quebravam no meio) */
+@media (max-width:600px){
+  html body #app .layout .content :has(> .sv432-system-card){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}
+  html body #app .layout .content .sv432-system-card{flex-direction:column!important;align-items:flex-start!important;min-height:0!important;padding:12px!important;gap:6px!important}
+  html body #app .layout .content .sv432-system-card :is(strong,small){overflow-wrap:normal;word-break:normal;hyphens:auto}
+}
+/* aviso do modo demonstração: dentro do CRM some sozinho depois de alguns segundos, para não cobrir botões */
+html:has(#app > .layout) body #sv-demo-badge{animation:sv-demo-hide .6s ease 5s forwards}
+@keyframes sv-demo-hide{to{opacity:0;visibility:hidden}}
+/* envio de arquivo: só um quadro (o de arrastar), sem o "Selecionar arquivo" antigo ao lado */
+html body .sv434-upload.sv-has-dz{display:block!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important}
+html body .sv434-upload.sv-has-dz > .sv434-upload-label{display:none!important}
+html body .sv-dropzone + .sv434-upload{display:block!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important}
+html body .sv-dropzone + .sv434-upload > .sv434-upload-label{display:none!important}
+/* calendário: o nome do mês aparece no tema claro (antes ficava branco sobre fundo claro) */
+html body .layout .content .sv-calendar-panel .v16-heading{color:inherit!important}
+/* celular: tira a bolha escura atrás do nome da aba (a regra antiga de botões vencia a anterior) */
+@media (max-width:900px){
+  html body #app .layout .v17-tabs.v17-tabs > span > a:not(svg),html body #app .layout .v17-tabs.v17-tabs > span > a:not(svg):hover{background:transparent!important;border-color:transparent!important;box-shadow:none!important}
+}
+/* celular, site público e login: aviso da demonstração embaixo, sem cobrir o logo do topo, e some depois de alguns segundos */
+@media (max-width:900px){
+  html:not(:has(#app > .layout)) body #sv-demo-badge{top:auto;bottom:calc(12px + env(safe-area-inset-bottom,0px));white-space:nowrap;animation:sv-demo-hide .6s ease 6s forwards}
+}
+
+/* V750: filtros de Comissões e Financiamentos ficavam com o nome colado no campo, numa linha só; agora seguem o mesmo padrão das outras telas (nome em cima, campo largo) */
+.module-toolbar:has(> label > [data-cf-filter]){display:grid!important;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));align-items:end;gap:12px!important}
+.module-toolbar:has(> label > [data-cf-filter]) > label{display:grid!important;gap:6px;min-width:0;font-size:12px;font-weight:600}
+.module-toolbar:has(> label > [data-cf-filter]) > label > :is(input,select),
+.module-toolbar:has(> label > [data-cf-filter]) > label > div{width:100%!important;min-width:0}
+.module-toolbar:has(> label > [data-cf-filter]) > label > :is(input,select){min-height:42px;padding-inline:14px}
+.module-toolbar:has(> label > [data-cf-filter]) > :is(button,.btn){justify-self:start;align-self:end}
+.module-toolbar:has(> label > [data-cf-filter]) > label > div > input:not([type=hidden]){padding-left:14px;min-height:42px}

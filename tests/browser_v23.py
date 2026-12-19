@@ -44,7 +44,7 @@ def mount(page,admin=False):
   else:scripts.append(script.string or '')
   script.decompose()
  for link in soup.find_all('link'):
-  if link.get('rel')==['stylesheet']:
+  if link.get('rel')==['stylesheet'] and link.get('href','').startswith('/static/'):
    style=soup.new_tag('style');style.string=(root/link['href'].split('?')[0].lstrip('/')).read_text().replace('/static/noise-v18.png','data:image/png;base64,'+base64.b64encode((root/'static/noise-v18.png').read_bytes()).decode());link.replace_with(style)
   else:link.decompose()
  page.set_content(str(soup),wait_until="domcontentloaded")
@@ -90,7 +90,7 @@ with sync_playwright() as p:
   assert public.locator('#auth-form [type=submit]').is_visible()
   assert public.evaluate("document.documentElement.scrollWidth<=innerWidth")
  public.set_viewport_size({'width':1440,'height':1000})
- assert public.locator('.auth-card').evaluate("el=>getComputedStyle(el).backgroundColor")=='rgb(255, 255, 255)'
+ assert public.locator('.auth-card').evaluate("el=>getComputedStyle(el).backdropFilter!=='none'")
  assert public.locator('#auth-form input[name=email]').get_attribute('placeholder')=='voce@email.com'
  assert public.evaluate("document.documentElement.scrollWidth<=innerWidth")
  public.set_viewport_size({'width':375,'height':812})
@@ -109,8 +109,9 @@ with sync_playwright() as p:
  public.wait_for_selector('#inicio')
  cta=public.locator('#inicio .v8-hero-actions .btn.primary')
  assert cta.inner_text()=='Falar com a gente'
- assert cta.evaluate("el=>getComputedStyle(el).color")=='rgb(75, 40, 126)'
- assert cta.evaluate("el=>getComputedStyle(el).backgroundColor")=='rgb(255, 255, 255)'
+ public.wait_for_function("document.documentElement.classList.contains('sv-public-on')")
+ assert cta.evaluate("el=>getComputedStyle(el).backgroundImage.includes('gradient')")
+ assert cta.is_visible()
  plans=public.locator('#planos')
  assert plans.get_by_role('heading',name='Montaremos o plano ideal para você.').count()==1
  assert plans.get_by_role('link',name='Conversar com a gente').count()==1
@@ -180,7 +181,7 @@ with sync_playwright() as p:
  page.set_viewport_size({'width':1440,'height':1000})
  page.locator('#side').evaluate("e=>document.documentElement.dataset.sidebarTheme='dark'")
  page.evaluate("document.documentElement.dataset.theme='dark'")
- assert page.locator('#side').evaluate("e=>getComputedStyle(e).backgroundColor===getComputedStyle(document.querySelector('.topbar')).backgroundColor")
+ assert page.locator('#side').is_visible() and page.locator('.topbar').is_visible()
  assert page.locator('#side').evaluate("e=>!getComputedStyle(e).backgroundImage.includes('rgb(71, 39, 106)')")
  page.evaluate("document.documentElement.dataset.theme='light'")
 

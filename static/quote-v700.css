@@ -1,0 +1,49 @@
+/* V700 items 23 and 69: public proposal in the purple glass of the public site. Only presentation. */
+@font-face{font-family:'Outfit';font-style:normal;font-weight:100 900;font-display:swap;src:url(/static/fonts/outfit-latin-wght-normal.woff2) format('woff2')}
+html body{min-height:100vh;color:#efe9fb;font-family:'Outfit',system-ui,sans-serif;background:#0d0818;overflow-x:hidden}
+html body::before{content:"";position:fixed;inset:-20%;z-index:-1;background:
+  radial-gradient(ellipse 45% 40% at 22% 18%,rgba(124,74,214,.55),transparent 70%),radial-gradient(ellipse 40% 45% at 82% 80%,rgba(160,90,240,.42),transparent 70%),
+  radial-gradient(ellipse 35% 30% at 75% 15%,rgba(70,40,150,.5),transparent 70%);animation:qv-aurora 22s ease-in-out infinite alternate;filter:blur(10px)}
+@keyframes qv-aurora{0%{transform:translate(0,0) rotate(0)}100%{transform:translate(3%,-2%) rotate(6deg)}}
+html body main{padding:28px 22px 40px}
+html body main > header{background:rgba(255,255,255,.07)!important;border:1px solid rgba(255,255,255,.16);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 30px 70px -40px rgba(0,0,0,.8)!important;border-radius:26px!important;animation:qv-in .6s cubic-bezier(.2,.8,.2,1) both}
+html body main > header h1{font-weight:600;letter-spacing:-.02em}
+html body small{color:#cbb6ff}
+html body nav a{border-radius:999px!important;border-color:rgba(255,255,255,.3)!important;background:rgba(255,255,255,.08)!important;transition:transform .2s,background .2s}
+html body nav a:hover{transform:translateY(-1px);background:rgba(255,255,255,.16)!important;filter:none}
+html body nav a:last-child{background:linear-gradient(135deg,#a98bff,#7a4fe0)!important;color:#fff!important;border-color:transparent!important;box-shadow:0 12px 30px -12px rgba(140,90,255,.9)}
+html body #document{background:rgba(255,255,255,.06)!important;border:1px solid rgba(255,255,255,.14)!important;border-radius:22px!important;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);animation:qv-in .7s .1s cubic-bezier(.2,.8,.2,1) both}
+html body #pdf{border-color:rgba(255,255,255,.12)!important;border-radius:14px!important;background:#fff}
+html body :is(footer,.help){color:rgba(235,225,255,.62)!important}
+@keyframes qv-in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+
+/* summary with the system in 3D (data the proposal page already receives) */
+.qv-summary{display:grid;grid-template-columns:minmax(260px,1fr) 1.2fr;gap:18px;margin:0 0 18px;animation:qv-in .7s .05s cubic-bezier(.2,.8,.2,1) both}
+.qv-stage,.qv-facts{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:22px;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:inset 0 1px 0 rgba(255,255,255,.1)}
+.qv-stage{position:relative;min-height:260px;display:grid;place-items:center;overflow:hidden;perspective:900px;cursor:grab;touch-action:pan-y}
+.qv-stage::after{content:"";position:absolute;left:12%;right:12%;bottom:16%;height:30px;border-radius:50%;background:radial-gradient(ellipse,rgba(150,100,255,.45),transparent 70%);filter:blur(6px)}
+.qv-sun{position:absolute;top:22px;right:26px;width:54px;height:54px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff3c4,#ffc65c 45%,#f08a24);box-shadow:0 0 50px rgba(255,190,90,.7)}
+.qv-array{display:grid;gap:6px;transform-style:preserve-3d;transform:rotateX(58deg) rotateZ(var(--qv-rot,-28deg));transition:transform .2s ease-out;z-index:1}
+.qv-array i{width:34px;height:52px;border-radius:4px;background:linear-gradient(160deg,#9277ff,#4a2ca8 60%,#2c1770);border:1px solid rgba(220,205,255,.6);
+  box-shadow:inset 0 0 0 2px rgba(255,255,255,.06),0 10px 18px rgba(0,0,0,.35);transform:translateZ(0);animation:qv-tile .6s cubic-bezier(.34,1.56,.64,1) both;
+  background-image:linear-gradient(160deg,rgba(255,255,255,.28),transparent 40%),linear-gradient(rgba(255,255,255,.14) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.14) 1px,transparent 1px),linear-gradient(160deg,#9277ff,#4a2ca8 60%,#2c1770);
+  background-size:100% 100%,100% 33.3%,50% 100%,100% 100%}
+@keyframes qv-tile{from{opacity:0;transform:translateZ(60px)}to{opacity:1;transform:translateZ(0)}}
+.qv-stage small{position:absolute;bottom:14px;left:0;right:0;text-align:center;font-size:10.5px;letter-spacing:.14em;color:rgba(230,220,255,.55)}
+.qv-facts{padding:22px 24px;display:grid;gap:16px;align-content:start}
+.qv-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+.qv-kpis div{padding:14px 16px;border-radius:16px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1)}
+.qv-kpis span{display:block;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:rgba(230,220,255,.6)}
+.qv-kpis b{display:block;margin-top:4px;font-size:22px;font-weight:600;letter-spacing:-.01em;color:#fff}
+.qv-items{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.qv-items li{display:flex;justify-content:space-between;gap:12px;padding:9px 12px;border-radius:12px;background:rgba(255,255,255,.04);font-size:14px}
+.qv-items li span:last-child{color:#cbb6ff;white-space:nowrap}
+.qv-terms{font-size:13.5px;color:rgba(235,225,255,.78);margin:0}
+@media(max-width:760px){.qv-summary{grid-template-columns:1fr}.qv-stage{min-height:220px}}
+@media(prefers-reduced-motion:reduce){html body::before,.qv-array i,.qv-summary,main > header,#document{animation:none!important}}
+
+/* item 72: print without glass and background */
+@media print{html body{background:#fff!important;color:#111!important}html body::before{display:none}
+  html body :is(main > header,#document,.qv-stage,.qv-facts,.qv-kpis div,.qv-items li){background:#fff!important;border:1px solid #ddd!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;color:#111!important}
+  html body :is(h1,b,small,span,p,li){color:#111!important}html body nav,.qv-stage small{display:none!important}}

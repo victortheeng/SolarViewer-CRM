@@ -1,0 +1,106 @@
+/* Self-hosted Plus Jakarta Sans (OFL); name differs from the Google Fonts family so either source works. */
+@font-face{font-family:'SV Jakarta';font-style:normal;font-weight:200 800;font-display:swap;src:url(/static/fonts/plus-jakarta-sans-latin-wght-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'SV Jakarta';font-style:normal;font-weight:200 800;font-display:swap;src:url(/static/fonts/plus-jakarta-sans-latin-ext-wght-normal.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+/* V620: fixes from audit round 3 (screens, modals and public pages). Loaded after glass-v610.css. */
+
+/* ---------- Light theme fields: glass, not white bars (24+ screens and most modals) ---------- */
+html[data-theme=light]{--g-input:rgba(255,255,255,.20);--g-input-hover:rgba(255,255,255,.34)}
+html[data-theme=light] body :is(.layout,#modal) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),select,textarea){border-color:rgba(255,255,255,.75)!important;box-shadow:inset 0 1px 2px rgba(40,30,60,.06)!important}
+html[data-theme=light] body #modal .modal-box{--g-input:rgba(255,255,255,.38);--g-input-hover:rgba(255,255,255,.55)}
+
+/* ---------- Filter/search rows are rows, not boxes (Compras, Logística, Engenharia, Propostas...) ----------
+   They have no inner padding, so as boxes their labels sat on the border and searches got a second frame. */
+html body #app .layout .content :is(.ops-toolbar,.module-toolbar,.v23-search,.ops415-toolbar){
+  background:transparent!important;background-image:none!important;border:0!important;box-shadow:none!important;
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;border-radius:0!important}
+
+/* ---------- Boxes inside modals: glass instead of solid white ----------
+   Found: details.v21-assist ("Preencher pela conta de energia"), .v20-smart, .v231-form-section,
+   .sv434-power-section/.sv434-power-footer, plain secondary buttons. */
+html body #modal .modal-box :is(details,fieldset,.v21-assist,.v20-smart,.v231-form-section,.sv434-power-section,.sv434-power-footer,[class*=form-section],[class*=-card]:not(input)){
+  background:var(--g-surface-soft)!important;background-image:none!important;border:1px solid var(--g-border)!important;border-radius:18px!important;box-shadow:var(--g-highlight)!important}
+html body #modal .modal-box details > summary{border-radius:16px;transition:background-color .2s var(--g-ease)}
+html body #modal .modal-box details > summary:hover{background:var(--g-ctrl-hover)}
+html body #modal .modal-box details[open] > summary{border-bottom:1px solid var(--g-border-soft)}
+html body #modal .modal-box button:not(.btn):not(.iconbtn):not([class*=close]):not([role=tab]):not(:has(> svg:only-child)){
+  background:var(--g-ctrl)!important;border:1px solid var(--g-border)!important;border-radius:12px!important;color:inherit!important}
+html body #modal .modal-box button:not(.btn):not(.iconbtn):not([class*=close]):not([role=tab]):not(:has(> svg:only-child)):hover{background:var(--g-ctrl-hover)!important}
+
+/* ---------- Dashboard banner follows the CRM colour ---------- */
+html body .layout .sv-nova-hero :is(p,small,.sv-nova-caption){color:rgba(255,255,255,.74)!important}
+html body .layout .sv-nova-hero .sv-nova-link{color:color-mix(in srgb,rgb(var(--accent-rgb)) 70%,#fff)!important}
+html body .layout .sv-nova-hero .sv-nova-orbit{border-color:rgba(var(--accent-rgb),.55)!important}
+html body .layout .sv-nova-hero :is(.sv-nova-kicker,.sv-nova-eyebrow,[class*=kicker]) :is(i,span:empty),
+html body .layout .sv-nova-hero :is(i,span):empty{background:rgb(var(--accent-rgb))!important;box-shadow:0 0 12px rgba(var(--accent-rgb),.8)!important}
+
+/* ---------- Public site ---------- */
+/* Text links styled as buttons by mistake ("Explorar módulo", "Consultar configuração") */
+html.sv-public-on #app :is(button.v8-link.v8-link.v8-link,a.v8-link.v8-link.v8-link,.sv-textlink.sv-textlink.sv-textlink){
+  background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important;padding:18px 0 0!important;
+  color:#d8ccff!important;font-weight:600;display:inline-flex!important;align-items:center;gap:6px;width:auto!important;transform:none!important}
+html.sv-public-on #app :is(button.v8-link.v8-link.v8-link,a.v8-link.v8-link.v8-link,.sv-textlink.sv-textlink.sv-textlink)::after{content:"→";transition:transform .25s var(--g-spring)}
+html.sv-public-on #app :is(button.v8-link.v8-link.v8-link,a.v8-link.v8-link.v8-link,.sv-textlink.sv-textlink.sv-textlink):hover{color:#fff!important;background:transparent!important}
+html.sv-public-on #app :is(button.v8-link.v8-link.v8-link,a.v8-link.v8-link.v8-link,.sv-textlink.sv-textlink.sv-textlink):hover::after{transform:translateX(4px)}
+/* Connector line of the steps ("Do lead à usina", "Quatro passos") goes behind the glass items */
+html.sv-public-on #app :is(.v8-journey,.v8-process){position:relative;isolation:isolate}
+html.sv-public-on #app :is(.v8-journey,.v8-process)::before{z-index:-1!important;opacity:.5;background:linear-gradient(90deg,transparent,rgba(196,181,253,.7),transparent)!important}
+html.sv-public-on #app :is(.v8-journey,.v8-process) > *{position:relative;z-index:1}
+html.sv-public-on #app :is(.v8-journey,.v8-process) :is(button,.v8-step-icon,[class*=icon]){background-color:rgba(24,16,44,.72)!important}
+/* FAQ and any summary/question text: white */
+html.sv-public-on #app :is(summary,summary *,details > :first-child){color:#fff!important}
+html.sv-public-on #app summary::marker,html.sv-public-on #app summary svg{color:#c4b5fd!important}
+/* Headings: the original SolarViewer face (Plus Jakarta Sans, already loaded) instead of Outfit */
+html.sv-public-on #app :is(h1,h2,h3),html.sv-public-on #app :is(h1,h2,h3) *{font-family:'SV Jakarta','Plus Jakarta Sans','Outfit',system-ui,sans-serif!important}
+html.sv-public-on #app h1{font-weight:800!important;letter-spacing:-.045em!important;line-height:1.02!important}
+html.sv-public-on #app h2{font-weight:750!important;letter-spacing:-.035em!important}
+
+/* ---------- Dock with sidebar groups + hover panel (fx-dock.js) ---------- */
+.sv-dock button[data-g]{width:44px;opacity:1;background:var(--g-ctrl,rgba(255,255,255,.05));border:1px solid var(--g-border-soft,rgba(255,255,255,.07));margin:0 calc((var(--s) - 1) * 10px);font:inherit;color:inherit}
+.sv-dock :is(a,button)[data-g].on{background:rgba(var(--accent-rgb),.85);color:var(--sv-brand-fill-ink,#fff);border-color:transparent;box-shadow:0 10px 24px -10px rgba(var(--accent-rgb),.9)}
+.sv-dock :is(a,button)[data-g].on::after{content:"";position:absolute;bottom:-7px;left:50%;width:4px;height:4px;border-radius:50%;background:rgb(var(--accent-rgb));transform:translateX(-50%)}
+.sv-dock [aria-expanded=true]{background:var(--g-ctrl-hover,rgba(255,255,255,.12))}
+.sv-dock [aria-expanded=true] .sv-dock-tip{opacity:0!important}
+.sv-dock-pop{position:fixed;z-index:70;min-width:240px;max-width:320px;padding:10px;border-radius:22px;font-family:'Outfit',system-ui,sans-serif;
+  background:var(--g-surface-strong,rgba(14,14,20,.78));border:1px solid var(--g-border,rgba(255,255,255,.12));
+  box-shadow:0 30px 70px -26px rgba(0,0,0,.7),var(--g-highlight,none);-webkit-backdrop-filter:blur(26px) saturate(160%);backdrop-filter:blur(26px) saturate(160%);
+  transform-origin:var(--ax,50%) 100%;animation:sv-pop-up .34s cubic-bezier(.34,1.4,.64,1) both}
+html[data-theme=dark] .sv-dock-pop{color:#eef0f6}
+html[data-theme=light] .sv-dock-pop{color:#1c1a24}
+.sv-dock-pop.out{animation:sv-pop-down .18s ease forwards}
+@keyframes sv-pop-up{from{opacity:0;transform:translateY(10px) scale(.92)}to{opacity:1;transform:none}}
+@keyframes sv-pop-down{to{opacity:0;transform:translateY(8px) scale(.96)}}
+.sv-dock-pop::after{content:"";position:absolute;left:var(--ax,50%);bottom:-7px;width:12px;height:12px;transform:translateX(-50%) rotate(45deg);
+  background:inherit;border-right:1px solid var(--g-border,rgba(255,255,255,.12));border-bottom:1px solid var(--g-border,rgba(255,255,255,.12));-webkit-backdrop-filter:none;backdrop-filter:none}
+.sv-dock-pop h4{margin:4px 10px 8px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;opacity:.6;font-weight:600}
+.sv-dock-pop a{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;color:inherit!important;text-decoration:none;font-size:14px;font-weight:550;
+  animation:sv-pop-item .32s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0) * 28ms);transition:background-color .2s,transform .22s cubic-bezier(.34,1.56,.64,1)}
+@keyframes sv-pop-item{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.sv-dock-pop a:hover{background:var(--g-ctrl-hover,rgba(255,255,255,.1));transform:translateX(3px)}
+.sv-dock-pop a.on{background:rgba(var(--accent-rgb),.18);color:inherit}
+.sv-dock-pop a.on::before{content:"";width:4px;height:18px;border-radius:4px;background:rgb(var(--accent-rgb));margin-right:-6px}
+.sv-dock-pop svg{width:18px;height:18px;flex:none;opacity:.85}
+/* Modal fields (light): lighter than the modal glass but not a white bar */
+html[data-theme=light] body #modal .modal-box{--g-input:rgba(255,255,255,.24);--g-input-hover:rgba(255,255,255,.4)}
+/* Landing step tabs ("Do lead à usina"): rounded cards with room for the icon and the number, not capsules */
+html.sv-public-on #app .v8-journey button{border-radius:24px!important;padding:24px 14px 16px!important;overflow:visible}
+html.sv-public-on #app .v8-journey button.selected{background:rgba(139,92,246,.22)!important;border-color:rgba(196,181,253,.55)!important;box-shadow:0 14px 34px -18px rgba(139,92,246,.9)!important}
+
+/* ---------- Account menu (click on the user): same glass as the Aparência menu ---------- */
+html body #app .layout .sv-account-menu{
+  background:var(--g-surface-strong)!important;background-image:none!important;border:1px solid var(--g-border)!important;border-radius:20px!important;padding:8px!important;
+  box-shadow:0 30px 70px -30px rgba(0,0,0,.7),var(--g-highlight)!important;
+  -webkit-backdrop-filter:blur(26px) saturate(160%)!important;backdrop-filter:blur(26px) saturate(160%)!important;
+  transform-origin:top right;animation:sv-menu-in .32s var(--g-spring) both}
+html body #app .layout .sv-account-menu :is(a,button){border-radius:14px!important;background:transparent!important;border:0!important;
+  transition:background-color .2s,transform .22s var(--g-spring),color .2s!important}
+html body #app .layout .sv-account-menu :is(a,button):hover{background:var(--g-ctrl-hover)!important;transform:translateX(3px)}
+html body #app .layout .sv-account-menu :is(a,button) svg{transition:transform .3s var(--g-spring)}
+html body #app .layout .sv-account-menu :is(a,button):hover svg{transform:scale(1.12) rotate(-6deg)}
+html body #app .layout .sv-account-menu :is(hr,[role=separator]){border-color:var(--g-border-soft)!important;background:var(--g-border-soft)!important}
+html body #app .layout .sv-account-menu :is(a,button):is([data-act=logout],.danger,[class*=logout]):hover{background:rgba(239,68,68,.14)!important}
+/* Fields inside a box that already draws the field: no own background blur (it showed as a lighter strip) */
+html body :is(.layout,#modal) :is(div.search,label.sv434-search,label.ops415-search,span.sv435-period,label.v234-map-search-label,.top-search) :is(input,select,textarea){-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html body :is(.layout,#modal) div.sv434-upload input{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+/* "Do lead à usina": the steps are cards side by side, so the connector line only crossed them. Removed there;
+   "Quatro passos" (no cards) keeps its line. */
+html.sv-public-on #app .v8-journey::before{display:none!important}
