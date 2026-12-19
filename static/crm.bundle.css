@@ -5093,3 +5093,12 @@ html[data-sidebar-theme=dark] body #app .layout #side#side .sv412-energy-copy sm
 @media (min-width:541px) and (max-width:1000px){
   html body #app .layout .topbar .sv-account-trigger{min-height:44px!important}
 }
+
+/* Distinguish the original profile button from its surrounding header in both themes. */
+html body #app .layout .topbar .logged.sv356-user .sv-account-trigger{
+  background:var(--g-ctrl)!important;
+  border:1px solid var(--g-border)!important
+}
+html body #app .layout .topbar .logged.sv356-user .sv-account-trigger:is(:hover,[aria-expanded=true]){
+  border-color:rgba(var(--accent-rgb,150,110,230),.65)!important
+}
