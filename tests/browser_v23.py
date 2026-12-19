@@ -802,6 +802,8 @@ with sync_playwright() as p:
  page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.sv434-dashboard')
  for width in (320,360,390,412,540,541,650,768,900,1000):
   page.set_viewport_size({'width':width,'height':850})
+  # Wait for responsive layout and decoration hooks to settle before measuring.
+  page.wait_for_timeout(250)
   selectors=['.mobile-menu','.top-search','.br-time','.logged.sv356-user']+(['.sv359-mobile-brand'] if width<=540 else [])
   assert page.locator('.topbar .br-flag').count()==0
   for selector in selectors:
