@@ -34,7 +34,7 @@ def mount(page,admin=False):
   binary=mime.startswith('application/pdf')
   return {'status':r.status_code,'body':base64.b64encode(r.content).decode() if binary else r.text,'type':mime,'binary':binary}
  page.expose_function('svTestBridge',bridge)
- page.evaluate("""()=>{const store={};Object.defineProperty(window,'localStorage',{value:{getItem:k=>store[k]??null,setItem:(k,v)=>store[k]=String(v),removeItem:k=>delete store[k]}});const nativeFetch=window.fetch.bind(window);window.fetch=async(path,opts={})=>{if(String(path).startsWith('blob:'))return nativeFetch(path,opts);let body=opts.body||null;if(body instanceof FormData){const entries=[];for(const [key,value] of body.entries()){if(value instanceof File){const bytes=new Uint8Array(await value.arrayBuffer());let binary='';for(const byte of bytes)binary+=String.fromCharCode(byte);entries.push({key,file:true,name:value.name,mime:value.type||'application/octet-stream',data:btoa(binary)})}else entries.push({key,file:false,value})}body={__multipart__:entries}}const r=await window.svTestBridge(String(path),opts.method||'GET',opts.headers||{},body);return new Response(r.binary?Uint8Array.from(atob(r.body),c=>c.charCodeAt(0)):r.body,{status:r.status,headers:{'Content-Type':r.type}})}}""")
+ page.evaluate("""()=>{const store={'sv-motion':'reduced'};Object.defineProperty(window,'localStorage',{value:{getItem:k=>store[k]??null,setItem:(k,v)=>store[k]=String(v),removeItem:k=>delete store[k]}});const nativeFetch=window.fetch.bind(window);window.fetch=async(path,opts={})=>{if(String(path).startsWith('blob:'))return nativeFetch(path,opts);let body=opts.body||null;if(body instanceof FormData){const entries=[];for(const [key,value] of body.entries()){if(value instanceof File){const bytes=new Uint8Array(await value.arrayBuffer());let binary='';for(const byte of bytes)binary+=String.fromCharCode(byte);entries.push({key,file:true,name:value.name,mime:value.type||'application/octet-stream',data:btoa(binary)})}else entries.push({key,file:false,value})}body={__multipart__:entries}}const r=await window.svTestBridge(String(path),opts.method||'GET',opts.headers||{},body);return new Response(r.binary?Uint8Array.from(atob(r.body),c=>c.charCodeAt(0)):r.body,{status:r.status,headers:{'Content-Type':r.type}})}}""")
  if not admin:page.evaluate("location.hash='/entrar'")
  from bs4 import BeautifulSoup
  soup=BeautifulSoup((root/'static'/('admin.html' if admin else 'index.html')).read_text(),'html.parser')
@@ -363,11 +363,11 @@ with sync_playwright() as p:
  page.locator('[data-act=set-sidebar-theme][data-value=dark]').click()
  assert page.locator('html').get_attribute('data-theme')=='dark'
  assert page.locator('html').get_attribute('data-sidebar-theme')=='dark'
- dark_sidebar=page.locator('#side').evaluate("(el)=>getComputedStyle(el).backgroundImage")
+ dark_sidebar=page.locator('#side').evaluate("(el)=>getComputedStyle(el).backgroundColor")
  page.locator('[data-act=set-theme][data-value=light]').click()
  assert page.locator('html').get_attribute('data-theme')=='light'
  assert page.locator('html').get_attribute('data-sidebar-theme')=='dark'
- assert page.locator('#side').evaluate("(el)=>getComputedStyle(el).backgroundImage")==dark_sidebar
+ assert page.locator('#side').evaluate("(el)=>getComputedStyle(el).backgroundColor")==dark_sidebar
  page.evaluate("document.querySelector('#toast').className=''")
  page.locator('[data-act=set-sidebar-theme][data-value=light]').click()
  assert page.locator('[data-act=set-sidebar-theme][data-value=light]').get_attribute('aria-pressed')=='true'
@@ -375,7 +375,7 @@ with sync_playwright() as p:
  assert page.locator('[data-act=set-sidebar-theme].is-active').count()==1
  assert page.locator('#toast.show.bad').count()==0
  assert page.locator('html').get_attribute('data-sidebar-theme')=='light'
- assert page.locator('#side').evaluate("(el)=>getComputedStyle(el).backgroundImage")!=dark_sidebar
+ assert page.locator('#side').evaluate("(el)=>getComputedStyle(el).backgroundColor")!=dark_sidebar
  assert page.locator('#modal [data-act=close]').count()==0
  page.locator('[data-act=set-theme][data-value=dark]').click()
  assert page.locator('html').get_attribute('data-sidebar-theme')=='light'
@@ -384,7 +384,7 @@ with sync_playwright() as p:
  assert page.locator('[data-act=set-sidebar-theme][data-value=light]').get_attribute('aria-pressed')=='false'
  assert page.locator('[data-act=set-sidebar-theme].is-active').count()==1
  assert page.locator('#toast.show.bad').count()==0
- assert page.locator('#side').evaluate("(el)=>getComputedStyle(el).backgroundImage")==dark_sidebar
+ assert page.locator('#side').evaluate("(el)=>getComputedStyle(el).backgroundColor")==dark_sidebar
  assert page.locator('.settings-grid .sv-setting-actions').count()>0
  assert page.locator('.sv-side-art').count()==1
  assert page.locator('#side .sv-product-signature').count()==1
@@ -412,15 +412,18 @@ with sync_playwright() as p:
  old_texture=page.locator('.layout').get_attribute('data-texture')
  page.locator('.layout').evaluate("(el)=>el.dataset.texture='grid'")
  grid_bg=page.locator('#side').evaluate("(el)=>({size:getComputedStyle(el).backgroundSize,repeat:getComputedStyle(el).backgroundRepeat,image:getComputedStyle(el).backgroundImage})")
- assert grid_bg['size']=='22px 22px, 100% 100%',grid_bg
- assert grid_bg['repeat']=='repeat, no-repeat',grid_bg
+ assert grid_bg['size']=='22px 22px',grid_bg
+ assert grid_bg['repeat']=='repeat',grid_bg
  assert 'data:image/svg+xml' in grid_bg['image'],grid_bg
- for texture,size,kind in [('noise','64px 64px','data:image/png'),('dots','12px 12px','data:image/svg+xml'),('lines','12px 12px','data:image/svg+xml')]:
+ for texture,size,kind in [('dots','12px 12px','data:image/svg+xml'),('lines','12px 12px','data:image/svg+xml')]:
   page.locator('.layout').evaluate("(el,value)=>el.dataset.texture=value",texture)
   actual=page.locator('#side').evaluate("(el)=>({size:getComputedStyle(el).backgroundSize,repeat:getComputedStyle(el).backgroundRepeat,image:getComputedStyle(el).backgroundImage})")
-  assert actual['size']==size+', 100% 100%',(texture,actual['size'])
-  assert actual['repeat']=='repeat, no-repeat',(texture,actual['repeat'])
-  assert kind in actual['image'] and 'linear-gradient' in actual['image'],texture
+  assert actual['size']==size,(texture,actual['size'])
+  assert actual['repeat']=='repeat',(texture,actual['repeat'])
+  assert kind in actual['image'] and 'linear-gradient' not in actual['image'],texture
+ for texture in ('noise','none'):
+  page.locator('.layout').evaluate("(el,value)=>el.dataset.texture=value",texture)
+  assert page.locator('#side').evaluate("el=>getComputedStyle(el).backgroundImage")=='none'
  page.locator('.layout').evaluate("(el,value)=>el.dataset.texture=value",old_texture)
  # V400: settings are reached from the account menu, not the sidebar.
  assert page.locator('#side [data-nav=settings]').count()==0
@@ -1033,9 +1036,8 @@ with sync_playwright() as p:
   assert branded.locator('html').get_attribute('data-sidebar-theme')==mode
   assert branded.locator('#toast.show.bad').count()==0
   assert branded.locator('[data-act=set-sidebar-theme].is-active').count()==1
-  assert branded.locator('#side').evaluate("el=>getComputedStyle(el).backgroundRepeat.split(',').at(-1).trim()")=='no-repeat'
-  assert branded.locator('#side').evaluate("el=>getComputedStyle(el).backgroundImage.includes('linear-gradient')")
-  assert branded.locator('#side').evaluate("el=>getComputedStyle(el).backgroundSize.split(',').at(-1).trim()")=='100% 100%'
+  assert branded.locator('#side').evaluate("el=>!getComputedStyle(el).backgroundImage.includes('linear-gradient')")
+  assert branded.locator('#side').evaluate("el=>{const c=getComputedStyle(el),v=document.createElement('i');v.style.backgroundColor=c.getPropertyValue('--g-chrome');el.append(v);const expected=getComputedStyle(v).backgroundColor;v.remove();return c.backgroundColor===expected && c.backdropFilter.includes('blur')}")
   assert branded.locator('.topbar .br-flag').count()==0
   assert branded.locator('.topbar .sv-account-trigger').evaluate("el=>getComputedStyle(el).borderTopColor!==getComputedStyle(el).backgroundColor")
   branded.evaluate("location.hash='/proposals'")

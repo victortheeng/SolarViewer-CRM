@@ -5,7 +5,7 @@
    disintegrates into dust, "Bem-vindo ao CRM" appears and disintegrates too, then the CRM shows.
    Login logic is untouched: the result is read from a clone of the existing /api/auth/login response. */
 (function(){
-  const reduce={get matches(){try{return (localStorage.getItem('sv-motion')|| (matchMedia('(prefers-reduced-motion: reduce)').matches?'reduced':'full'))==='reduced'}catch{return false}}};
+  const reduce={get matches(){try{return localStorage.getItem('sv-motion')==='reduced'}catch{return false}}};
   const silk=()=>window.svSilk||{storm(){},flash(){},hold(){}};
   const fxCanvas=()=>{const c=document.createElement('canvas');c.className='sv-auth-fx';c.width=innerWidth;c.height=innerHeight;document.body.appendChild(c);return c};
   const OUT='cubic-bezier(.16,1,.3,1)';
@@ -60,6 +60,7 @@
     const mask=v=>{live().style.clipPath=`inset(0 0 ${Math.max(0,Math.min(100,100-v))}% 0 round ${rad})`};
     mask(-10);
     (function f(now){
+      if(!card.isConnected&&!document.querySelector('#app .auth-layout .auth-card')){c.remove();return}
       const k=Math.min(1,(now-t0)/D),e=k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2,v=e*100,y=r.top+r.height*Math.min(1,Math.max(0,v/100));
       mask(v);
       if(k<1)for(let i=0;i<5;i++)P.push({x:r.left+Math.random()*r.width,y:y+(Math.random()-.5)*6,vx:(Math.random()-.5)*.6,vy:-(.2+Math.random()*.9),life:0,s:.8+Math.random()*1.8,h:255+Math.random()*50});
@@ -88,6 +89,7 @@
         P.push({x:px,y:py,vx:up?(Math.random()-.5)*2.4:1.2+Math.random()*3.2,vy:-(.6+Math.random()*2.4)*(up?1.5:1),dl:u*.62+Math.random()*.12,s:1+Math.random()*1.6,l:78+Math.random()*18,h:255+Math.random()*45})}
       const t0=performance.now();
       (function f(now){
+        if(!el.isConnected||!c.isConnected){c.remove();return done()}
         const k=(now-t0)/dur;x.clearRect(0,0,c.width,c.height);
         const edge=Math.min(1,k/.78)*100;
         el.style.clipPath=up?`inset(0 0 ${Math.max(0,edge)}% 0)`:`inset(0 0 0 ${Math.max(0,edge)}%)`;
@@ -142,7 +144,7 @@
   }
   function pageGhost(card){
     const layout=card.closest('.auth-layout');if(!layout)return null;const r=layout.getBoundingClientRect();
-    const g=layout.cloneNode(true);g.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));g.inert=true;g.dataset.svGhost='1';g.setAttribute('aria-hidden','true');
+    const g=layout.cloneNode(true);g.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));g.querySelectorAll('input').forEach(n=>{n.value='';n.removeAttribute('value')});g.inert=true;g.dataset.svGhost='1';g.setAttribute('aria-hidden','true');
     g.querySelector('.auth-card')?.style.setProperty('visibility','hidden');
     Object.assign(g.style,{position:'fixed',left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px',margin:'0',zIndex:'84',pointerEvents:'none',overflow:'hidden'});
     document.body.appendChild(g);
@@ -163,34 +165,60 @@
         x.beginPath();x.arc(p.x,p.y,p.s*(1-p.life*.5),0,6.283);x.fill()}
       if(alive||ring<1)requestAnimationFrame(f);else c.remove()})();
   }
-  async function success(card,name){
-    const s=silk();s.hold(true);s.flash(.7);window.svSound?.('enter');
-    let ghost=null;
-    if(card&&!reduce.matches){const r=card.getBoundingClientRect();ghost=card.cloneNode(true);ghost.classList.add('sv-auth-ghost');
-      Object.assign(ghost.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});
-      ghost.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));ghost.removeAttribute('id');ghost.inert=true;
-      /* keep the login styles: same ancestor classes, no box of its own */
-      const layout=card.closest('.auth-layout'),area=card.parentElement;
-      const w1=document.createElement('div');w1.className=layout?layout.className:'auth-layout';w1.style.display='contents';
-      const w2=document.createElement('div');w2.className=area?area.className:'';w2.style.display='contents';
-      w2.appendChild(ghost);w1.appendChild(w2);w1.dataset.svGhost='1';document.body.appendChild(w1)}
-    /* the rest of the sign-in page fades out together with the card */
-    const page=card&&!reduce.matches?pageGhost(card):null;
-    if(ghost){
-      /* the card itself jumps a little and bursts in purple, then breaks up from the bottom */
-      ghost.animate([{transform:'none'},{transform:'translateY(-8px) scale(1.035)',offset:.45},{transform:'translateY(2px) scale(.985)',offset:.75},{transform:'none'}],{duration:460,easing:'cubic-bezier(.34,1.56,.64,1)'});
-      setTimeout(()=>cardBurst(ghost),170);fireworks(ghost);
-      await wait(240);
-      /* the whole page breaks up together with the card, from the bottom to the top */
-      await Promise.all([disintegrate(ghost,620,'up'),page?disintegrate(page,620,'up'):null]);ghost.closest('[data-sv-ghost]')?.remove()}
-    page?.remove();
-    const w=welcome(name);s.flash(.25);
-    /* "Bem-vindo ao CRM" stays longer and then simply fades out */
-    await wait(3200);
-    await new Promise(r=>{const a=w.animate([{opacity:1},{opacity:0}],{duration:700,easing:'ease',fill:'forwards'});a.onfinish=()=>{w.remove();r()}});
-    const cv=document.getElementById('sv-silk');
-    if(cv)await new Promise(r=>{const a=cv.animate([{opacity:1},{opacity:0}],{duration:650,fill:'forwards'});a.onfinish=r});
-    s.hold(false);if(cv)cv.getAnimations().forEach(a=>a.cancel());
+  let activeTransition=null;
+  function beginTransition(){
+    if(activeTransition)return null;
+    const cover=document.createElement('div');cover.id='sv-auth-transition';cover.setAttribute('aria-hidden','true');
+    document.body.appendChild(cover);document.documentElement.classList.add('sv-auth-transitioning');
+    const transition={cover,timer:null};
+    activeTransition=transition;
+    transition.timer=setTimeout(()=>finishTransition(transition),12000);
+    return transition;
+  }
+  function finishTransition(t){
+    if(activeTransition!==t)return;
+    clearTimeout(t.timer);
+    document.querySelectorAll('[data-sv-ghost],.sv-auth-welcome,.sv-auth-fx,.sv-drop,.sv-shine').forEach(n=>n.remove());
+    silk().hold(false);
+    for(const id of ['sv-silk','sv-sky'])document.getElementById(id)?.getAnimations().forEach(a=>a.cancel());
+    document.documentElement.classList.remove('sv-auth-transitioning','sv-auth-reveal');
+    t.cover.remove();activeTransition=null;
+  }
+  const fade=(el,ms)=>{if(!el)return Promise.resolve();const a=el.animate([{opacity:1},{opacity:0}],{duration:ms,easing:'ease',fill:'forwards'});return Promise.race([a.finished.catch(()=>{}),wait(ms+100)])};
+  async function success(card,name,t){
+    const s=silk();let ghost=null,page=null,w=null;
+    try{
+      if(activeTransition!==t)return;
+      s.hold(true);s.flash(.7);window.svSound?.('enter');
+      if(card&&!reduce.matches){
+        const r=card.getBoundingClientRect();ghost=card.cloneNode(true);ghost.classList.add('sv-auth-ghost');
+        Object.assign(ghost.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px',clipPath:'none'});
+        ghost.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));ghost.removeAttribute('id');
+        ghost.querySelectorAll('input[type=password]').forEach(n=>{n.value='';n.removeAttribute('value')});ghost.inert=true;ghost.setAttribute('aria-hidden','true');
+        const layout=card.closest('.auth-layout'),area=card.parentElement;
+        const w1=document.createElement('div');w1.className=layout?layout.className:'auth-layout';w1.style.display='contents';
+        const w2=document.createElement('div');w2.className=area?area.className:'';w2.style.display='contents';
+        w2.appendChild(ghost);w1.appendChild(w2);w1.dataset.svGhost='1';document.body.appendChild(w1);
+        page=pageGhost(card);
+        ghost.animate([{transform:'none'},{transform:'translateY(-8px) scale(1.035)',offset:.45},{transform:'translateY(2px) scale(.985)',offset:.75},{transform:'none'}],{duration:460,easing:'cubic-bezier(.34,1.56,.64,1)'});
+        setTimeout(()=>{if(ghost.isConnected)cardBurst(ghost)},170);fireworks(ghost);
+        await wait(240);
+        if(activeTransition!==t)return;
+        await Promise.race([Promise.all([disintegrate(ghost,620,'up'),page?disintegrate(page,620,'up'):null]),wait(950)]);
+        ghost.closest('[data-sv-ghost]')?.remove();page?.remove();
+      }
+      if(activeTransition!==t)return;
+      if(!reduce.matches){
+        w=welcome(name);s.flash(.25);
+        await wait(3200);
+        await fade(w,700);w.remove();
+      }
+      if(activeTransition!==t)return;
+      // Reveal the app only after the welcome has left. The opaque cover also
+      // prevents a flash on devices without WebGL or when the silk is disabled.
+      document.documentElement.classList.add('sv-auth-reveal');
+      await Promise.all([fade(t.cover,reduce.matches?100:650),fade(document.getElementById('sv-silk'),reduce.matches?100:650),fade(document.getElementById('sv-sky'),reduce.matches?100:650)]);
+    }finally{finishTransition(t)}
   }
   function failure(card){
     silk().storm();
@@ -208,7 +236,7 @@
       const url=typeof input==='string'?input:input.url;
       if(/\/api\/auth\/(login|signup)$/.test(new URL(url,location.href).pathname)&&document.querySelector('#app .auth-layout')){
         const card=document.querySelector('#app .auth-layout .auth-card');
-        if(res.ok){const body=await res.clone().json().catch(()=>({}));success(card,(body.user&&body.user.name)||'')}
+        if(res.ok){const t=beginTransition();if(t){let name='';try{const body=await res.clone().json();name=(body.user&&body.user.name)||''}catch{}success(card,name,t).catch(()=>finishTransition(t))}}
         else failure(card);
       }
     }catch{}

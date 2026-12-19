@@ -43,7 +43,7 @@ void main(){
   const PURPLE=[139/255,92/255,246/255];
   let cv,gl,u={},raf=0,last=0,acc=PURPLE.slice(),isLight=false,running=false,mode='off';
   let mx=.5,my=.5,tx=.5,ty=.5,mStr=0,mStrT=0,pulse=0,tone=0,toneT=0,flash=0,flashT=0,hold=false;
-  const reduce={get matches(){try{return (localStorage.getItem('sv-motion')|| (matchMedia('(prefers-reduced-motion: reduce)').matches?'reduced':'full'))==='reduced'}catch{return false}}};
+  const reduce={get matches(){try{return localStorage.getItem('sv-motion')==='reduced'}catch{return false}}};
   function readAccent(){
     isLight=mode==='crm'&&!hold&&document.documentElement.dataset.theme==='light';
     if(mode!=='crm'||hold){acc=PURPLE.slice();return}
@@ -53,10 +53,10 @@ void main(){
   function setup(){
     cv=document.createElement('canvas');cv.id='sv-silk';cv.setAttribute('aria-hidden','true');
     gl=cv.getContext('webgl',{antialias:false,premultipliedAlpha:false,powerPreference:'low-power'});
-    if(!gl){document.documentElement.classList.add('sv-no-silk');return false}
+    if(!gl){document.documentElement.classList.add('sv-no-silk');cv=null;gl=null;return false}
     const sh=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);return s};
     const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);
-    if(!gl.getProgramParameter(pr,gl.LINK_STATUS)){document.documentElement.classList.add('sv-no-silk');return false}
+    if(!gl.getProgramParameter(pr,gl.LINK_STATUS)){document.documentElement.classList.add('sv-no-silk');cv=null;gl=null;return false}
     gl.useProgram(pr);
     const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
     const loc=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
@@ -85,13 +85,15 @@ void main(){
   function starsOn(on){
     if(on&&!sc){sc=document.createElement('canvas');sc.id='sv-sky';sc.setAttribute('aria-hidden','true');document.body.prepend(sc);sx=sc.getContext('2d');sizeSky();
       for(let i=0;i<70;i++)dust.push({x:Math.random(),y:Math.random(),s:Math.random()*1.4+.4,p:Math.random()*6.28,v:Math.random()*.00015+.00005});
-      if(!reduce.matches)sraf=requestAnimationFrame(sky)}
-    if(!on&&sc){cancelAnimationFrame(sraf);sc.remove();sc=null;sx=null;stars=[];dust=[]}
+    }
+    if(on&&sc&&!reduce.matches&&!document.hidden){if(!sraf)sraf=requestAnimationFrame(sky)}
+    else{cancelAnimationFrame(sraf);sraf=0;stars=[];sparks=[];rings=[];if(sx)sx.clearRect(0,0,sc.width,sc.height)}
+    if(!on&&sc){sc.remove();sc=null;sx=null;dust=[]}
   }
   function sizeSky(){if(!sc)return;sc.width=innerWidth;sc.height=innerHeight}
   addEventListener('resize',sizeSky);
   function sky(now){
-    sraf=requestAnimationFrame(sky);if(!sx)return;sx.clearRect(0,0,sc.width,sc.height);
+    sraf=0;if(!sx||reduce.matches||document.hidden)return;sraf=requestAnimationFrame(sky);sx.clearRect(0,0,sc.width,sc.height);
     for(const d of dust){d.y-=d.v;if(d.y<0)d.y=1;const a=.25+.35*Math.sin(now/700+d.p);sx.fillStyle=`rgba(225,210,255,${a})`;sx.beginPath();sx.arc(d.x*sc.width,d.y*sc.height,d.s,0,6.283);sx.fill()}
     sparks=sparks.filter(k=>k.life<1);
     for(const k of sparks){k.life+=k.dl;k.x+=k.vx;k.y+=k.vy;k.vx*=.955;k.vy=k.vy*.955+.045;k.rot+=k.vr;
@@ -111,9 +113,10 @@ void main(){
       if(e<.25){const b=1-e*4;sx.fillStyle=`rgba(255,255,255,${b})`;sx.beginPath();sx.arc(s.x,s.y,6*b+1,0,6.283);sx.fill()}
     }
   }
-  function shoot(x,y){const a=Math.PI*(.15+Math.random()*.2),d=380+Math.random()*260;stars.push({x,y,dx:Math.cos(a)*d,dy:Math.sin(a)*d,life:0,k:.018+Math.random()*.01})}
+  function shoot(x,y){if(!sc||reduce.matches)return;const a=Math.PI*(.15+Math.random()*.2),d=380+Math.random()*260;stars.push({x,y,dx:Math.cos(a)*d,dy:Math.sin(a)*d,life:0,k:.018+Math.random()*.01})}
   const COLS=['#ffffff','#e9e1ff','#c4b5fd','#a78bfa','#f0abfc'];
   function burst(x,y){
+    if(!sc||reduce.matches)return;
     for(let i=0;i<22;i++){const a=Math.random()*6.283,v=2+Math.random()*5.5;
       sparks.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-1.2,s:3+Math.random()*5,rot:Math.random()*3,vr:(Math.random()-.5)*.3,life:0,dl:.016+Math.random()*.014,c:COLS[i%COLS.length]})}
     rings.push({x,y,life:0});shoot(x,y);setTimeout(()=>shoot(x+(Math.random()-.5)*60,y+(Math.random()-.5)*40),140);
@@ -126,7 +129,7 @@ void main(){
     if((mode!=='auth'&&mode!=='public')||e.button!==0)return;
     if(e.target.closest('a,button,input,select,textarea,label,form,summary,details,.auth-card,.sv-auth-preview,[role=button],.v8-card,.v8-screen,.v8-header,.v8-footer,.sv-demo-layout,.v8-roi-controls,.v8-roi-result,.checkout-pending,.v8-journey > *'))return;
     if(reduce.matches)return;
-    if(!sc)starsOn(true);if(sraf===0||!sraf)sraf=requestAnimationFrame(sky);
+    starsOn(true);
     burst(e.clientX,e.clientY);pulse=Math.min(1.2,pulse+.6);mStrT=1;
   },{passive:true});
 
@@ -144,15 +147,16 @@ void main(){
     mode=crm?'crm':auth?'auth':pub?'public':'off';
     document.documentElement.classList.toggle('sv-auth-on',auth);
     document.documentElement.classList.toggle('sv-public-on',pub);
-    starsOn(auth||pub);
-    if(mode!=='off'&&!cv&&!setup())return;
+    starsOn(auth||pub||hold);
+    if(mode!=='off'&&!cv&&!document.documentElement.classList.contains('sv-no-silk')&&!setup())return;
     if(!cv)return;
     readAccent();
     const show=(mode!=='off'&&!(mode==='crm'&&bgPref()==='plain'))||hold;cv.style.display=show?'block':'none';
-    show&&!document.hidden?start():stop();
+    if(show&&!document.hidden){if(reduce.matches){stop();draw(20000)}else start()}else stop();
   }
   document.addEventListener('visibilitychange',sync);
   addEventListener('sv-bg-change',()=>{stop();sync()});
+  addEventListener('sv-motion-change',()=>{stop();sync()});
   const boot=()=>{new MutationObserver(sync).observe(document.getElementById('app'),{childList:true});sync()};
   document.readyState==='loading'?document.addEventListener('DOMContentLoaded',boot):boot();
 })();

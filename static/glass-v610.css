@@ -127,7 +127,7 @@ html[data-theme=light] .sv-menu{color:#1c1a24}
 /* ---------- 8. Login + public site over purple silk ---------- */
 html:is(.sv-auth-on,.sv-public-on) body{background:#07050f!important}
 html:is(.sv-auth-on,.sv-public-on) body #app{position:relative;z-index:1}
-#sv-sky{position:fixed;inset:0;width:100vw;height:100vh;z-index:0;pointer-events:none}
+#sv-sky{position:fixed;inset:0;width:100vw;height:100vh;z-index:1;pointer-events:none}
 #sv-silk.is-hold{z-index:80}
 .sv-auth-fx{position:fixed;inset:0;z-index:88;pointer-events:none}
 .sv-auth-ghost{position:fixed!important;z-index:86;margin:0!important;pointer-events:none}

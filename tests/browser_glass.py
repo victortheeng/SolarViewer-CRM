@@ -30,10 +30,23 @@ with tempfile.TemporaryDirectory(prefix="sv-glass-") as temp:
         with sync_playwright() as p:
             browser=p.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH") or None,headless=True,args=["--no-sandbox","--disable-dev-shm-usage"])
             page=browser.new_page(viewport={"width":1440,"height":1000},reduced_motion=os.environ.get("GLASS_MOTION","reduce"))
+            full=os.environ.get("GLASS_MOTION","reduce")!="reduce"
+            if not full:
+                page.add_init_script("localStorage.setItem('sv-motion','reduced')")
             errors=[];page.on("pageerror",lambda e:errors.append(str(e)))
             page.route("https://fonts.googleapis.com/**",lambda r:r.abort())
             page.goto(f"http://127.0.0.1:{port}/#/entrar",wait_until="domcontentloaded")
             page.wait_for_selector("#auth-form");page.wait_for_function("!!window.svV700")
+            assert page.evaluate("document.documentElement.classList.contains('sv-motion-reduced')")== (not full)
+            def assert_stars():
+                # Click a real empty part of the page, not a control.
+                page.wait_for_selector("#sv-sky",state="attached")
+                assert page.evaluate("""()=>{const a=document.querySelector('#sv-sky'),b=document.querySelector('#sv-silk');return !b||Number(getComputedStyle(a).zIndex)>Number(getComputedStyle(b).zIndex)}""")
+                point=page.evaluate("""()=>{for(let y=80;y<innerHeight-60;y+=20)for(let x=20;x<innerWidth-20;x+=20){const e=document.elementFromPoint(x,y);if(e&&!e.closest('a,button,input,select,textarea,label,form,summary,details,.auth-card,.sv-auth-preview,[role=button],.v8-card,.v8-screen,.v8-header,.v8-footer,.sv-demo-layout,.v8-roi-controls,.v8-roi-result,.checkout-pending,.v8-journey > *'))return {x,y}}return null}""")
+                assert point, "No empty background available"
+                page.mouse.click(point["x"],point["y"])
+                page.wait_for_function("""p=>{const c=document.querySelector('#sv-sky'),ctx=c.getContext('2d'),d=ctx.getImageData(Math.max(0,p.x-16),Math.max(0,p.y-16),32,32).data;let n=0;for(let i=3;i<d.length;i+=4)if(d[i]>80)n++;return n>35}""",arg=point,timeout=2500)
+            if full:assert_stars()
             page.locator("#auth-form [name=email]").fill("glass@example.com")
             page.locator("#auth-form [name=password]").fill("wrong-password")
             with page.expect_response(lambda r:r.url.endswith("/api/auth/login")) as response:
@@ -45,7 +58,12 @@ with tempfile.TemporaryDirectory(prefix="sv-glass-") as temp:
             with page.expect_response(lambda r:r.url.endswith("/api/auth/login")) as response:
                 page.locator("#auth-form [type=submit]").click()
             assert response.value.ok
+            if full:
+                page.wait_for_selector("#sv-auth-transition",state="attached")
+                page.wait_for_selector(".sv-auth-welcome")
+                assert page.locator(".layout").evaluate("el=>getComputedStyle(el).visibility")=="hidden"
             page.wait_for_selector(".layout .content h1")
+            page.wait_for_selector("#sv-auth-transition",state="detached")
             page.wait_for_selector(".sv-dock")
             page.wait_for_function("!document.querySelector('.sv-auth-welcome,[data-sv-ghost]')")
             assert not page.locator("#sv-tour").count()
@@ -78,6 +96,17 @@ with tempfile.TemporaryDirectory(prefix="sv-glass-") as temp:
                     page.wait_for_selector("#sv-aparencia")
                     for field in ["mode","crmColor","crmSecondaryColor","crmSidebarMode","crmTexture"]:
                         assert page.locator("#sv-crm-brand-form [name="+field+"]").count()
+                    assert page.locator('[data-sv-ap=sounds]').get_attribute('aria-checked')=='true'
+                    assert page.locator('[data-sv-ap=motion]').get_attribute('aria-checked')==str(full).lower()
+                    if full:
+                        page.locator('[data-sv-ap=sounds]').click()
+                        page.wait_for_function("localStorage.getItem('sv-sounds')==='off'")
+                        page.locator('[data-sv-ap=sounds]').click()
+                        page.wait_for_function("localStorage.getItem('sv-sounds')==='on'")
+                        page.locator('[data-sv-ap=motion]').click()
+                        page.wait_for_function("document.documentElement.classList.contains('sv-motion-reduced')")
+                        page.locator('[data-sv-ap=motion]').click()
+                        page.wait_for_function("!document.documentElement.classList.contains('sv-motion-reduced')")
                     initial=page.evaluate("async()=>await (await fetch('/api/v16/brand')).json()")
                     page.locator(".sv-accent-option:has([value='#3b82f6'])").click()
                     assert page.locator("#sv-crm-brand-form [name=crmColor]").input_value()=="#3b82f6"
@@ -92,6 +121,23 @@ with tempfile.TemporaryDirectory(prefix="sv-glass-") as temp:
                 page.locator(".topbar .mobile-menu").click()
                 assert page.locator("#side").evaluate("e=>e.classList.contains('mobile-open')")
                 page.locator("#side .close-mobile").click()
+            if full:
+                page.set_viewport_size({"width":1440,"height":1000})
+                page.locator(".sv-account-trigger").click()
+                page.locator("#sv-account-menu [data-act=logout]").click()
+                page.wait_for_selector(".v8-landing")
+                page.wait_for_function("document.documentElement.classList.contains('sv-public-on')")
+                assert_stars()
+                page.evaluate("location.hash='/entrar'")
+                page.wait_for_selector("#auth-form")
+                assert_stars()
+                page.locator("#auth-form [name=email]").fill("glass@example.com")
+                page.locator("#auth-form [name=password]").fill("S3nhasupersegura2026!")
+                page.locator("#auth-form [type=submit]").click()
+                page.wait_for_selector(".sv-auth-welcome")
+                assert page.locator(".layout").evaluate("el=>getComputedStyle(el).visibility")=="hidden"
+                page.wait_for_selector("#sv-auth-transition",state="detached")
+                page.wait_for_selector(".layout .content h1")
             assert not errors,errors
             browser.close()
         print("Glass CRM: authentication, existing records, routes, appearance, calendar and mobile verified")

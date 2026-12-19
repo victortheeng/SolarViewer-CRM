@@ -7,8 +7,8 @@
 (function(){
   const $=(s,r=document)=>r.querySelector(s);
   const store={get:(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:v}catch{return d}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
-  const motionReduced=()=>store.get('sv-motion',matchMedia('(prefers-reduced-motion: reduce)').matches?'reduced':'full')==='reduced';
-  const applyMotion=()=>document.documentElement.classList.toggle('sv-motion-reduced',motionReduced());
+  const motionReduced=()=>store.get('sv-motion','full')==='reduced';
+  const applyMotion=()=>{document.documentElement.classList.toggle('sv-motion-reduced',motionReduced());dispatchEvent(new Event('sv-motion-change'))};
   applyMotion();
   /* Sidebar fully hidden (desktop); the bottom bar stays as navigation */
   const sideOff=()=>store.get('sv-side','on')==='off';

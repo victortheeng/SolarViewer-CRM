@@ -8,7 +8,7 @@
    - 3D tilt on KPI and kanban cards (V25 / Relay)
    - modal and toast entrances */
 (function(){
-  const reduce={get matches(){try{return (localStorage.getItem('sv-motion')|| (matchMedia('(prefers-reduced-motion: reduce)').matches?'reduced':'full'))==='reduced'}catch{return false}}};
+  const reduce={get matches(){try{return localStorage.getItem('sv-motion')==='reduced'}catch{return false}}};
   const EASE='cubic-bezier(.2,.8,.2,1)',SPRING='cubic-bezier(.34,1.4,.64,1)';
   const app=()=>document.getElementById('app');
   const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];

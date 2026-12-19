@@ -547,7 +547,7 @@ html.sv-contrast[data-theme=light]{--g-border:rgba(20,24,32,.30);--g-border-soft
 html.sv-contrast body #app .layout :is(small,.sub,.fine,.muted,.panel-head p){opacity:1!important}
 
 /* 39. Fundo liso: sem seda */
-html.sv-bg-plain #sv-silk{display:none!important}
+html.sv-bg-plain:has(#app > .layout):not(.sv-auth-transitioning) #sv-silk{display:none!important}
 
 /* 48. Tamanho da letra (área de conteúdo e janelas) */
 html.sv-font-sm body #app .layout .content,html.sv-font-sm #modal .modal-box{zoom:.92}
@@ -914,40 +914,44 @@ html body .layout .content .sv-calendar-panel .v16-heading{color:inherit!importa
 .module-toolbar:has(> label > [data-cf-filter]) > :is(button,.btn){justify-self:start;align-self:end}
 .module-toolbar:has(> label > [data-cf-filter]) > label > div > input:not([type=hidden]){padding-left:14px;min-height:42px}
 
-/* Production compatibility: independent sidebar theme and saved brand textures
-   remain effective underneath the translucent V700 surfaces. */
-html[data-sidebar-theme=dark] body #app .layout #side#side{
-  --g-side-paint:linear-gradient(155deg,rgba(18,19,29,.74),rgba(12,13,21,.62));
-  --g-border:rgba(255,255,255,.15);--g-border-soft:rgba(255,255,255,.10);
-  --g-ctrl:rgba(255,255,255,.04);--g-ctrl-hover:rgba(255,255,255,.12);
-  --g-surface-soft:rgba(255,255,255,.04);
-  background-color:rgba(12,13,21,.40)!important;
+/* The CRM2 glass surface is the default. Keep the separate sidebar theme and
+   saved texture controls without restoring the old opaque brand gradient. */
+html[data-theme=light][data-sidebar-theme=dark] body #app .layout #side#side{
+  --g-chrome:rgba(6,10,14,.20);--g-border:rgba(255,255,255,.10);
+  --g-border-soft:rgba(255,255,255,.06);--g-ctrl:rgba(255,255,255,.045);
+  --g-ctrl-hover:rgba(255,255,255,.11);--g-surface-soft:rgba(255,255,255,.035);
   color:#dce3ed!important;
 }
-html[data-sidebar-theme=dark][data-company-brand=true] body #app .layout #side#side{
-  --g-side-paint:var(--sv-sidebar-gradient,linear-gradient(155deg,#161e29,#10151d));
-}
-html[data-sidebar-theme=light] body #app .layout #side#side{
-  --g-side-paint:linear-gradient(155deg,rgba(255,255,255,.83),rgba(237,240,248,.74));
-  --g-border:rgba(83,97,132,.22);--g-border-soft:rgba(83,97,132,.14);
-  --g-ctrl:rgba(255,255,255,.18);--g-ctrl-hover:rgba(255,255,255,.55);
-  --g-surface-soft:rgba(255,255,255,.25);
-  background-color:rgba(248,250,252,.28)!important;
+html[data-theme=dark][data-sidebar-theme=light] body #app .layout #side#side{
+  --g-chrome:rgba(255,255,255,.24);--g-border:rgba(255,255,255,.70);
+  --g-border-soft:rgba(255,255,255,.42);--g-ctrl:rgba(255,255,255,.26);
+  --g-ctrl-hover:rgba(255,255,255,.55);--g-surface-soft:rgba(255,255,255,.22);
   color:#182334!important;
 }
+html.sv-glass-light[data-theme=light][data-sidebar-theme=dark] body #app .layout #side#side{--g-chrome:rgba(6,10,14,.10)}
+html.sv-glass-light[data-theme=dark][data-sidebar-theme=light] body #app .layout #side#side{--g-chrome:rgba(255,255,255,.14)}
+html:is(.sv-glass-solid,.sv-contrast)[data-theme=light][data-sidebar-theme=dark] body #app .layout #side#side{--g-chrome:rgba(12,16,20,.88)}
+html:is(.sv-glass-solid,.sv-contrast)[data-theme=dark][data-sidebar-theme=light] body #app .layout #side#side{--g-chrome:rgba(255,255,255,.86)}
 html[data-sidebar-theme] body #app .layout[data-texture=grid] #side#side{
   --sv423-side-tile:var(--sv-grid-dark);--sv423-side-size:22px 22px;
 }
 html[data-sidebar-theme=light] body #app .layout[data-texture=grid] #side#side{
   --sv423-side-tile:var(--sv-grid-light,var(--sv-grid-dark));
 }
-html[data-sidebar-theme] body #app .layout[data-texture] #side#side{
-  background-image:var(--sv423-side-tile,none),var(--g-side-paint)!important;
-  background-repeat:repeat,no-repeat!important;
-  background-size:var(--sv423-side-size,auto),100% 100%!important;
+html[data-sidebar-theme] body #app .layout:is([data-texture=grid],[data-texture=dots],[data-texture=lines]) #side#side{
+  background-image:var(--sv423-side-tile,none)!important;
+  background-size:var(--sv423-side-size,auto)!important;background-repeat:repeat!important;
 }
 html[data-sidebar-theme=dark] body #app .layout #side#side :is(.sv-product-name,.v16-navbox>summary,.nav-item:not(.selected),.sv412-energy-copy strong){color:#dce3ed!important}
 html[data-sidebar-theme=dark] body #app .layout #side#side .sv412-energy-copy small{color:#aab6c9!important}
+
+/* Auth layers remain above the CRM until the welcome finishes. */
+#sv-auth-transition{position:fixed;inset:0;z-index:79;background:radial-gradient(ellipse at 35% 30%,#39265b,#140f22 75%);pointer-events:auto}
+html.sv-auth-transitioning #app{pointer-events:none}
+html.sv-auth-transitioning:not(.sv-auth-reveal) #app > .layout{visibility:hidden}
+html.sv-auth-transitioning #sv-sky{z-index:81}
+html:is(.sv-public-on,.sv-auth-on) body #app{position:relative;z-index:2}
+html.sv-bg-plain #sv-silk.is-hold{display:block!important}
 
 /* Keep the existing responsive account and clock controls accessible even when
    the new typography and glass pill sizing increase their intrinsic height. */
