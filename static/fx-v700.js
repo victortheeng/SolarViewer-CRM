@@ -649,6 +649,21 @@
     left.prepend(box);
   }
 
+  /* Compact CRM2 header: the original name, company, role and clock remain
+     available in the account menu, even when their full text is tucked away. */
+  function compactAccount(){
+    const top=$('#app > .layout .topbar'),trigger=top&&$('.sv-account-trigger',top),menu=top&&$('#sv-account-menu',top);
+    if(!trigger||!menu||$('.sv-account-mobile-info',menu))return;
+    const identity=$('.sv-account-identity',trigger),name=identity?.querySelector('b')?.textContent||'',details=identity?.querySelector('small')?.textContent||'';
+    trigger.setAttribute('aria-label',name?'Minha conta: '+name:'Minha conta');
+    const info=document.createElement('div');info.className='sv-account-mobile-info';
+    const title=document.createElement('strong'),sub=document.createElement('span'),time=document.createElement('span');
+    title.textContent=name;sub.textContent=details;
+    const refreshClock=()=>{time.textContent='Brasília · '+($('#br-clock',top)?.textContent||'')};
+    refreshClock();trigger.addEventListener('click',refreshClock);info.append(title,sub,time);menu.prepend(info);
+  }
+  hooks.push(compactAccount);
+
   /* ---------- 44. Saving and saved dot in the top bar (from the API calls that already happen) ---------- */
   let saving=0,saveT=0;
   function saveDot(){

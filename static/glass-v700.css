@@ -247,7 +247,7 @@ html body #app > .startup .sv-startup-logo{max-height:64px;max-width:200px;objec
   html body .layout .content table.sv-cards td[data-label=""]::before{display:none}
   html body .layout .content :has(> table.sv-cards){overflow:visible!important}
 }
-@keyframes sv-sheet-up{from{opacity:0}to{opacity:1}}
+@keyframes sv-sheet-up{from{transform:translateY(100%)}to{transform:none}}
 @keyframes sv-nav-up{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
 
 /* =====================================================================
@@ -380,7 +380,7 @@ html body :is(.layout,#modal) :is(.date-br,.sv-date-br) button{color:rgb(var(--a
   html:not(.sv-modal-center) body #modal .modal-box:has(:is(form.v231-lead-form,.v18-quote-steps)){width:min(760px,60vw)!important;max-width:min(760px,60vw)!important;height:calc(100vh - 24px)!important;max-height:calc(100vh - 24px)!important;
     margin:0!important;overflow-y:auto!important;border-radius:28px!important;animation:sv-side-in .5s cubic-bezier(.2,.8,.2,1)!important}
 }
-@keyframes sv-side-in{from{opacity:0}to{opacity:1}}
+@keyframes sv-side-in{from{transform:translateX(60px);opacity:0}to{transform:none;opacity:1}}
 
 /* =====================================================================
    BLOCO 4: listas, funil e gráficos (itens 6, 7, 21)
@@ -850,8 +850,29 @@ html.sv-dock-on body #sv-demo-badge{bottom:90px}
 .sv-side-scrim{position:fixed;inset:0;z-index:119;background:rgba(8,6,16,.38);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);opacity:0;transition:opacity .25s ease;pointer-events:none}
 .sv-side-scrim.is-on{opacity:1;pointer-events:auto}
 @media (min-width:1001px){.sv-side-scrim{display:none}}
-/* Preserve the production mobile header's responsive layout and clock, company
-   and account information. Glass surfaces and pill controls remain layered above it. */
+/* celular: barra do topo em uma linha só (menu, nome, hora, busca, avisos e conta), sobra mais tela para o conteúdo */
+@media (max-width:600px){
+  html body #app .layout .topbar{display:grid!important;height:auto!important;grid-template-columns:40px minmax(0,1fr) auto auto auto auto!important;grid-template-rows:auto!important;row-gap:0!important;column-gap:4px!important;padding:6px 8px!important;align-items:center!important;min-height:0!important}
+  html body #app .layout .topbar :is(.top-left,.top-right){display:contents!important}
+  html body #app .layout .topbar .mobile-menu{grid-row:1;grid-column:1}
+  html body #app .layout .topbar .sv359-mobile-brand{display:block!important;grid-row:1;grid-column:2;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  html body #app .layout .topbar .br-time{grid-row:1;grid-column:3;justify-self:end;padding:0 4px}
+  html body #app .layout .topbar .br-time small{display:none!important}
+  html body #app .layout .topbar .top-search:not([hidden]){grid-row:1;grid-column:4;width:40px;min-width:40px;height:40px}
+  html body #app .layout .topbar .appearance-top{display:none!important}
+  html body #app .layout .topbar .logged.sv356-user{grid-row:1;grid-column:5/7;display:flex!important;flex-direction:row-reverse!important;align-items:center!important;gap:4px;max-width:none!important;padding:0!important;background:none!important;border:0!important;box-shadow:none!important}
+  html body #app .layout .topbar .sv-account-identity,html body #app .layout .topbar .sv-account-chevron{display:none!important}
+  html body #app .layout .topbar .sv-account-trigger{min-width:40px;min-height:40px!important;padding:0!important;justify-content:center;align-items:center}
+  html body #app .layout .topbar .sv356-pending{font-size:0!important;min-width:40px;min-height:40px;padding:0!important;justify-content:center;gap:0!important}
+  html body #app .layout .topbar .sv356-pending svg{width:18px;height:18px}
+  html body #app .layout .topbar .sv356-pending span{display:none!important}
+  html body #app .layout .topbar .sv-account-menu{min-width:min(240px,calc(100vw - 24px));right:0}
+  html body #app .layout .topbar .sv-account-mobile-info{display:grid;gap:3px;padding:10px 12px;border-bottom:1px solid var(--g-border-soft);overflow-wrap:anywhere}
+  html body #app .layout .topbar .sv-account-mobile-info span{font-size:11px;opacity:.8;white-space:normal;max-width:none;text-align:left}
+}
+@media (max-width:370px){html body #app .layout .topbar .br-time{display:none!important}}
+
+@media (min-width:601px){.sv-account-mobile-info{display:none!important}}
 /* celular: campos com letra de 16px de verdade, para o iPhone não dar zoom sozinho ao tocar num campo */
 @media (max-width:600px){
   html body .layout .content :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),select,textarea){font-size:calc(16px / var(--sv-mz,1))!important}
@@ -953,13 +974,19 @@ html.sv-auth-transitioning #sv-sky{z-index:81}
 html:is(.sv-public-on,.sv-auth-on) body #app{position:relative;z-index:2}
 html.sv-bg-plain #sv-silk.is-hold{display:block!important}
 
-/* Keep the existing responsive account and clock controls accessible even when
-   the new typography and glass pill sizing increase their intrinsic height. */
-@media (max-width:540px){
-  html body #app .layout .topbar{height:auto!important;min-height:0!important;grid-template-rows:minmax(32px,auto) minmax(66px,auto);row-gap:8px;align-items:center}
-  html body #app .layout .topbar .sv-account-trigger{min-height:39px!important}
+/* Mid-width desktop: let the search and tabs shrink instead of pushing
+   the glass header or the proposals toolbar beyond the available column. */
+@media (min-width:1001px) and (max-width:1280px){
+  html body #app > .layout .topbar{min-width:0;max-width:calc(100% - 24px);height:auto;min-height:64px;flex-wrap:wrap}
+  html body #app > .layout .topbar > .top-left{flex:1 1 120px;min-width:0;max-width:100%}
+  html body #app > .layout .topbar > .top-left .top-search{flex:1 1 100px;min-width:0;max-width:100%;width:auto}
+  html body #app > .layout .topbar:has(> .v17-tabs) > .top-right{min-width:0;max-width:100%;flex:0 1 auto;flex-wrap:wrap}
+  html body #app > .layout .topbar > .v17-tabs{flex:1 1 90px;min-width:0;max-width:100%;overflow-x:auto}
+  html body #app .layout[data-page=proposals] .content :is(.page-head,.head-actions,.module-summary-proposals,.v23-cards,.v23-card){min-width:0;max-width:100%}
+  html body #app .layout[data-page=proposals] .content .page-head{flex-wrap:wrap}
+  html body #app .layout[data-page=proposals] .content .head-actions{flex-wrap:wrap}
 }
-@media (min-width:541px) and (max-width:1000px){
+@media (min-width:601px) and (max-width:1000px){
   html body #app .layout .topbar .sv-account-trigger{min-height:44px!important}
 }
 

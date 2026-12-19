@@ -479,7 +479,12 @@ with sync_playwright() as p:
  for width,height in [(1440,900),(1366,768),(1024,768),(768,800),(390,844)]:
   page.set_viewport_size({'width':width,'height':height})
   assert page.locator('.module-summary-proposals .module-stat').count()==4
-  assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+2"),width
+  # Resize observers can update the toolbar on the next frame. Require the
+  # final geometry to fit, with diagnostics if it remains outside the viewport.
+  try:page.wait_for_function("document.documentElement.scrollWidth<=innerWidth+2",timeout=4000)
+  except Exception:
+   print(page.evaluate("""()=>[...document.querySelectorAll('#app *')].filter(e=>e.getBoundingClientRect().right>innerWidth+2).slice(0,15).map(e=>({tag:e.tagName,cls:String(e.className).slice(0,160),right:e.getBoundingClientRect().right}))"""),flush=True)
+   raise
   assert page.locator('.page-head [data-sv407-standalone]').count()==0
   assert page.locator('.page-head [data-sv-service-quote]').is_visible()
  page.locator('.page-head [data-sv-service-quote]').click();page.wait_for_selector('#sv-service-quote');assert page.locator('#sv-service-quote [name=name]').is_visible();assert page.locator('#sv-service-quote [name=phone]').is_visible();page.locator('#sv-service-quote [name=phone]').fill('(81) 99999-9999');assert not page.locator('#sv-service-quote [name=kwp]').count();assert page.locator('[data-sv422-service]').count()==9;page.locator('[data-sv422-service]').first.check();page.locator('[data-sv422-value] [data-qty]').fill('10');page.locator('[data-sv422-value] [data-price]').fill('100');assert '1.000,00' in page.locator('[data-service-quote-total]').inner_text();assert page.locator('.sv424-service-footer button[type=submit]').is_visible();assert page.locator('.sv422-service-modal').evaluate('el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight+1}');page.locator('#modal .modal-head [data-act=close]').click()
@@ -809,21 +814,25 @@ with sync_playwright() as p:
   page.set_viewport_size({'width':width,'height':850})
   # Wait for responsive layout and decoration hooks to settle before measuring.
   page.wait_for_timeout(250)
-  selectors=['.mobile-menu','.top-search','.br-time','.logged.sv356-user']+(['.sv359-mobile-brand'] if width<=540 else [])
+  selectors=['.mobile-menu','.top-search','.logged.sv356-user']+(['.br-time'] if width>370 else [])+(['.sv359-mobile-brand'] if width<=600 else [])
   assert page.locator('.topbar .br-flag').count()==0
   for selector in selectors:
    assert page.locator('.topbar '+selector).is_visible(),(width,selector)
   assert page.locator('.topbar .sv-account-trigger .sv-account-avatar').is_visible(),width
   assert page.locator('.topbar [data-sv-account-toggle]').count()==1,width
-  assert page.locator('.sv-account-trigger').bounding_box()['height']>= (39 if width<=540 else 44),width
+  assert page.locator('.sv-account-trigger').bounding_box()['height']>= (39 if width<=600 else 44),width
   assert page.locator('.topbar .sv-account-trigger').evaluate("e=>parseFloat(getComputedStyle(e).borderTopWidth)>0 && parseFloat(getComputedStyle(e).borderTopLeftRadius)>=20"),width
   page.locator('.sv-account-trigger .sv-account-avatar').click()
   assert page.locator('.sv-account-trigger').get_attribute('aria-expanded')=='true',width
   assert page.locator('#sv-account-menu').is_visible(),width
+  if width<=600:
+   assert page.locator('#sv-account-menu .sv-account-mobile-info').is_visible(),width
+   assert page.locator('#sv-account-menu .sv-account-mobile-info strong').inner_text().strip(),width
+   assert 'Brasília' in page.locator('#sv-account-menu .sv-account-mobile-info').inner_text(),width
   assert page.locator('#sv-account-menu button').first.evaluate("e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}"),width
   page.keyboard.press('Escape')
   assert not page.locator('#sv-account-menu').is_visible(),width
-  assert page.locator('.topbar .logged small').is_visible(),width
+  if width>600:assert page.locator('.topbar .logged small').is_visible(),width
   assert page.locator('.topbar .br-time small').text_content()=='Brasília'
   # At a minute boundary the timer may not have refreshed yet. Require convergence.
   page.wait_for_function("""()=>document.querySelector('#br-clock')?.textContent===new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'}).format(new Date())""",timeout=65000)
@@ -833,6 +842,8 @@ with sync_playwright() as p:
    for j in range(i):
     q=rects[j]
     assert min(r['x']+r['width'],q['x']+q['width'])-max(r['x'],q['x'])<=1 or min(r['y']+r['height'],q['y']+q['height'])-max(r['y'],q['y'])<=1,(width,selectors[i],selectors[j],r,q)
+  if width<=600:
+   assert page.locator('.topbar').bounding_box()['height']<=72,width
   if width in (360,390,412,768):page.screenshot(path=str(root/'test-previews'/('mobile_header_'+str(width)+'.png')),clip={'x':0,'y':0,'width':width,'height':160})
   print('Clock, profile and non-overlapping header controls OK at '+str(width)+'px',flush=True)
  page.set_viewport_size({'width':390,'height':850})
