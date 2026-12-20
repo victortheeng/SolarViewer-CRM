@@ -498,7 +498,8 @@
   const UP=svg('<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>');
   function dropzones(root){
     for(const input of $$('input[type=file]',root)){
-      if(input.dataset.svDrop||input.closest('.sv-dropzone,[hidden]')||input.disabled)continue;input.dataset.svDrop='1';
+      /* V764: arquivo dentro de um botão (ex.: "+ Anexar" das pendências) fica como botão, sem quadro de arrastar dentro */
+      if(input.dataset.svDrop||input.closest('.sv-dropzone,[hidden],label.btn,.btn,.sv274-upload')||input.disabled)continue;input.dataset.svDrop='1';
       const zone=document.createElement('div');zone.className='sv-dropzone';zone.tabIndex=-1;
       const multi=input.multiple,acc=input.getAttribute('accept')||'';
       zone.innerHTML='<span class="sv-dz-ic">'+UP+'</span><span class="sv-dz-main">Arraste '+(multi?'os arquivos':'o arquivo')+' aqui ou <u>clique para escolher</u></span><small class="sv-dz-sub">'+(acc?acc.replace(/image\//g,'').replace(/application\//g,'').replace(/,/g,', ').toUpperCase():'')+'</small>';

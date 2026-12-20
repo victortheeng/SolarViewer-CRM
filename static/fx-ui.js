@@ -14,6 +14,8 @@
   const sideOff=()=>store.get('sv-side','on')==='off';
   const applySide=()=>{document.documentElement.classList.toggle('sv-side-off',sideOff());setTimeout(()=>window.dispatchEvent(new Event('resize')),60)};
   applySide();
+  const applySolid=()=>document.documentElement.classList.toggle('sv-solid',store.get('sv-solid','off')==='on');
+  applySolid();
 
   /* ---------- Collapse via the CRM's own button ---------- */
   let passCollapse=false;
@@ -39,13 +41,14 @@
   function row(key,label,icon,on){return `<button type="button" role="menuitemcheckbox" data-sv-opt="${key}" aria-checked="${on}">${icon}<span>${label}</span><i class="sv-switch"></i></button>`}
   function renderMenu(){
     if(!menu)return;
-    menu.innerHTML='<h4>Aparência</h4>'+row('sidebar','Menu lateral',I.hide,!sideOff())+(sideOff()?'':row('side','Menu lateral recolhido',I.side,isCollapsed()))+row('dock','Barra de atalhos inferior',I.dock,store.get('sv-dock','on')!=='off')+'<hr>'+row('motion','Animações',I.motion,!motionReduced());
+    menu.innerHTML='<h4>Aparência</h4>'+row('sidebar','Menu lateral',I.hide,!sideOff())+(sideOff()?'':row('side','Menu lateral recolhido',I.side,isCollapsed()))+row('dock','Barra de atalhos inferior',I.dock,store.get('sv-dock','on')!=='off')+'<hr>'+row('solid','Caixas lisas (sem vidro)',I.side,store.get('sv-solid','off')==='on')+row('motion','Animações',I.motion,!motionReduced());
   }
   function openMenu(btn){
     closeMenu();menu=document.createElement('div');menu.className='sv-menu';menu.setAttribute('role','menu');document.body.appendChild(menu);renderMenu();
     const r=btn.getBoundingClientRect();menu.style.left=Math.max(8,r.left)+'px';menu.style.top=(r.bottom+10)+'px';btn.setAttribute('aria-expanded','true');
     menu.addEventListener('click',e=>{const o=e.target.closest('[data-sv-opt]');if(!o)return;const k=o.dataset.svOpt;
       if(k==='side')collapse();
+      if(k==='solid'){store.set('sv-solid',store.get('sv-solid','off')==='on'?'off':'on');applySolid()}
       if(k==='sidebar'){store.set('sv-side',sideOff()?'on':'off');if(sideOff()&&store.get('sv-dock','on')==='off'){store.set('sv-dock','on');window.dispatchEvent(new Event('sv-dock-change'))}applySide()}
       if(k==='dock'){store.set('sv-dock',store.get('sv-dock','on')==='off'?'on':'off');if(store.get('sv-dock')==='off'&&sideOff()){store.set('sv-side','on');applySide()}window.dispatchEvent(new Event('sv-dock-change'))}
       if(k==='motion'){store.set('sv-motion',motionReduced()?'full':'reduced');applyMotion()}

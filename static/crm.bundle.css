@@ -5201,3 +5201,31 @@ html body #app .layout[data-density=compact] .content .sv-nova-hero{min-height:0
 html body #app .layout[data-density=compact] .content .sv-nova-hero h2{font-size:clamp(26px,2.6vw,36px)!important;margin:6px 0!important}
 /* Anterior/Próxima só aparece quando existe outra página (Leads, Propostas, Financeiro) */
 html body #app .content .v22-pager:not(:has(button:not([disabled]))){display:none!important}
+/* V764 Pendências / documentação: dados e unidades à esquerda, documentos à direita, sem sobrepor */
+@media (min-width:1000px){
+  html body #modal .sv-contract-columns:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr))!important;align-items:start!important}
+  html body #modal .sv-contract-columns > .sv-contract-person{grid-column:1!important;grid-row:1!important}
+  html body #modal .sv-contract-columns > .sv-contract-units{grid-column:1!important;grid-row:2!important}
+  html body #modal .sv-contract-columns > .sv-contract-docs{grid-column:2!important;grid-row:1 / span 2!important}
+}
+@media (max-width:999px){html body #modal .sv-contract-columns:not([hidden]) > *{grid-column:1 / -1!important;grid-row:auto!important}}
+html body #modal .sv-contract-columns > *{position:relative!important;min-width:0}
+html body #modal .sv274-document{display:flex!important;align-items:center;gap:12px;flex-wrap:wrap}
+html body #modal .sv274-document > :last-child{margin-left:auto}
+html body #modal label.btn.sv274-upload,html body #modal .sv274-upload.btn{position:relative!important;border-radius:999px!important;width:auto!important;height:auto!important;min-height:34px;padding:6px 14px!important;white-space:nowrap}
+html body #modal .sv274-upload input[type=file]{position:absolute!important;width:1px!important;height:1px!important;opacity:0!important;pointer-events:none}
+/* V764 Detalhe da proposta (Resumo financeiro, Equipamentos, Atendimento...): vidro igual ao resto */
+html body #modal .v238-detail :is(.v238-section,.v238-hero,.sv-qfin,.sv-qfin-metric,.sv-qfin-detail,.v238-item){
+  background:var(--g-surface-soft)!important;background-image:none!important;border:1px solid var(--g-border)!important;border-radius:18px!important;box-shadow:var(--g-highlight)!important}
+html body #modal .v238-detail :is(.sv-qfin-metric,.v238-item){background:var(--g-ctrl)!important;border-radius:14px!important}
+html body #modal .v238-detail :is(.v238-section,.sv-qfin)::before,html body #modal .v238-detail :is(.v238-section,.sv-qfin)::after{background-image:none!important;opacity:0!important}
+html body #modal .v238-detail :is(.v238-section,.sv-qfin) > :is(h3,h4){color:inherit!important;letter-spacing:-.01em}
+html body #modal .v238-detail .sv-qfin-detail summary{background:var(--g-ctrl)!important;border-radius:12px!important}
+
+/* V764 Opção "Caixas e formulários: Liso" (Aparência). Troca o vidro por fundo sólido dentro de modais e painéis */
+html.sv-solid body :is(#modal,#app .content) :is(.modal-box,.panel,.v231-form-section,.v238-section,.v238-hero,.sv-qfin,.sv-qfin-metric,.v238-item,details,fieldset,.sv422-section,.sv419-manual,.sv434-power-form,.v16-item,.metric,.module-stat,.kanban-col,.table-wrap,[class*=-card]){
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:var(--sv-solid-bg)!important;background-image:none!important}
+html.sv-solid body #modal .modal-box{background:var(--sv-solid-base)!important}
+html.sv-solid body :is(#modal,#app .content) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:var(--sv-solid-field)!important}
+html.sv-solid[data-theme=dark]{--sv-solid-base:#14141b;--sv-solid-bg:#1b1b24;--sv-solid-field:#22222d}
+html.sv-solid[data-theme=light]{--sv-solid-base:#ffffff;--sv-solid-bg:#f5f5f8;--sv-solid-field:#ffffff}
