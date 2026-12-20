@@ -1,0 +1,31 @@
+# SolarViewer CRM: o que ainda falta (depois da V764)
+
+Repositório oficial: victortheeng/SolarViewer-CRM (main). Último commit desta rodada: V764.
+Regras: não mudar funcionalidade sem o dono pedir; visual em camadas (glass-v760.css entra no pacote via static/css-bundle.txt e scripts/build_css.py); trocar o ?v= de todo JS alterado em static/index.html; sem emojis e sem travessões nas respostas.
+
+## Feito na V760 a V764 (não refazer)
+- Seda a 30 fps com reação ao mouse (fx-silk.js).
+- Troca de página sem aparecer duas vezes; Voltar entra junto com a página (fx-motion.js, fx-ui.js).
+- Modo Compacto valendo no site todo (glass-v760.css).
+- Anterior/Próxima só aparece quando há mais de uma página (Leads, Propostas, Financeiro).
+- Lateral volta com os mesmos grupos abertos depois de recolher e expandir.
+- Cache longo só para crm.bundle.css (versão = hash) e fontes (server.py, 3 linhas de cabeçalho).
+- Confete de novo lead e venda desenhado num canvas só (app.js, função burst).
+- Pendências/documentação: dados e unidades à esquerda, documentos à direita, sem sobrepor; "+ Anexar" volta a ser botão (fx-v700.js dropzones ignora input dentro de .btn/label.btn/.sv274-upload).
+- Detalhe da proposta (Resumo financeiro, Equipamentos, Atendimento etc.) em vidro.
+- Opção "Caixas lisas (sem vidro)" no menu Aparência (classe html.sv-solid, localStorage sv-solid).
+- Removido o botão "Registrar aprovação" do detalhe da proposta.
+- "Observações para o vendedor" virou "Detalhes do pagamento" na análise de financiamento.
+
+## Falta fazer
+1. **Conferir a tela de pendências com dados reais** (proposta vendida > pendências), no computador e no celular. A correção foi feita pelo CSS sem conseguir abrir essa tela com dados aqui.
+2. **Varredura de telas "jogadas"** como era a de pendências: abrir todos os modais e etapas (financiamento, análise de financiamento, documentação etapas 1 a 3, contrato, instalação, pós-venda, ordens de serviço) e procurar seções sobrepostas, botões gigantes e quadros de arrastar arquivo dentro de botões. Regras antigas com `:last-of-type{grid-column:1/-1}` costumam causar sobreposição.
+3. **Efeito de conquista travado**: se continuar travado depois da publicação da V763/V764, descobrir qual efeito é (o confete de lead/venda já foi trocado por canvas). Procurar outras animações com muitos elementos se mexendo por cima do vidro e passar para canvas ou pausar o desfoque durante o efeito.
+4. **Lentidão** (precisa mexer no servidor, só com autorização do dono):
+   - Localização demorando depois de digitar a cidade: o servidor consulta o IBGE a cada busca (`/api/proposal-grid/city-search` e `city-state`). Guardar em cache as cidades já consultadas e diminuir o tempo de espera do campo.
+   - Abrir proposta e lead e buscar kits demorando: medir as chamadas de API no navegador (aba Rede) e ver quais respostas são lentas ou grandes; avaliar cache e índices no banco.
+5. **Opção "Caixas lisas" também em Configurações > Identidade do CRM**, na seção Aparência (fx-v700.js, função renderAp), além do menu do topo.
+6. Lugares que ainda estão no modelo antigo: com "Caixas lisas" desligado, procurar fundos pretos sólidos com textura dentro de modais e painéis e passar para o vidro (`var(--g-surface-soft)`, borda `var(--g-border)`).
+
+## Publicação
+O projeto não tem publicação automática configurada no repositório (só Dockerfile). Depois do push, é preciso publicar de novo no painel da hospedagem. Para conferir: no site, Ctrl+U e procurar `fx-v700.js?v=764`.
