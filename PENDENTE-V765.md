@@ -24,10 +24,11 @@ Regras: não mudar funcionalidade sem o dono pedir; visual em camadas (glass-v76
 ## Falta fazer
 1. **Conferir a tela de pendências com dados reais** (proposta vendida > pendências), no computador e no celular. A correção foi feita pelo CSS sem conseguir abrir essa tela com dados aqui.
 2. **Varredura de telas "jogadas"** como era a de pendências: abrir todos os modais e etapas (financiamento, análise de financiamento, documentação etapas 1 a 3, contrato, instalação, pós-venda, ordens de serviço) e procurar seções sobrepostas, botões gigantes e quadros de arrastar arquivo dentro de botões. Regras antigas com `:last-of-type{grid-column:1/-1}` costumam causar sobreposição.
-3. **Efeito de conquista travado**: se continuar travado depois da publicação da V763/V764, descobrir qual efeito é (o confete de lead/venda já foi trocado por canvas). Procurar outras animações com muitos elementos se mexendo por cima do vidro e passar para canvas ou pausar o desfoque durante o efeito.
+3. **Efeito de conquista travado**: é o confete de lead/venda (svCelebrate > burst), já trocado por canvas na V763. Se continuar travado depois da publicação, descobrir qual efeito é (o confete de lead/venda já foi trocado por canvas). Procurar outras animações com muitos elementos se mexendo por cima do vidro e passar para canvas ou pausar o desfoque durante o efeito.
 4. **Lentidão** (precisa mexer no servidor, só com autorização do dono):
    - Localização: a lista de cidades já fica pronta ao ligar (V765). Se ainda demorar, o tempo vem da consulta da distribuidora na ANEEL por cidade (regional_grid.distributor_candidates, cache de 1 dia); dá para pré-carregar as cidades mais usadas.
-   - Abrir proposta e lead e buscar kits demorando: medir as chamadas de API no navegador (aba Rede) e ver quais respostas são lentas ou grandes; avaliar cache e índices no banco.
+   - Buscar kits: os kits vêm da API da Fortlev, por fora (fortlev_catalog.py). O servidor já guarda as respostas por 5 a 60 minutos, então a demora é a própria Fortlev na primeira busca. Ideia: começar a buscar os candidatos em segundo plano assim que a etapa 1 da Nova proposta tiver potência, fase, tensão e cidade preenchidas, antes de o usuário clicar em avançar. Isso mexe no fluxo, então precisa de autorização do dono.
+   - Abrir proposta e lead demorando: medir no navegador do site publicado (F12 > Rede) quais chamadas /api demoram; não dá para medir com a base de teste vazia.
 6. Lugares que ainda estão no modelo antigo: com "Caixas lisas" desligado, procurar fundos pretos sólidos com textura dentro de modais e painéis e passar para o vidro (`var(--g-surface-soft)`, borda `var(--g-border)`).
 
 ## Publicação
