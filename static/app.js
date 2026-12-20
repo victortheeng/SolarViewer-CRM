@@ -172,41 +172,48 @@ const svCelebrate=(()=>{
     try{optedIn=localStorage.getItem('sv-confetti-motion')==='on'}catch{}
     const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches&&!preview&&!optedIn;
     layer?.remove();
-    const el=document.createElement('div');
+    // V763: one canvas instead of one element per piece, so the glass blur behind is not recomposited every frame.
+    const el=document.createElement('canvas');
     layer=el;
     el.setAttribute('aria-hidden','true');
-    el.style.cssText='position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;z-index:2147483647!important;pointer-events:none!important;overflow:hidden!important;display:block!important;background:transparent!important;';
+    el.style.cssText='position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;z-index:2147483647!important;pointer-events:none!important;display:block!important;background:transparent!important;';
+    const w=innerWidth,h=innerHeight,dpr=Math.min(2,devicePixelRatio||1);
+    el.width=Math.round(w*dpr);el.height=Math.round(h*dpr);
     document.body.appendChild(el);
+    const ctx=el.getContext('2d');if(!ctx){el.remove();layer=null;return}
+    ctx.setTransform(dpr,0,0,dpr,0,0);
     const colors=['#ec2870','#ffb000','#069ce9','#7544e3','#10b981','#f97316','#efd328','#2465e9'];
-    const w=innerWidth,h=innerHeight,scale=Math.max(.65,Math.min(1.35,h/720));
+    const scale=Math.max(.65,Math.min(1.35,h/720));
     const random=(min,max)=>min+Math.random()*(max-min);
     const pieces=[];
     for(let i=0;i<(reduced?36:sale?128:90);i++){
       const left=i%2===0, angle=left?random(-1.35,-.40):random(-2.74,-1.79);
       const speed=random(620,1120)*scale;
-      const p=document.createElement('span');
-      p.style.cssText='position:absolute!important;display:block!important;left:0;top:0;width:'+random(6,12)+'px;height:'+random(8,19)+'px;background:'+colors[i%colors.length]+'!important;border-radius:'+(i%7===0?'50%':'1px')+';pointer-events:none!important;will-change:transform,opacity;';
-      el.appendChild(p);
-      pieces.push({el:p,x:w*(left?.12:.88),y:h*.80,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,rotation:random(0,360),spin:random(-500,500),phase:random(0,6.28)});
+      pieces.push({w:random(6,12),h:random(8,19),c:colors[i%colors.length],round:i%7===0,x:w*(left?.12:.88),y:h*.80,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,rotation:random(0,360),spin:random(-500,500),phase:random(0,6.28)});
     }
     const finish=()=>{el.remove();if(layer===el)layer=null};
+    const piece=(p,x,y,rot,sx,alpha)=>{
+      ctx.save();ctx.globalAlpha=alpha;ctx.translate(x,y);ctx.rotate(rot*Math.PI/180);ctx.scale(sx,1);ctx.fillStyle=p.c;
+      if(p.round){ctx.beginPath();ctx.ellipse(0,0,p.w/2,p.h/2,0,0,6.2832);ctx.fill()}else ctx.fillRect(-p.w/2,-p.h/2,p.w,p.h);
+      ctx.restore();
+    };
     if(reduced){
       // Static confetti for people who prefer reduced movement.
-      pieces.forEach((p,i)=>{p.el.style.transform='translate('+random(w*.08,w*.92)+'px,'+random(h*.08,h*.45)+'px) rotate('+p.rotation+'deg)';});
+      pieces.forEach(p=>piece(p,random(w*.08,w*.92),random(h*.08,h*.45),p.rotation,1,1));
       setTimeout(finish,850);return;
     }
     const begun=performance.now(),duration=2.4;
     setTimeout(finish,2700);
     function draw(now){
       if(layer!==el||!el.isConnected)return;
-      const t=(now-begun)/1000;
+      const t=Math.max(0,(now-begun)/1000);
       if(t>=duration||document.hidden){finish();return}
-      const drag=(1-Math.exp(-.75*t))/.75;
+      const drag=(1-Math.exp(-.75*t))/.75,alpha=Math.min(1,Math.max(0,(duration-t)/.45));
+      ctx.clearRect(0,0,w,h);
       for(const p of pieces){
         const x=p.x+p.vx*drag+Math.sin(t*5+p.phase)*16*t;
         const y=p.y+p.vy*drag+225*scale*t*t;
-        p.el.style.transform='translate3d('+x+'px,'+y+'px,0) rotate('+(p.rotation+p.spin*t)+'deg) scaleX('+(Math.cos(t*7+p.phase)*.75+.25)+')';
-        p.el.style.opacity=String(Math.min(1,Math.max(0,(duration-t)/.45)));
+        piece(p,x,y,p.rotation+p.spin*t,Math.cos(t*7+p.phase)*.75+.25,alpha);
       }
       requestAnimationFrame(draw);
     }
