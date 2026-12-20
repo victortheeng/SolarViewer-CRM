@@ -91,7 +91,12 @@ def grid_reference(city,uf,agents,verified=True):
             recommended=STANDARD;standard_source=DF_SOURCE
         if recommended:network='220/380 V (fase-neutro / fase-fase)'
     return {'city':city,'uf':uf,'verifiedMunicipality':verified,'distributors':agents,'recommended':list(recommended),'options':list(PHASES),'network':network,'distributorSource':source,'standardSource':standard_source,'notice':'Confirme a fase e a tensão no imóvel ou na conta de energia. Referência regional não garante a ligação existente.'}
+def _prewarm():
+    # Baixa a lista nacional de cidades logo que o servidor liga, para a primeira busca não esperar o IBGE.
+    try:national_municipalities()
+    except Exception:pass
 def install(app,g):
+    threading.Thread(target=_prewarm,daemon=True).start()
     def auth(c):g['req_role'](c[1],{'owner','admin','manager','seller'})
     def valid_uf(uf):
         uf=uf.upper()

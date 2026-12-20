@@ -841,6 +841,7 @@
       row('Densidade','Espaço entre linhas e cartões.','<div class="sv-ap-chips"><button type="button" class="sv-ap-chip" data-sv-ap="density" data-v="comfortable" aria-checked="'+(dens!=='compact')+'">Confortável</button><button type="button" class="sv-ap-chip" data-sv-ap="density" data-v="compact" aria-checked="'+(dens==='compact')+'">Compacto</button></div>')+
       '<div class="sv-ap-switches">'+
       sw('contrast',pref('contrast','off')==='on','Alto contraste','Vidro mais sólido e textos mais fortes.')+
+      sw('solid',store.get('sv-solid','off')==='on','Caixas lisas (sem vidro)','Modais, formulários e painéis com fundo sólido.')+
       sw('sidebar',store.get('sv-side','on')!=='off','Menu lateral','')+
       sw('dock',store.get('sv-dock','on')!=='off','Barra de atalhos inferior','')+
       sw('motion',store.get('sv-motion','full')!=='reduced','Animações','')+
@@ -864,6 +865,7 @@
     else if(k==='accent'){store.set(AP.accent,v||null);applyAccent()}
     else if(['glass','bg','font','modal'].includes(k)){store.set(AP[k],(k==='glass'&&v==='normal')||(k==='bg'&&v==='silk')||(k==='font'&&v==='md')||(k==='modal'&&v==='side')?null:v);applyPrefs()}
     else if(k==='density'){if(($('#app .layout')?.dataset.density||'comfortable')!==v)v17Click('density',v);renderAp();return}
+    else if(k==='solid'){const on=store.get('sv-solid','off')!=='on';store.set('sv-solid',on?'on':'off');H.classList.toggle('sv-solid',on)}
     else if(k==='contrast'){store.set(AP.contrast,pref('contrast','off')==='on'?null:'on');applyPrefs()}
     else if(k==='sounds'){const on=pref('sounds','on')==='off';store.set(AP.sounds,on?'on':'off');if(on)tone([660,990],.12,.03)}
     else if(k==='motion'){const red=store.get('sv-motion','full')!=='reduced';store.set('sv-motion',red?'reduced':'full');H.classList.toggle('sv-motion-reduced',red);dispatchEvent(new Event('sv-motion-change'))}
