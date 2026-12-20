@@ -5229,3 +5229,15 @@ html.sv-solid body #modal .modal-box{background:var(--sv-solid-base)!important}
 html.sv-solid body :is(#modal,#app .content) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:var(--sv-solid-field)!important}
 html.sv-solid[data-theme=dark]{--sv-solid-base:#14141b;--sv-solid-bg:#1b1b24;--sv-solid-field:#22222d}
 html.sv-solid[data-theme=light]{--sv-solid-base:#ffffff;--sv-solid-bg:#f5f5f8;--sv-solid-field:#ffffff}
+/* V767 Campos com nome flutuante: campo na base da caixinha (alinha com os vizinhos) e nome centralizado no campo */
+html body :is(#modal,.layout .content) label.sv-fl{display:flex!important;flex-direction:column!important;justify-content:flex-end!important}
+html body :is(#modal,.layout .content) label.sv-fl:not(.sv-fl-up) > .sv-fl-text{top:var(--sv-fl-y,50%)!important;transform:translateY(-50%)!important;line-height:1.2!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:calc(100% - 28px)}
+html body :is(#modal,.layout .content) label.sv-fl.sv-fl-up > .sv-fl-text{top:var(--sv-fl-y0,0px)!important}
+html body :is(#modal,.layout .content) label.sv-fl > :is(input,select){width:100%}
+
+/* V767 Anel de validade da proposta (dias restantes): número legível */
+html body .v236-valid-ring::before{background:var(--sv-solid-base,rgb(18,18,24))!important}
+html[data-theme=light] body .v236-valid-ring::before{background:#fff!important}
+html body .v236-valid-ring b{color:var(--sv-text,#f3f4f8)!important;font-weight:800!important;font-size:19px!important;line-height:1!important;text-shadow:none!important}
+html[data-theme=light] body .v236-valid-ring b{color:#14121c!important}
+html body .v236-valid-ring small{color:inherit!important;opacity:.75;font-weight:600!important;line-height:1.1!important}

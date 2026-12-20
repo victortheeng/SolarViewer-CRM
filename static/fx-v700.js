@@ -471,6 +471,8 @@
   function flState(label){
     const f=label.querySelector('input,select,textarea');if(!f)return;
     const up=label.classList.contains('sv-fl-fixed')||document.activeElement===f||String(f.value||'')!=='';
+    /* V767: nome do campo centralizado no próprio campo, mesmo quando a caixinha estica por causa do vizinho */
+    if(f.offsetHeight){label.style.setProperty('--sv-fl-y0',f.offsetTop+'px');label.style.setProperty('--sv-fl-y',(f.tagName==='TEXTAREA'?f.offsetTop+22:f.offsetTop+f.offsetHeight/2)+'px')}
     label.classList.toggle('sv-fl-up',up);
   }
   for(const ev of ['focusin','focusout','input','change'])document.addEventListener(ev,e=>{const l=e.target.closest&&e.target.closest('label.sv-fl');if(l)setTimeout(()=>flState(l),0)},true);
