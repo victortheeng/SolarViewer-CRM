@@ -1,0 +1,17 @@
+/* V760: modo compacto valendo no site todo (Aparência > Densidade > Compacto). Só espaçamentos. */
+html body #app .layout[data-density=compact] .content{--sv-gap:10px}
+html body #app .layout[data-density=compact] .content :is(.panel,.table-wrap,.metric,.module-stat,.ops-card,.v16-card,.card,.kanban-col,.v18-quick){padding:12px 14px!important;min-height:0!important}
+html body #app .layout[data-density=compact] .content .panel.pad{padding:12px 14px!important}
+html body #app .layout[data-density=compact] .content :is(.dashboard-grid,.metric-grid,.settings-grid,.module-stats,.kanban,.kanban-board,.ops-grid,.v16-grid,[class*=-grid]){gap:10px!important}
+html body #app .layout[data-density=compact] .content > * + *{margin-top:10px}
+html body #app .layout[data-density=compact] .content :is(.data-table,table) :is(td,th){padding-top:6px!important;padding-bottom:6px!important}
+html body #app .layout[data-density=compact] .content :is(.kanban-cards > *,.list-row,.compact-row,.v23-row,li.item){padding-top:8px!important;padding-bottom:8px!important;margin-bottom:6px!important}
+html body #app .layout[data-density=compact] .content .page-head{margin-bottom:10px!important;padding-bottom:0!important}
+html body #app .layout[data-density=compact] .content .page-head h1{font-size:clamp(22px,2vw,28px)!important}
+html body #app .layout[data-density=compact] .content :is(.metric,.module-stat) :is(strong,b,big){font-size:22px!important}
+html body #app .layout[data-density=compact] .content :is(.btn,.iconbtn){min-height:34px!important;padding-top:6px!important;padding-bottom:6px!important}
+html body #app .layout[data-density=compact] .content :is(input:not([type=checkbox]):not([type=radio]),select){min-height:36px!important;padding-top:6px!important;padding-bottom:6px!important}
+html body #app .layout[data-density=compact] #side :is(a,summary){min-height:36px!important;padding-top:6px!important;padding-bottom:6px!important}
+html body #app .layout[data-density=compact] .topbar{min-height:56px!important;padding-top:6px!important;padding-bottom:6px!important}
+html body #app .layout[data-density=compact] .content .sv-nova-hero{min-height:0!important;padding:18px 22px!important}
+html body #app .layout[data-density=compact] .content .sv-nova-hero h2{font-size:clamp(26px,2.6vw,36px)!important;margin:6px 0!important}

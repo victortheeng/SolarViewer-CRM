@@ -128,6 +128,6 @@
   addEventListener('hashchange',()=>{cur=null;spot.classList.remove('on');glow.classList.remove('on')});
 
   let raf=0;const later=()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{decorate();backButton();checkSpot();if(menu&&!$('.topbar .v17-collapse'))closeMenu()})};
-  const boot=()=>{new MutationObserver(later).observe(document.getElementById('app'),{childList:true,subtree:true});later()};
+  const boot=()=>{new MutationObserver(()=>{backButton();later()}).observe(document.getElementById('app'),{childList:true,subtree:true});later()};
   document.readyState==='loading'?document.addEventListener('DOMContentLoaded',boot):boot();
 })();

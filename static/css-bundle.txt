@@ -38,3 +38,4 @@ glass-v610.css
 glass-v620.css
 glass-v630.css
 glass-v700.css
+glass-v760.css

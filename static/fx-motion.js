@@ -46,19 +46,19 @@
   const CARD_SEL=':is(.panel,.metric,.module-stat,.kanban-col,.ops-card,.v16-card,.v18-quick,.table-wrap,.sv-nova-hero,.card)';
   let io=null;
   function reveal(el,delay){
-    el.animate([{opacity:.78},{opacity:1}],{duration:140,delay:Math.min(delay,35),easing:EASE});
+    el.animate([{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:280,delay:Math.min(delay,180),easing:EASE,fill:'backwards'});
   }
   function pageIn(){
     const content=$('#app .layout .content');if(!content)return;
     const head=$$(':scope > :not(script)',content).slice(0,1);
-    head.forEach(el=>el.animate([{opacity:.85},{opacity:1}],{duration:120,easing:EASE}));
+    head.forEach(el=>el.animate([{opacity:0},{opacity:1}],{duration:200,easing:EASE,fill:'backwards'}));
     const cards=$$(CARD_SEL,content).filter(el=>!el.parentElement.closest(CARD_SEL));
     if(io)io.disconnect();
     io=new IntersectionObserver(entries=>{for(const e of entries){if(e.isIntersecting){io.unobserve(e.target);e.target.classList.remove('sv-pre-reveal');reveal(e.target,0)}}},{rootMargin:'0px 0px -6% 0px'});
     let i=0;const vh=innerHeight;
     for(const el of cards){
       const r=el.getBoundingClientRect();
-      if(r.top<vh){reveal(el,60+Math.min(i++,12)*45)}
+      if(r.top<vh){reveal(el,20+Math.min(i++,8)*22)}
       else{io.observe(el)}
     }
   }
@@ -113,7 +113,8 @@
     if(reduce.matches){rememberPills();return}
     if(location.hash!==lastHash){lastHash=location.hash;slidePills();pending=performance.now()}
     const content=$('#app .layout .content');
-    if(pending&&content&&(content!==lastContent||$(CARD_SEL,content))&&$(CARD_SEL,content)){
+    const loading=content&&$('.sv-skel,.sv-skel-page,.sv-skel-line,.loading',content);
+    if(pending&&content&&!loading&&$(CARD_SEL,content)){
       pending=0;lastContent=content;pageIn();countUp(content);
     }else if(pending&&performance.now()-pending>3000)pending=0;
     rememberPills();

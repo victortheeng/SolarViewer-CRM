@@ -74,7 +74,6 @@ void main(){
     if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;gl.viewport(0,0,w,h);readAccent();draw(last||performance.now())}}
   function draw(ms){
     if(!cv||!gl||gl.isContextLost())return;
-    if(mode==='crm'&&!hold){mx=my=tx=ty=.5;mStr=mStrT=pulse=tone=toneT=flash=flashT=0;}
     mx+=(tx-mx)*.06;my+=(ty-my)*.06;mStr+=(mStrT-mStr)*.05;mStrT*=.985;
     pulse*=.965;tone+=(toneT-tone)*.08;flash+=(flashT-flash)*.08;
     gl.uniform2f(u.r,cv.width,cv.height);gl.uniform1f(u.t,ms/1000);
@@ -85,7 +84,7 @@ void main(){
   function loop(ms){raf=requestAnimationFrame(loop);
     // The modal keeps a stable, already-rendered backdrop; no repaint behind a form.
     if(mode==='crm'&&!hold&&document.querySelector('#modal .modal-box'))return;
-    if(ms-last<(mode==='crm'&&!hold?100:innerWidth<=900?50:33))return;last=ms;draw(ms)}
+    if(ms-last<(innerWidth<=900?40:33))return;last=ms;draw(ms)}
   /* V700 item 39: fundo seda animada, seda parada ou liso (só dentro do CRM) */
   const bgPref=()=>{try{return localStorage.getItem('sv-bg')||'silk'}catch{return 'silk'}};
   function start(){if(running||!gl||gl.isContextLost())return;if(reduce.matches||(mode==='crm'&&!hold&&bgPref()==='still')){draw(20000);return}running=true;draw(last||performance.now());raf=requestAnimationFrame(loop)}
@@ -134,8 +133,8 @@ void main(){
   }
 
   /* ---------- Input ---------- */
-  addEventListener('pointermove',e=>{if(mode!=='auth'&&mode!=='public')return;tx=e.clientX/innerWidth;ty=e.clientY/innerHeight;mStrT=Math.min(1,mStrT+Math.hypot(e.movementX||0,e.movementY||0)/80)},{passive:true});
-  addEventListener('keydown',()=>{if(mode!=='auth'&&mode!=='public')return;pulse=Math.min(1.2,pulse+.45)},{passive:true});
+  addEventListener('pointermove',e=>{if(mode==='off')return;tx=e.clientX/innerWidth;ty=e.clientY/innerHeight;mStrT=Math.min(1,mStrT+Math.hypot(e.movementX||0,e.movementY||0)/80)},{passive:true});
+  addEventListener('keydown',()=>{if(mode==='off')return;pulse=Math.min(1.2,pulse+.45)},{passive:true});
   addEventListener('pointerdown',e=>{
     if((mode!=='auth'&&mode!=='public')||e.button!==0)return;
     if(e.target.closest('a,button,input,select,textarea,label,form,summary,details,.auth-card,.sv-auth-preview,[role=button],.v8-card,.v8-screen,.v8-header,.v8-footer,.sv-demo-layout,.v8-roi-controls,.v8-roi-result,.checkout-pending,.v8-journey > *'))return;
