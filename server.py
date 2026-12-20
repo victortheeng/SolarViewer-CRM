@@ -1417,6 +1417,9 @@ async def security_headers(request:Request,call_next):
     if COOKIE_SECURE:response.headers['Strict-Transport-Security']='max-age=31536000'
     if request.url.path.startswith('/api/') or response.headers.get('content-type','').startswith('text/html'):
         response.headers['Cache-Control']='no-store, max-age=0'
+    elif response.status_code==200 and (request.url.path=='/static/crm.bundle.css' and request.query_params.get('v') or request.url.path.startswith('/static/fonts/')):
+        # pacote de estilos (versão = hash do conteúdo, muda sozinha) e fontes: o navegador guarda sem perguntar de novo
+        response.headers['Cache-Control']='public, max-age=31536000, immutable'
     elif request.url.path in ('/static/app.js','/static/v23.css','/static/proposal-frame-277.css','/static/dashboard-v354.css'):
         response.headers['Cache-Control']='no-cache, must-revalidate'
     elif request.url.path.startswith('/static/') and response.status_code in (200, 304):

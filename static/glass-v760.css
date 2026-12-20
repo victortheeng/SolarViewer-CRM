@@ -15,3 +15,5 @@ html body #app .layout[data-density=compact] #side :is(a,summary){min-height:36p
 html body #app .layout[data-density=compact] .topbar{min-height:56px!important;padding-top:6px!important;padding-bottom:6px!important}
 html body #app .layout[data-density=compact] .content .sv-nova-hero{min-height:0!important;padding:18px 22px!important}
 html body #app .layout[data-density=compact] .content .sv-nova-hero h2{font-size:clamp(26px,2.6vw,36px)!important;margin:6px 0!important}
+/* Anterior/Próxima só aparece quando existe outra página (Leads, Propostas, Financeiro) */
+html body #app .content .v22-pager:not(:has(button:not([disabled]))){display:none!important}
