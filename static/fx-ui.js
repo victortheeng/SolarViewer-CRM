@@ -17,7 +17,15 @@
 
   /* ---------- Collapse via the CRM's own button ---------- */
   let passCollapse=false;
-  function collapse(){const b=$('[data-v17=collapse]');if(!b)return;passCollapse=true;b.click();passCollapse=false;setTimeout(()=>window.dispatchEvent(new Event('resize')),50)}
+  /* Grupos abertos antes de recolher: o CRM abre todos no modo recolhido; ao expandir, voltam como estavam */
+  const groupsKey='sv-side-groups';
+  const groupName=d=>(d.querySelector('summary')?.textContent||'').trim();
+  function saveGroups(){try{sessionStorage.setItem(groupsKey,JSON.stringify([...document.querySelectorAll('#side details[data-navgroup]')].filter(d=>d.open).map(groupName)))}catch{}}
+  function restoreGroups(){let open=null;try{open=JSON.parse(sessionStorage.getItem(groupsKey)||'null')}catch{}if(!open)return;
+    for(const d of document.querySelectorAll('#side details[data-navgroup]')){const want=open.includes(groupName(d))||!!d.querySelector('a.nav-item.active,a[aria-current=page]');if(d.open!==want)d.open=want}}
+  let wasCollapsed=null;
+  function watchGroups(){const c=isCollapsed();if(wasCollapsed===true&&!c)restoreGroups();wasCollapsed=c}
+  function collapse(){const b=$('[data-v17=collapse]');if(!b)return;if(!isCollapsed())saveGroups();passCollapse=true;b.click();passCollapse=false;setTimeout(()=>{watchGroups();window.dispatchEvent(new Event('resize'))},50)}
   const isCollapsed=()=>!!$('#app .layout.v17-collapsed');
 
   /* ---------- Appearance menu ---------- */
@@ -127,7 +135,7 @@
   function checkSpot(){if(cur&&(!cur.isConnected||!cur.matches(':hover'))){cur=null;spot.classList.remove('on');glow.classList.remove('on')}}
   addEventListener('hashchange',()=>{cur=null;spot.classList.remove('on');glow.classList.remove('on')});
 
-  let raf=0;const later=()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{decorate();backButton();checkSpot();if(menu&&!$('.topbar .v17-collapse'))closeMenu()})};
+  let raf=0;const later=()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{decorate();watchGroups();backButton();checkSpot();if(menu&&!$('.topbar .v17-collapse'))closeMenu()})};
   const boot=()=>{new MutationObserver(()=>{backButton();later()}).observe(document.getElementById('app'),{childList:true,subtree:true});later()};
   document.readyState==='loading'?document.addEventListener('DOMContentLoaded',boot):boot();
 })();
