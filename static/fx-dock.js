@@ -9,7 +9,7 @@
   const FALLBACK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8"/></svg>';
   let dock=null,pop=null,built='',openKey=null,closeT=0;
   const on=()=>{try{return localStorage.getItem(KEY)!=='off'}catch{return true}};
-  const route=()=>(location.hash.replace(/^#\/?/,'').split(/[/?]/)[0]||'dashboard');
+  const route=()=>(location.hash.replace(/^#\/?/,'').split(/[/?]/)[0]||'dashboard').replace(/^subscriptions$/,'transactions');
   const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const title=s=>{s=s.trim().toLowerCase();return s.charAt(0).toUpperCase()+s.slice(1)};
   function groups(){

@@ -16,7 +16,7 @@ CATALOG = {
     'communications': ('Central de atendimento', ('messages',), ('commercial',)),
     'marketing': ('Marketing e metas', ('campaigns','goals'), ('commercial',)),
 }
-CORE = frozenset(('dashboard','team','settings','branding','support','branches','tasks','calendar','appointments','notes'))
+CORE = frozenset(('dashboard','team','settings','posauto','branding','support','branches','tasks','calendar','appointments','notes'))
 ALL = frozenset(CATALOG)
 ROUTE_MODULE = {route:key for key,(_,routes,_) in CATALOG.items() for route in routes}
 FULL_ONLY = frozenset(('audit','trash','automations','webhooks','customfields'))
@@ -77,6 +77,12 @@ def require_path(modules,path,method):
         if path.endswith('/payable') and 'finance' not in modules:
             raise HTTPException(403,'Módulo Financeiro não contratado.')
     elif path=='/api/eng-settings' or path=='/api/eng' or path.startswith('/api/eng/'):route='operations'
+    elif path in ('/api/pos/day','/api/pos/auto','/api/pos-settings'):route='tasks'
+    elif path=='/api/pos/goals':route='goals'
+    elif path=='/api/pos/plants' or path.startswith('/api/pos/plants/'):route='plants'
+    elif path=='/api/pos/care' or path.startswith('/api/pos/care/'):route='maintenance'
+    elif path.startswith('/api/pos/links/'):route='deye'
+    elif path=='/api/fin' or path.startswith('/api/fin/') or path=='/api/fin-settings':route='transactions'
     elif path=='/api/v21/finance/simulate':route='solarcalc'
     elif path.startswith('/api/v23/commercial-finance') or path.startswith('/api/v23/finance') or path.startswith('/api/v21/finance'):
         route='transactions'
@@ -97,6 +103,7 @@ def require_path(modules,path,method):
     elif path.startswith('/api/v16/files'):route='files'
     elif path.startswith('/api/v16/brand'):route='branding'
     elif path.startswith('/api/v16/support'):route='support'
+    elif path.startswith('/api/marketing'):route='campaigns'
     elif path.startswith('/api/v16/trash'):route='trash'
     elif path.startswith('/api/audit'):route='audit'
     elif path=='/api/integrations/configure' or path.startswith('/api/integrations/whatsapp/send') or path.startswith('/api/integrations/email/send'):route='messages'

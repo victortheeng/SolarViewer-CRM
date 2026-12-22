@@ -178,19 +178,18 @@ def install(app,g):
                          'state':state(d,u.org_id,kind,x),
                          'transaction':tx})
         return {'rows':rows,'defaultPct':g['v23_prefs'](d,u.org_id).commissionPct}
-    @app.post('/api/v23/commercial-finance/commissions/{rid}/release')
-    def release(rid:str,c=Depends(ctx)):
-        d,u,_=c;role(u,managers)
-        r=lock(d,u.org_id,'commissions',rid);x=json.loads(r.body)
-        st=state(d,u.org_id,'commissions',x)
+    def release_commission(d,oid,r,u=None):
+        """Libera a comissão e cria a conta a pagar. Usada pelo botão e pela liberação automática do financeiro."""
+        rid=r.id;x=json.loads(r.body)
+        st=state(d,oid,'commissions',x)
         if x.get('transactionId'):
-            if not find_tx(d,u.org_id,x):raise HTTPException(409,'Lançamento vinculado não encontrado. Revise o histórico.')
-            return serial(r)
+            if not find_tx(d,oid,x):raise HTTPException(409,'Lançamento vinculado não encontrado. Revise o histórico.')
+            return x['transactionId']
         if st!='Pendente' or cents(x.get('amount'))<=0:raise HTTPException(409,'Somente comissão pendente com valor positivo pode ser liberada.')
         if x.get('releaseAfterReceipt'):
             pid=x.get('proposalId')
             if not pid:raise HTTPException(409,'Comissão sem proposta vinculada.')
-            receipts=[json.loads(z.body) for z in d.scalars(select(R).where(R.org_id==u.org_id,R.kind=='transactions'))]
+            receipts=[json.loads(z.body) for z in d.scalars(select(R).where(R.org_id==oid,R.kind=='transactions'))]
             receipts=[z for z in receipts if z.get('proposalId')==pid and z.get('type')=='Entrada' and payment_state(z)!='cancelled']
             if not receipts or any(payment_state(z)!='paid' for z in receipts):raise HTTPException(409,'Aguarde o recebimento integral da venda.')
             sale=cents(x.get('saleAmount'))
@@ -199,13 +198,19 @@ def install(app,g):
         for key in ('leadId','proposalId','due'):
             if x.get(key):body[key]=x[key]
         import uuid
-        tx=R(id=str(uuid.uuid5(uuid.NAMESPACE_URL,'solarviewer:commission:'+u.org_id+':'+rid)),org_id=u.org_id,kind='transactions',body=json.dumps(body,ensure_ascii=False))
-        d.add(tx)
-        try:d.flush()
+        tx=R(id=str(uuid.uuid5(uuid.NAMESPACE_URL,'solarviewer:commission:'+oid+':'+rid)),org_id=oid,kind='transactions',body=json.dumps(body,ensure_ascii=False))
+        d.add(tx);d.flush()
+        x.update(transactionId=tx.id,status='Liberada',releasedOn=g['business_day']())
+        write(r,x);audit(d,u,oid,'commission.release',{'id':rid,'transactionId':tx.id});return tx.id
+    g['sv_cf_release']=release_commission
+    @app.post('/api/v23/commercial-finance/commissions/{rid}/release')
+    def release(rid:str,c=Depends(ctx)):
+        d,u,_=c;role(u,managers)
+        r=lock(d,u.org_id,'commissions',rid)
+        try:release_commission(d,u.org_id,r,u)
         except IntegrityError:
             d.rollback();raise HTTPException(409,'Liberação concorrente. Atualize a página.') from None
-        x.update(transactionId=tx.id,status='Liberada',releasedOn=g['business_day']())
-        write(r,x);audit(d,u,u.org_id,'commission.release',{'id':rid,'transactionId':tx.id});d.commit();return serial(r)
+        d.commit();return serial(r)
     @app.post('/api/v23/commercial-finance/financings/{rid}/status')
     def finance_status(rid:str,b:FinancingState,c=Depends(ctx)):
         d,u,_=c;role(u,managers)

@@ -711,7 +711,7 @@
   /* =========================== BLOCO 7 =========================== */
   /* Página "Aparência" em Configurações > Identidade do CRM. Tudo fica salvo no navegador de cada
      pessoa (localStorage), nunca na empresa. Tema e densidade usam os próprios botões do CRM. */
-  const AP={auto:'sv-theme-auto',accent:'sv-accent-user',glass:'sv-glass',bg:'sv-bg',font:'sv-font',contrast:'sv-contrast',sounds:'sv-sounds',modal:'sv-modal'};
+  const AP={auto:'sv-theme-auto',accent:'sv-accent-user',glass:'sv-glass',bg:'sv-bg',bgc:'sv-bg-color',font:'sv-font',contrast:'sv-contrast',sounds:'sv-sounds',modal:'sv-modal'};
   const H=document.documentElement;
   const pref=(k,d)=>store.get(AP[k],d);
   const actClick=(act,value)=>{const b=document.createElement('button');b.type='button';b.hidden=true;b.dataset.act=act;if(value!=null)b.dataset.value=value;document.body.appendChild(b);b.click();b.remove()};
@@ -734,6 +734,23 @@
     H.classList.add('sv-ua');
   }
 
+  /* Cor do fundo: cada pessoa escolhe a cor; o tom se ajusta ao tema para o texto continuar legível. */
+  const BG_COLORS=[['#1c1236','Roxo'],['#0f2140','Azul'],['#06302f','Turquesa'],['#0c2e1a','Verde'],['#33111d','Vinho'],['#33200d','Marrom'],['#23272e','Grafite'],['#000000','Preto']];
+  const isHex=v=>/^#[0-9a-f]{6}$/i.test(v||'');
+  function bgTone(hex,dark){
+    let [r,g,b]=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255);const hi=Math.max(r,g,b),lo=Math.min(r,g,b),d=hi-lo;let l=(hi+lo)/2,h=0,s=d?d/(1-Math.abs(2*l-1)):0;
+    if(d)h=hi===r?((g-b)/d+6)%6:hi===g?(b-r)/d+2:(r-g)/d+4;
+    if(dark){l=Math.min(l,.15);s=Math.min(s,.72)}else{l=l<.5?.86:Math.max(l,.84);s=Math.min(s,.5)}
+    const c=(1-Math.abs(2*l-1))*s,x=c*(1-Math.abs(h%2-1)),m=l-c/2;[r,g,b]=[[c,x,0],[x,c,0],[0,c,x],[0,x,c],[x,0,c],[c,0,x]][Math.floor(h)%6];
+    return [r,g,b].map(v=>Math.round((v+m)*255)).join(',');
+  }
+  function applyBgColor(){
+    const hex=pref('bgc'),v=isHex(hex)?bgTone(hex,H.dataset.theme!=='light'):'';
+    if(H.style.getPropertyValue('--sv-bgc-rgb')===v)return;
+    if(v)H.style.setProperty('--sv-bgc-rgb',v);else H.style.removeProperty('--sv-bgc-rgb');H.classList.toggle('sv-bgc',!!v);
+  }
+  new MutationObserver(applyBgColor).observe(H,{attributes:true,attributeFilter:['data-theme']});
+
   /* ---------- 38, 39, 48, 49. Vidro, fundo, letra e contraste ---------- */
   let lastBg=null;
   function applyPrefs(){
@@ -743,7 +760,7 @@
     H.classList.toggle('sv-font-sm',f==='sm');H.classList.toggle('sv-font-lg',f==='lg');
     H.classList.toggle('sv-contrast',pref('contrast','off')==='on');
     H.classList.toggle('sv-modal-center',pref('modal','side')==='center');
-    applyAccent();
+    applyAccent();applyBgColor();
     if(lastBg!==null&&lastBg!==b)dispatchEvent(new Event('sv-bg-change'));lastBg=b;
   }
   applyPrefs();
@@ -811,8 +828,8 @@
     solar:{label:'Solar',theme:'light',accent:'#f5b400',glass:'normal',bg:'still',sw:['#f4efe3','#f5b400']},
     grafite:{label:'Grafite',theme:'dark',accent:'#94a3b8',glass:'solid',bg:'plain',sw:['#16191d','#94a3b8']}
   };
-  function curPreset(){for(const [k,p] of Object.entries(PRESETS))if(H.dataset.theme===p.theme&&(pref('accent')||'')===p.accent&&pref('glass','normal')===p.glass&&pref('bg','silk')===p.bg)return k;return ''}
-  function setPreset(k){const p=PRESETS[k];if(!p)return;store.set(AP.auto,null);store.set(AP.accent,p.accent);store.set(AP.glass,p.glass==='normal'?null:p.glass);store.set(AP.bg,p.bg==='silk'?null:p.bg);applyPrefs();if(H.dataset.theme!==p.theme)actClick('set-theme',p.theme)}
+  function curPreset(){for(const [k,p] of Object.entries(PRESETS))if(H.dataset.theme===p.theme&&(pref('accent')||'')===p.accent&&pref('glass','normal')===p.glass&&pref('bg','silk')===p.bg&&!pref('bgc'))return k;return ''}
+  function setPreset(k){const p=PRESETS[k];if(!p)return;store.set(AP.auto,null);store.set(AP.accent,p.accent);store.set(AP.glass,p.glass==='normal'?null:p.glass);store.set(AP.bg,p.bg==='silk'?null:p.bg);store.set(AP.bgc,null);applyPrefs();if(H.dataset.theme!==p.theme)actClick('set-theme',p.theme)}
 
   /* ---------- 50. Restaurar padrão ---------- */
   function restore(){
@@ -831,13 +848,15 @@
     const dark=H.dataset.theme!=='light',ua=pref('accent')||'',dens=$('#app .layout')?.dataset.density||'comfortable',cp=curPreset();
     const presets='<div class="sv-ap-presets">'+Object.entries(PRESETS).map(([k,p])=>'<button type="button" class="sv-ap-preset" data-sv-ap="preset" data-v="'+k+'" aria-pressed="'+(cp===k)+'" style="--p0:'+p.sw[0]+';--p1:'+p.sw[1]+'"><i></i><span>'+p.label+'</span></button>').join('')+'</div>';
     const accents='<div class="sv-ap-swatches"><button type="button" class="sv-ap-sw sv-ap-sw-co" data-sv-ap="accent" data-v="" aria-pressed="'+!ua+'" title="Cor da empresa"><span>Empresa</span></button>'+USER_ACCENTS.map(([h,l])=>'<button type="button" class="sv-ap-sw" data-sv-ap="accent" data-v="'+h+'" aria-pressed="'+(ua===h)+'" style="--sw:'+h+'" title="'+l+'" aria-label="'+l+'"></button>').join('')+'<label class="sv-ap-sw sv-ap-sw-pick" title="Outra cor" aria-pressed="'+(!!ua&&!USER_ACCENTS.some(a=>a[0]===ua))+'"><input type="color" data-sv-ap="accent-pick" value="'+(ua||'#8b5cf6')+'" aria-label="Escolher outra cor"></label></div>';
+    const bc=(pref('bgc')||'').toLowerCase(),bgColors='<div class="sv-ap-swatches"><button type="button" class="sv-ap-sw sv-ap-sw-co" data-sv-ap="bgc" data-v="" aria-pressed="'+!bc+'"><span>Padrão</span></button>'+BG_COLORS.map(([h,l])=>'<button type="button" class="sv-ap-sw" data-sv-ap="bgc" data-v="'+h+'" aria-pressed="'+(bc===h)+'" style="--sw:rgb('+bgTone(h,dark)+')" title="'+l+'" aria-label="Fundo '+l.toLowerCase()+'"></button>').join('')+'<label class="sv-ap-sw sv-ap-sw-pick" title="Outra cor" aria-pressed="'+(!!bc&&!BG_COLORS.some(a=>a[0]===bc))+'"><input type="color" data-sv-ap="bgc-pick" value="'+(isHex(bc)?bc:'#1c1236')+'" aria-label="Escolher outra cor de fundo"></label></div>';
     return '<div class="panel-head"><div><h2>Aparência</h2><p class="sub">Vale só para você, neste navegador. A cor da empresa e as propostas não mudam.</p></div><button type="button" class="btn outline sv-ap-reset" data-sv-ap="reset">Restaurar padrão</button></div>'+
       '<div class="sv-ap-grid"><div class="sv-ap-opts">'+
       row('Temas prontos','Ajustam cor, vidro e fundo de uma vez.',presets)+
       row('Tema','Claro ou escuro, ou trocar sozinho.','<div class="sv-ap-chips"><button type="button" class="sv-ap-chip" data-act="set-theme" data-value="light" aria-checked="'+(!dark&&pref('auto','off')==='off')+'">Claro</button><button type="button" class="sv-ap-chip" data-act="set-theme" data-value="dark" aria-checked="'+(dark&&pref('auto','off')==='off')+'">Escuro</button>'+'<button type="button" class="sv-ap-chip" data-sv-ap="auto" data-v="system" aria-checked="'+(pref('auto','off')==='system')+'">Do sistema</button></div>')+
       row('Cor de destaque','Botões, ícones e realces só para você.',accents)+
       row('Vidro','Mais transparente ou mais sólido.',chips('glass',[['light','Transparente'],['normal','Normal'],['solid','Sólido']],pref('glass','normal')))+
-      row('Fundo','',chips('bg',[['silk','Seda animada'],['still','Seda parada'],['plain','Liso']],pref('bg','silk')))+
+      row('Cor do fundo','O tom se ajusta ao tema, para o texto continuar fácil de ler.',bgColors)+
+      row('Luzes do fundo','Desligadas, fica só a cor lisa.',chips('bg',[['silk','Em movimento'],['still','Paradas'],['plain','Desligadas']],pref('bg','silk')))+
       row('Formulários de criar','Onde abrem o Novo lead e a Nova proposta no computador.',chips('modal',[['side','No canto direito'],['center','No meio']],pref('modal','side')))+
       row('Tamanho da letra','',chips('font',[['sm','Pequeno'],['md','Normal'],['lg','Grande']],pref('font','md')))+
       row('Densidade','Espaço entre linhas e cartões.','<div class="sv-ap-chips"><button type="button" class="sv-ap-chip" data-sv-ap="density" data-v="comfortable" aria-checked="'+(dens!=='compact')+'">Confortável</button><button type="button" class="sv-ap-chip" data-sv-ap="density" data-v="compact" aria-checked="'+(dens==='compact')+'">Compacto</button></div>')+
@@ -865,6 +884,7 @@
     if(k==='preset')setPreset(v);
     else if(k==='auto'){store.set(AP.auto,v);autoTheme()}
     else if(k==='accent'){store.set(AP.accent,v||null);applyAccent()}
+    else if(k==='bgc'){store.set(AP.bgc,v||null);applyBgColor()}
     else if(['glass','bg','font','modal'].includes(k)){store.set(AP[k],(k==='glass'&&v==='normal')||(k==='bg'&&v==='silk')||(k==='font'&&v==='md')||(k==='modal'&&v==='side')?null:v);applyPrefs()}
     else if(k==='density'){if(($('#app .layout')?.dataset.density||'comfortable')!==v)v17Click('density',v);renderAp();return}
     else if(k==='solid'){const on=store.get('sv-solid','off')!=='on';store.set('sv-solid',on?'on':'off');H.classList.toggle('sv-solid',on)}
@@ -878,8 +898,8 @@
     else if(k==='reset'){restore()}
     setTimeout(renderAp,40);
   });
-  document.addEventListener('input',e=>{if(e.target.matches?.('#sv-aparencia [data-sv-ap=accent-pick]')){store.set(AP.accent,e.target.value.toLowerCase());applyAccent()}});
-  document.addEventListener('change',e=>{if(e.target.matches?.('#sv-aparencia [data-sv-ap=accent-pick]'))setTimeout(renderAp,40)});
+  document.addEventListener('input',e=>{if(e.target.matches?.('#sv-aparencia [data-sv-ap=accent-pick]')){store.set(AP.accent,e.target.value.toLowerCase());applyAccent()}if(e.target.matches?.('#sv-aparencia [data-sv-ap=bgc-pick]')){store.set(AP.bgc,e.target.value.toLowerCase());applyBgColor()}});
+  document.addEventListener('change',e=>{if(e.target.matches?.('#sv-aparencia :is([data-sv-ap=accent-pick],[data-sv-ap=bgc-pick])'))setTimeout(renderAp,40)});
   /* o tema mudou (botão do CRM, automático ou tema pronto): a seção mostra o estado novo */
   new MutationObserver(()=>setTimeout(renderAp,30)).observe(H,{attributes:true,attributeFilter:['data-theme']});
 
@@ -887,12 +907,12 @@
   function goAp(){sessionStorage.setItem('sv-goto-ap','1');if(/^#\/branding(\?|$)/.test(location.hash)&&!/pdf=1|proposal=1/.test(location.hash)){const s=$('#sv-aparencia');if(s){sessionStorage.removeItem('sv-goto-ap');s.scrollIntoView({behavior:reduced()?'auto':'smooth'})}}else location.hash='/branding'}
   function moreLinks(root){
     if(!root||root.querySelector('.sv-ap-more'))return;
-    const a=document.createElement('button');a.type='button';a.className='sv-ap-more';a.innerHTML=svg('<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>')+'<span>Mais opções</span>'+svg('<path d="M9 6l6 6-6 6"/>','class="sv-ap-more-go"');
+    const a=document.createElement('button');a.type='button';a.className='sv-ap-more';a.innerHTML=svg('<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>')+'<span>Cores, fundo e luzes</span>'+svg('<path d="M9 6l6 6-6 6"/>','class="sv-ap-more-go"');
     a.addEventListener('click',()=>{document.querySelector('.sv-menu')?.remove();if(root.closest('#modal'))$('#modal [data-act=close],#modal .modal-close')?.click();goAp()});
     root.appendChild(a);
   }
   new MutationObserver(()=>{const m=$('body > .sv-menu');if(m)moreLinks(m)}).observe(document.body,{childList:true});
-  hooks.push(()=>{const ap=$('#modal .appearance-section');if(ap&&!ap.closest('.content'))moreLinks(ap)});
+  hooks.push(()=>{const ap=$('#modal .appearance-section');if(ap&&!ap.closest('.content'))moreLinks(ap);const st=$('.settings-grid .appearance-section');if(st)moreLinks(st)});
   /* fx-ui redesenha o menu a cada toque (innerHTML): devolve o link */
   document.addEventListener('click',e=>{if(e.target.closest('.sv-menu [data-sv-opt]'))setTimeout(()=>moreLinks($('body > .sv-menu')),60)});
 
@@ -947,7 +967,7 @@
     {sel:['#app .layout > #side'],title:'Menu lateral',text:'Todas as telas do CRM ficam aqui, separadas por área. Toque na logo para recolher ou abrir o menu.'},
     {sel:['.sv-dock','.sv359-mobile-nav'],title:'Barra de atalhos',text:'Atalhos para as telas que você mais usa. Ela pode ser ligada ou desligada em Aparência.'},
     {sel:['#app .topbar .top-search'],title:'Busca',text:'Procura clientes, propostas e registros em todos os módulos. No teclado, use Ctrl + K.'},
-    {sel:['#app .topbar .v17-collapse'],title:'Aparência',text:'Ajustes rápidos do menu, da barra e das animações. Em Mais opções você muda cor, tema, vidro, fundo e letra.'}
+    {sel:['#app .topbar .v17-collapse'],title:'Aparência',text:'Ajustes rápidos do menu, da barra e das animações. Em Cores, fundo e luzes você muda cor, tema, vidro, fundo e letra.'}
   ];
   /* V710: o tour inicial passa pelas áreas do menu (visão geral, comercial, administrativo...) de forma resumida */
   const tourKey=()=>$('#app > .layout')&&window.svTourAccountKey?.();

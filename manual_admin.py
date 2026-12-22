@@ -53,6 +53,7 @@ def install_admin_routes(app,g):
         if req.method not in ('GET','HEAD','OPTIONS') and not hmac.compare_digest(req.headers.get('x-csrf-token',''),sess.csrf):
             raise HTTPException(403,'Token de segurança inválido')
         return d,admin,sess
+    g['sv_admin_context']=admin_context
     from v16 import install as install_v16
     install_v16(app,g,admin_context)
     from v22 import install_admin

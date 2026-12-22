@@ -28,6 +28,16 @@
   status = 200
 
 [[redirects]]
+  from = "/quero"
+  to = "/quero.html"
+  status = 200
+
+[[redirects]]
+  from = "/sair"
+  to = "/sair.html"
+  status = 200
+
+[[redirects]]
   from = "/cliente"
   to = "/client17.html"
   status = 200

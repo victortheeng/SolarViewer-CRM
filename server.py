@@ -234,8 +234,8 @@ RESOURCE_CONFIG = {
     'contacts':{'fields':{'name','email','phone','company','document','city','notes','leadId'},'required':{'name'}},
     'proposals':{'fields':{'leadId','status','kwp','panels','moduleModel','inverter','tariff','price','notes','consumption','hsp','losses','annualAdjustment','paymentTerms','cost','discount','roof','utility','kitId'},'required':{'leadId','kwp','price'}},
     'installations':{'fields':{'proposalId','leadId','name','status','progress','due','owner','kwp','notes','start','address','commissioning'},'required':{'name'}},
-    'tasks':{'fields':{'title','description','leadId','assignedTo','due','time','done','priority','status'},'required':{'title'}},
-    'transactions':{'fields':{'purchaseId','name','type','amount','category','due','paid','leadId','method','status','externalId','invoiceUrl','asaasCustomerId','proposalId','settledOn','bankAccount','installmentGroup','installmentNumber','installmentCount','commissionId','financingId'},'required':{'name','amount','type'}},
+    'tasks':{'fields':{'title','description','leadId','assignedTo','due','time','done','doneAt','priority','status'},'required':{'title'}},
+    'transactions':{'fields':{'purchaseId','name','type','amount','category','due','paid','leadId','method','status','externalId','invoiceUrl','asaasCustomerId','proposalId','settledOn','bankAccount','installmentGroup','installmentNumber','installmentCount','commissionId','financingId','payCode','subscriptionId','bankLineId','chargedOn','charges'},'required':{'name','amount','type'}},
     'equipment':{'fields':{'name','kind','brand','model','power','cost','price','stock','sku','supplierId','description'},'required':{'name'}},
     'kits':{'fields':{'name','panels','inverter','kwp','price','cost','description','equipmentIds'},'required':{'name'}},
     'suppliers':{'fields':{'name','phone','email','document','city','notes'},'required':{'name'}},
@@ -247,14 +247,14 @@ RESOURCE_CONFIG = {
     'contracts':{'fields':{'name','leadId','proposalId','value','status','signedAt','terms','number','documentUrl'},'required':{'name'}},
     'commissions':{'fields':{'name','leadId','sellerId','amount','status','due','proposalId','saleAmount','commissionMode','commissionValue','releaseAfterReceipt','transactionId','releasedOn','settledOn'},'required':{'name'}},
     'financings':{'fields':{'name','leadId','bank','amount','installments','rate','status','notes','proposalId','saleAmount','entry','transactionId','settledOn','due'},'required':{'name'}},
-    'plants':{'fields':{'proposalId','name','leadId','kwp','inverter','status','installedAt','lastGenerationKwh','targetKwh','location','maintenanceDue','portalCode','deyeStationId'},'required':{'name'}},
-    'alerts':{'fields':{'name','plantId','status','severity','description','date'},'required':{'name'}},
-    'maintenance':{'fields':{'name','plantId','leadId','status','due','owner','type','price','notes'},'required':{'name'}},
+    'plants':{'fields':{'proposalId','name','leadId','kwp','inverter','status','installedAt','lastGenerationKwh','targetKwh','location','maintenanceDue','portalCode','deyeStationId','panels','roof','city','state','phone','client','portal','stationId','online','readAt'},'required':{'name'}},
+    'alerts':{'fields':{'name','plantId','status','severity','description','date','auto'},'required':{'name'}},
+    'maintenance':{'fields':{'name','plantId','leadId','status','due','owner','type','price','notes','origin','found','orderId','doneAt','steps','result'},'required':{'name'}},
     'automations':{'fields':{'name','enabled','trigger','stage','action','taskTitle','days','message','channel'},'required':{'name'}},
     'messages':{'fields':{'name','leadId','contactId','channel','direction','status','content','phone','externalId','sentAt'},'required':{'content'}},
     'appointments':{'fields':{'name','leadId','proposalId','assignedTo','date','time','status','location','notes'},'required':{'name'}},
     'campaigns':{'fields':{'name','source','status','budget','leads','start','end','description'},'required':{'name'}},
-    'goals':{'fields':{'name','period','owner','target','achieved','unit','status'},'required':{'name'}},
+    'goals':{'fields':{'name','period','owner','target','achieved','unit','status','metric','every'},'required':{'name'}},
     'subscriptions':{'fields':{'name','leadId','plantId','monthly','status','start','nextDue','plan','externalId','invoiceUrl','asaasCustomerId'},'required':{'name'}},
     'notes':{'fields':{'name','leadId','content','author','date'},'required':{'content'}},
     'documents':{'fields':{'name','leadId','type','status','url','description','signedAt'},'required':{'name'}},
@@ -263,7 +263,7 @@ RESOURCE_CONFIG = {
     'customfields':{'fields':{'name','entity','type','required','options','defaultValue'},'required':{'name'}},
 }
 NUMERIC_FIELDS={'saleAmount','entry','commissionValue','value','price','amount','kwp','consumption','panels','tariff','hsp','losses','annualAdjustment','cost','discount','stock','power','progress','installments','rate','lastGenerationKwh','targetKwh','monthly','budget','leads','target','achieved'}
-DATE_FIELDS={'receivedOn','releasedOn','settledOn','due','start','end','scheduled','submitted','approved','inspection','meterChange','signedAt','installedAt','maintenanceDue','nextDue','created_at','date','sentAt','next_contact','commissioning','deadline','firstMeeting','lastContactAt','lostAt'}
+DATE_FIELDS={'receivedOn','releasedOn','settledOn','due','start','end','scheduled','submitted','approved','inspection','meterChange','signedAt','installedAt','maintenanceDue','nextDue','created_at','date','sentAt','next_contact','commissioning','deadline','firstMeeting','lastContactAt','lostAt','doneAt'}
 SENSITIVE_KINDS={'transactions','commissions','financings','subscriptions','webhooks'}
 SELLER_RESTRICTED_KINDS={'engineering','homologations','purchases','deliveries','installations','workorders','plants','alerts','maintenance','contracts','documents','branches','campaigns','goals','automations','customfields'}
 ROLES={'owner','admin','manager','seller','technician','viewer','administrative'}
@@ -669,7 +669,7 @@ def list_records(kind:str,q:str='',limit:int=500,offset:int=0,leadFilter:str='',
 def create_record(kind:str,body:DataBody,ctx=Depends(context)):
     d,u,s=ctx;write_kind(kind,u)
     data=clean(kind,body.data)
-    if kind in {'transactions','commissions','financings'} and set(data)&{'commissionId','financingId','transactionId','releasedOn'}:raise HTTPException(422,'Vínculos financeiros são gerados pelo sistema.')
+    if kind in {'transactions','commissions','financings'} and set(data)&{'commissionId','financingId','transactionId','releasedOn','subscriptionId','bankLineId'}:raise HTTPException(422,'Vínculos financeiros são gerados pelo sistema.')
     if kind=='transactions' and data.get('type') not in {'Entrada','Saída'}:raise HTTPException(422,'Selecione Entrada ou Saída.')
     if kind=='leads':
         if u.role=='seller' and data.get('stage') in ('Fechado','Ganho','Venda fechada'):raise HTTPException(403,'Use o registro de venda da proposta.')
@@ -728,7 +728,7 @@ def edit_record(kind:str,rid:str,body:DataBody,ctx=Depends(context)):
     if kind=='transactions' and ('purchaseId' in incoming and incoming['purchaseId']!=old.get('purchaseId') or old.get('purchaseId') and any(old.get(k)!=v for k,v in incoming.items() if k not in ('due','method','bankAccount'))):raise HTTPException(409,'Lançamento de compra vinculado; use a baixa financeira.')
     if kind in {'transactions','commissions','financings'}:
         changes={k for k,v in incoming.items() if old.get(k)!=v}
-        if changes&{'commissionId','financingId','transactionId','releasedOn'}:raise HTTPException(422,'Vínculos financeiros são gerados pelo sistema.')
+        if changes&{'commissionId','financingId','transactionId','releasedOn','subscriptionId','bankLineId'}:raise HTTPException(422,'Vínculos financeiros são gerados pelo sistema.')
         if kind=='transactions' and (old.get('commissionId') or old.get('financingId')) and changes-{'due','method','bankAccount'}:raise HTTPException(409,'Use o módulo de origem ou a baixa financeira para alterar este lançamento vinculado.')
         if kind in {'commissions','financings'} and old.get('transactionId') and changes-{'notes'}:raise HTTPException(409,'Registro vinculado ao financeiro; preserve os valores e utilize as ações específicas.')
         if kind=='commissions' and old.get('proposalId') and changes-{'due','status'}:raise HTTPException(409,'Comissão gerada pela venda; preserve a regra e o valor calculado.')
@@ -1143,6 +1143,7 @@ async def wa_webhook(org_id:str,req:Request,d:Session=Depends(db)):
                 if not external or d.get(WebhookEvent,external):continue
                 d.add(WebhookEvent(id=external,org_id=org_id,source='whatsapp',payload=json.dumps(m)))
                 d.add(Record(org_id=org_id,kind='messages',body=json.dumps({'content':m.get('text',{}).get('body','Mensagem recebida'), 'channel':'WhatsApp','direction':'Recebida','phone':m.get('from',''),'externalId':external,'status':'Recebida'},ensure_ascii=False)))
+                sv_growth_inbound(d,org_id,m.get('from',''),m.get('text',{}).get('body',''))
     d.commit();return {'ok':True}
 
 class SendEmail(BaseModel):
@@ -1234,13 +1235,32 @@ async def openai_response(prompt:str)->str:
     if not output:raise HTTPException(502,'O provedor não retornou texto')
     return output[:8000]
 
+def reserve_ai(d,u,task):
+    """Reserva uma pergunta na cota antes de qualquer chamada de rede. Devolve quantas restam no mês."""
+    month=utc().strftime('%Y-%m');day=utc().date().isoformat()
+    maximum=v16_ai_limit(d,u.org_id)
+    daily=max(0,min(1000,int(os.getenv('GROQ_DAILY_REQUEST_LIMIT','60'))))
+    # Reserve quota BEFORE any network call. Attempts, including errors, count to prevent abuse.
+    def ensure(model,where,values):
+        if d.scalar(select(model).where(*where)) is None:
+            try:
+                with d.begin_nested():d.add(model(**values));d.flush()
+            except IntegrityError:pass
+    w=[AIUsage.org_id==u.org_id,AIUsage.month==month]
+    ensure(AIUsage,w,{'org_id':u.org_id,'month':month,'requests':0})
+    if d.execute(update(AIUsage).where(*w,AIUsage.requests<maximum).values(requests=AIUsage.requests+1)).rowcount!=1:
+        d.rollback();raise HTTPException(429,'Limite mensal de solicitações de IA atingido')
+    if ai_provider()=='groq':
+        ensure(AIDailyUsage,[AIDailyUsage.day==day],{'day':day,'requests':0})
+        if d.execute(update(AIDailyUsage).where(AIDailyUsage.day==day,AIDailyUsage.requests<daily).values(requests=AIDailyUsage.requests+1)).rowcount!=1:
+            d.rollback();raise HTTPException(429,'Limite diário global atingido. Nenhum serviço pago será acionado.')
+    used=d.scalar(select(AIUsage.requests).where(*w));add_audit(d,u,u.org_id,'ai.request',{'task':task,'provider':ai_provider()});d.commit()
+    return max(0,maximum-used)
+
 @app.post('/api/ai/draft')
 async def ai_draft(body:AIDraft,ctx=Depends(context)):
     d,u,_=ctx;req_role(u,{'owner','admin','manager','seller'})
     if not ai_ready():raise HTTPException(503,'IA não configurada. Configure o Groq no servidor.')
-    month=utc().strftime('%Y-%m');day=utc().date().isoformat()
-    maximum=v16_ai_limit(d,u.org_id)
-    daily=max(0,min(1000,int(os.getenv('GROQ_DAILY_REQUEST_LIMIT','60'))))
     tasks={'followup':'Redija acompanhamento comercial para revisão.', 'proposal':'Redija apresentação de proposta sem inventar números.', 'summary':'Resuma o contexto e sugira próximos passos.', 'sales':'Analise indicadores comerciais autorizados.', 'finance':'Analise indicadores financeiros autorizados.', 'tasks':'Sugira prioridades e organização de tarefas.', 'chat':'Responda à pergunta do usuário.'}
     if body.task=='finance':
         req_role(u,{'owner','admin','manager'})
@@ -1257,23 +1277,9 @@ async def ai_draft(body:AIDraft,ctx=Depends(context)):
         if u.role in ('owner','admin','manager'):keys+=['financeIn','financeOut','revenue']
         context_data['metrics']={k:data[k] for k in keys if k in data}
     prompt=f"Tarefa: {tasks[body.task]}\nPergunta: {body.note}\nContexto agregado autorizado: {json.dumps(context_data,ensure_ascii=False)}"
-    # Reserve quota BEFORE any network call. Attempts, including errors, count to prevent abuse.
-    def ensure(model,where,values):
-        if d.scalar(select(model).where(*where)) is None:
-            try:
-                with d.begin_nested():d.add(model(**values));d.flush()
-            except IntegrityError:pass
-    w=[AIUsage.org_id==u.org_id,AIUsage.month==month]
-    ensure(AIUsage,w,{'org_id':u.org_id,'month':month,'requests':0})
-    if d.execute(update(AIUsage).where(*w,AIUsage.requests<maximum).values(requests=AIUsage.requests+1)).rowcount!=1:
-        d.rollback();raise HTTPException(429,'Limite mensal de solicitações de IA atingido')
-    if ai_provider()=='groq':
-        ensure(AIDailyUsage,[AIDailyUsage.day==day],{'day':day,'requests':0})
-        if d.execute(update(AIDailyUsage).where(AIDailyUsage.day==day,AIDailyUsage.requests<daily).values(requests=AIDailyUsage.requests+1)).rowcount!=1:
-            d.rollback();raise HTTPException(429,'Limite diário global atingido. Nenhum serviço pago será acionado.')
-    used=d.scalar(select(AIUsage.requests).where(*w));add_audit(d,u,u.org_id,'ai.request',{'task':body.task,'provider':ai_provider()});d.commit()
+    remaining=reserve_ai(d,u,body.task)
     draft=await (groq_response(prompt) if ai_provider()=='groq' else openai_response(prompt))
-    return {'draft':draft,'requestsRemaining':max(0,maximum-used),'sent':False,'provider':ai_provider(),'notice':'Revisão humana obrigatória. Nenhuma ação executada.'}
+    return {'draft':draft,'requestsRemaining':remaining,'sent':False,'provider':ai_provider(),'notice':'Revisão humana obrigatória. Nenhuma ação executada.'}
 
 class MeterReadingInput(BaseModel):
     plantId:str
@@ -1394,8 +1400,14 @@ from commercial_access import install as install_commercial_access
 install_commercial_access(globals())
 from operations_workspace import install as install_operations
 install_operations(app,globals())
+from finance_flow import install as install_finance
+install_finance(app,globals())
 from engineering_flow import install as install_engineering
 install_engineering(app,globals())
+from aftersales import install as install_aftersales
+install_aftersales(app,globals())
+from growth import install as install_growth
+install_growth(app,globals())
 from notifications_v354 import install as install_notifications
 install_notifications(app,globals())
 from starlette.middleware.gzip import GZipMiddleware

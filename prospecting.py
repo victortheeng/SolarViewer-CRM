@@ -104,7 +104,7 @@ def osm_query(b):
     city=json.dumps('^'+re.escape(b.city.strip())+chr(36),ensure_ascii=False)
     tags=category_filters(b.segment)
     if tags:
-        terms=''.join('nwr(area.m)["name"]["'+k+'"~"^('+v+')$"];' for k,v in tags)
+        terms=''.join('nwr(area.m)["name"]["'+k+'"'+('="'+x+'"' if x!='.+' else '')+'];' for k,v in tags for x in v.split('|'))
     else:
         pattern=json.dumps(re.escape(b.segment.strip()),ensure_ascii=False)
         terms='nwr(area.m)["name"~'+pattern+',i];'
@@ -273,7 +273,7 @@ def install(app,g):
                     except HTTPException:notice='Tavily indisponível; consultando fonte pública alternativa.'
                 if len(cached)+len(companies)<10:
                     try:
-                        raw=await call('osm',d,'POST','https://overpass-api.de/api/interpreter',data={'data':osm_query(b)},headers={'User-Agent':'SolarViewer CRM/317 (bounded interactive search)'})
+                        raw=await call('osm',d,'POST','https://overpass.private.coffee/api/interpreter',data={'data':osm_query(b)},headers={'User-Agent':'SolarViewer CRM/317 (bounded interactive search)'})
                         cached=merge_companies(cached,osm_companies(raw,b));success=True
                     except HTTPException:
                         if not success:notice='Fontes externas temporariamente indisponíveis ou limite atingido.'

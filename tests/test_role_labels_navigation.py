@@ -57,7 +57,7 @@ def test_prospecting_in_intelligence_growth_menu():
     ids = re.findall(r"\['([^']+)','[^']+'\]", menu)
     assert ids == ['leads','pipeline','proposals','marketplace']
     growth = next(line for line in APP.splitlines() if "['INTELIGÊNCIA E CRESCIMENTO',[" in line)
-    assert re.findall(r"\['([^']+)','[^']+'\]", growth) == ['prospecting','assistant','messages','campaigns']
+    assert re.findall(r"\['([^']+)','[^']+'\]", growth) == ['prospecting','assistant','campaigns','support']
     assert '<button class="v17-float btn primary"' not in APP
     scripts = BeautifulSoup((ROOT / 'static/index.html').read_text(encoding='utf-8'), 'html.parser').select('script[src^="/static/app.js?v="]')
     assert len(scripts) == 1

@@ -77,6 +77,7 @@ def install(app,g):
                 day=(x.get('decidedAt') or x['created'])[:10]
                 if x['status']!='pending' and day<(date.fromisoformat(today)-timedelta(days=30)).isoformat():continue
                 add(('discount',x['id'],x['status']),'proposals','Descontos',x.get('clientName') or x['sellerName'],day,label+' · '+str(x['percent'])+'%','high' if x['status']=='pending' else 'normal',pending=x['status']=='pending')
+        for x in g['sv_support_notices'](d,u):add(('support',x['id'],x['day']),'support','Atendimento','O SolarViewer respondeu',x['day'],'Abra a Central de atendimento para ler.',pending=False)
         rows.sort(key=lambda x:(x['priority']!='high',x['day'],x['id']))
         return rows
     @app.get('/api/notifications')

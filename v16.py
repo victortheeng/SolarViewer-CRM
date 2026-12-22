@@ -242,6 +242,16 @@ def install(app,g,admin_context):
         k='deye:'+u.org_id
         return {'enabled':available(d,u.org_id),'stationLimit':station_limit(d,u.org_id),'sharedAllowed':bool(read(d,'deye:shared',False)),'connected':bool(read(d,k+':cred')),'stations':read(d,k+':stations',[])[:station_limit(d,u.org_id)] if available(d,u.org_id) else [],'syncedAt':read(d,k+':at')}
     g['sv354_deye_state']=deye_state
+    def deye_cfg(d,oid):
+        # Leitura diária das usinas (aftersales.py): mesma conta e mesmas permissões desta conexão.
+        raw=read(d,'deye:'+oid+':cred')
+        if not raw or not available(d,oid):return None
+        cfg=dec(raw)
+        if cfg.get('shared'):
+            if not read(d,'deye:shared',False) or not read(d,'deye:app'):return None
+            cfg.update(dec(read(d,'deye:app')))
+        return cfg
+    g['sv_deye_cfg']=deye_cfg
     @app.get('/api/v16/deye')
     def deye_status(c=Depends(ctx)):return deye_state(c[0],c[1])
     @app.post('/api/v16/deye/connect')

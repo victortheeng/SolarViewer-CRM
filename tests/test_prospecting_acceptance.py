@@ -13,7 +13,7 @@ def test_search_save_enrich_contact_and_convert(monkeypatch):
     async def fake(self,method,url,**kw):
         if 'tavily' in url:
             obj={'results':[{'title':'Academia Exemplo – Paulista – Wellhub','url':'https://example.org/gym','content':'Academia Exemplo em Paulista - PE. CNPJ: 06.990.590/0001-23. Telefone (81) 98551-4873. Endereço: Rua Exemplo, 123, Paulista - PE.'}]}
-        elif 'overpass' in url:obj={'elements':[]}
+        elif 'interpreter' in url:obj={'elements':[]}
         elif 'brasilapi' in url:obj={'razao_social':'Academia Exemplo LTDA','nome_fantasia':'Academia Exemplo','municipio':'Paulista','uf':'PE','porte':'MICRO EMPRESA','logradouro':'Rua Exemplo','numero':'123','cnae_fiscal_descricao':'Academias','descricao_situacao_cadastral':'ATIVA'}
         elif 'hunter' in url:obj={'data':{'emails':[{'value':'contato@example.org','type':'generic','confidence':90}]}}
         else:raise AssertionError('Unexpected provider')
@@ -72,7 +72,7 @@ def test_retired_registry_falls_back_without_fabricating_records(monkeypatch):
             payload={'error':'Gone'};status=410
         elif 'tavily' in url:
             payload={'results':[{'title':'Academia Teste – Paulista – Wellhub','url':'https://example.org/gym','content':'Paulista - PE. Telefone (81) 98551-4873.'}]};status=200
-        elif 'overpass' in url:payload={'elements':[]};status=200
+        elif 'interpreter' in url:payload={'elements':[]};status=200
         else:raise AssertionError(url)
         return httpx.Response(status,request=httpx.Request(method,url),json=payload)
     monkeypatch.setattr(prospecting.httpx.AsyncClient,'request',fake)

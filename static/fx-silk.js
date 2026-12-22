@@ -7,7 +7,7 @@
 (function(){
   const VS='attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
   const FS=`precision mediump float;
-uniform vec2 r;uniform float t;uniform vec3 acc;uniform float light;uniform vec2 mo;uniform float ms;uniform float pulse;uniform float tone;uniform float flash;uniform float vivid;
+uniform vec2 r;uniform float t;uniform vec3 acc;uniform float light;uniform vec2 mo;uniform float ms;uniform float pulse;uniform float tone;uniform float flash;uniform float vivid;uniform vec4 bg;
 vec2 M;
 float h(vec2 q){
   vec2 d=q-M;float k=exp(-dot(d,d)*1.4)*ms;
@@ -37,17 +37,22 @@ void main(){
     col=base*(mix(.52,.36,vivid)+mix(1.2,1.3,vivid)*dif*dif)+mix(ac,vec3(1.),mix(.74,.62,vivid))*spec*mix(.36,.42,vivid)+ac*sheen*mix(.07,.11,vivid);
     col*=.78+.30*smoothstep(0.,1.,uv.y);
   }
+  /* cor do fundo escolhida em Aparência: a luz passa por cima dela */
+  if(bg.a>.5)col=light>.5?min(bg.rgb*col/.9,1.):bg.rgb+max(col-.045,0.)*(1.-bg.rgb);
   col=mix(col,vec3(1.,.97,1.),flash*.55)+ac*flash*.25;
   gl_FragColor=vec4(col,1.);
 }`;
   const PURPLE=[139/255,92/255,246/255];
   let cv,gl,u={},raf=0,last=0,acc=PURPLE.slice(),isLight=false,running=false,mode='off';
+  let bgc=null;
   let mx=.5,my=.5,tx=.5,ty=.5,mStr=0,mStrT=0,pulse=0,tone=0,toneT=0,flash=0,flashT=0,hold=false;
   const reduce={get matches(){try{return localStorage.getItem('sv-motion')==='reduced'}catch{return false}}};
   function readAccent(){
     isLight=mode==='crm'&&!hold&&document.documentElement.dataset.theme==='light';
-    if(mode!=='crm'||hold){acc=PURPLE.slice();return}
-    const v=getComputedStyle(document.documentElement).getPropertyValue('--accent-rgb').trim().split(',').map(Number);
+    bgc=null;if(mode!=='crm'||hold){acc=PURPLE.slice();return}
+    const cs=getComputedStyle(document.documentElement),b=cs.getPropertyValue('--sv-bgc-rgb').trim().split(',').map(Number);
+    if(b.length===3&&b.every(n=>n>=0))bgc=b.map(n=>n/255);
+    const v=cs.getPropertyValue('--accent-rgb').trim().split(',').map(Number);
     if(v.length===3&&v.every(n=>n>=0))acc=v.map(n=>n/255);
   }
   function setup(){
@@ -60,7 +65,7 @@ void main(){
     gl.useProgram(pr);
     const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
     const loc=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
-    for(const k of ['r','t','acc','light','mo','ms','pulse','tone','flash','vivid'])u[k]=gl.getUniformLocation(pr,k);
+    for(const k of ['r','t','acc','light','mo','ms','pulse','tone','flash','vivid','bg'])u[k]=gl.getUniformLocation(pr,k);
     document.body.prepend(cv);resize();
     cv.addEventListener('webglcontextlost',ev=>{ev.preventDefault();stop();document.documentElement.classList.add('sv-no-silk');cv.style.visibility='hidden'});
     cv.addEventListener('webglcontextrestored',()=>{cv.remove();cv=null;gl=null;u={};document.documentElement.classList.remove('sv-no-silk');sync()},{once:true});
@@ -78,7 +83,7 @@ void main(){
     pulse*=.965;tone+=(toneT-tone)*.08;flash+=(flashT-flash)*.08;
     gl.uniform2f(u.r,cv.width,cv.height);gl.uniform1f(u.t,ms/1000);
     gl.uniform3f(u.acc,acc[0],acc[1],acc[2]);gl.uniform1f(u.light,isLight?1:0);
-    gl.uniform2f(u.mo,mx,1-my);gl.uniform1f(u.ms,mStr);gl.uniform1f(u.pulse,pulse);gl.uniform1f(u.tone,tone);gl.uniform1f(u.flash,flash);gl.uniform1f(u.vivid,mode==='crm'&&!hold?0:1);
+    gl.uniform2f(u.mo,mx,1-my);gl.uniform1f(u.ms,mStr);gl.uniform1f(u.pulse,pulse);gl.uniform1f(u.tone,tone);gl.uniform1f(u.flash,flash);gl.uniform1f(u.vivid,mode==='crm'&&!hold?0:1);gl.uniform4f(u.bg,...(bgc||[0,0,0]),bgc?1:0);
     gl.drawArrays(gl.TRIANGLES,0,3);
   }
   function loop(ms){raf=requestAnimationFrame(loop);

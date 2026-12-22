@@ -1,3 +1,12 @@
+# V900 — inteligência e crescimento (22/12/2026)
+
+- **Prospecção**: mapa com empresas de verdade e tamanho do telhado (OpenStreetMap, sem chave; servidores que aceitam uso comercial), rota do dia com melhor ordem e Google Maps, resultado da visita em um toque. Interessado vira lead no Funil de vendas com endereço, contato, conta e telhado. Histórico e planilha continuam.
+- **SolarViewer AI**: cinco perguntas prontas calculadas com os dados do CRM, sem IA e sem custo. Pergunta livre usa a Groq (`GROQ_API_KEY`, só no servidor); nomes viram códigos e telefones não saem do CRM. Sem chave, a tela diz e não inventa. A lista do dia fica só em Tarefas.
+- **Marketing**: link e QR de captação por lugar de divulgação (`/quero`), de onde vieram as vendas e quanto custou cada uma, e quem chamar de novo. Mensagem promocional só para quem autorizou, com saída por SAIR ou `/sair`, e 30 dias entre uma e outra.
+- **Central de atendimento**: conversa entre a empresa e o dono do CRM. Quem responde usa `/administracao`, aba Atendimento. Os chamados antigos viram conversa.
+- Mensagens com clientes agora abrem em Configurações, WhatsApp e e-mail.
+- Regras em `static/growth-core.js` (testes em `tests/growth_core_check.js`), servidor em `growth.py` (`tests/test_growth.py`), exemplos em `static/growth-demo.js`.
+
 # V816 — engenharia refeita por página (22/12/2026)
 
 - O painel geral saiu. Cada página tem o seu jeito de trabalhar: agenda (Visita), pasta do projeto (Projetos), linha do tempo da concessionária (Homologação), lista de compra (Compras), rastreio (Logística), escala por equipe (Instalações), quadro (Ordens) e roteiro do dia (Área do técnico).
