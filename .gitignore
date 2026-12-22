@@ -13,3 +13,4 @@ backups/
 *.log
 .pytest_cache/
 data/municipios.csv
+test-previews/

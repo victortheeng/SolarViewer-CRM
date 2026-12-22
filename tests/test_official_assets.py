@@ -10,10 +10,12 @@ def test_every_linked_file_exists_and_after_sales_has_style():
         for ref in re.findall(r'(?:src|href)="/static/([^"?]+)', (STATIC / page).read_text(encoding='utf-8')):
             assert (STATIC / ref).is_file(), (page, ref)
     index = (STATIC / 'index.html').read_text(encoding='utf-8')
-    for ref in ('pos.css', 'pos-ui.js', 'fin-ui.js', 'growth-ui.js', 'growth-map.js', 'support-desk.js', 'eng-ui.js'):
+    for ref in ('pos-ui.js', 'fin-ui.js', 'growth-ui.js', 'growth-map.js', 'support-desk.js', 'eng-ui.js'):
         assert '/static/' + ref in index, ref
     bundle = (STATIC / 'css-bundle.txt').read_text(encoding='utf-8')
-    assert all(x in bundle for x in ('eng-pages.css', 'fin-v900.css', 'growth.css', 'support-desk.css'))
+    built = (STATIC / 'crm.bundle.css').read_text(encoding='utf-8')
+    assert '.pos-guide' in built and '.eng-guide' in built
+    assert all(x in bundle for x in ('eng-pages.css', 'pos.css', 'fin-v900.css', 'growth.css', 'support-desk.css'))
 
 
 def test_demo_mode_never_ships():
