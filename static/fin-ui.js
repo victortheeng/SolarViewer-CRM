@@ -141,7 +141,7 @@
   const page=()=>{setView();return `<div id="fin-root" class="fin">${body()}</div>`};
   function paint(b){if(b)S.b=b;const root=$('#fin-root');if(!root)return;const f=document.activeElement?.matches?.('[data-fin-q]')?document.activeElement.selectionStart:null;root.innerHTML=body();if(f!==null){const i=$('[data-fin-q]',root);i?.focus();i?.setSelectionRange(f,f)}}
   async function both(){if(S.cf){const k=kind(),c=await api('/api/v23/commercial-finance/'+k);S.cf=c;app.staged.cf=c}paint(await api('/api/fin'))}
-  async function done(b,text,undo,date){S.last=text?{text,undo,date}:null;S.b=b;if(S.cf&&['commissions','financings'].includes(kind())){const c=await api('/api/v23/commercial-finance/'+kind());S.cf=c;app.staged.cf=c}paint()}
+  async function done(b,text,undo,date){S.last=text?{text,undo,date}:null;S.b=b;if(S.cf&&['commissions','financings'].includes(kind())){const c=await api('/api/v23/commercial-finance/'+kind());S.cf=c;app.staged.cf=c}paint();if($('[data-fin-bank]')){bankRow();if(text)toast(text,!!b.result?.error)}}
   addEventListener('hashchange',()=>{if(S.b&&$('#fin-root')&&['transactions','subscriptions'].includes(kind())){const v=S.view;setView();if(v!==S.view)setTimeout(()=>paint(),0)}});
 
   /* ---------- janelas ---------- */
@@ -214,7 +214,14 @@
   async function wired(data){const b=await request('/api/fin/bank',data,'PUT');S.result=b.result?.added!=null?b.result:null;await done(b,b.result?.error||'Banco ligado.')}
   function script(src){return new Promise((ok,no)=>{if(self.PluggyConnect)return ok();const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(Error('Não consegui abrir a tela da Pluggy.'));document.head.append(s)})}
   async function pluggy(){const {token}=await request('/api/fin/bank/token',{});await script('https://cdn.pluggy.ai/pluggy-connect/v2.8.2/pluggy-connect.js');close();new self.PluggyConnect({connectToken:token,theme:document.documentElement.dataset.theme==='light'?'light':'dark',onSuccess:async x=>{try{const b=await request('/api/fin/bank/item',{item:x.item.id});S.result=b.result;await done(b,b.result?.error||'Banco autorizado.')}catch(err){toast(err.message,true)}},onError:e=>toast(e?.message||'O banco não autorizou.',true)}).init()}
-  function settingsCard(grid){if(!boss()||!app.svModuleAllowed('transactions')||grid.querySelector('[data-fin-card]'))return;const own=['owner','admin'].includes(app.session.user.role);if(own)grid.insertAdjacentHTML('beforeend',`<section class="panel pad" data-fin-card><h2>Financeiro</h2><p class="sub">Ligação com o banco, chave Pix das cobranças e o que acontece sozinho.</p><div class="v17-actions">${btn('Banco','set-bank')}${btn('Chave Pix','set-pix')}${btn('Automações e mensagem','set-auto')}</div></section>`)}
+  /* o banco fica no topo de Integrações, com a situação à vista; Pix e automações seguem no cartão do Financeiro */
+  function bankRow(){const el=$('[data-fin-bank]');if(!el||!S.b)return;const k=S.b.bank||{},n=S.b.accounts.length;el.className='fn-setbank '+(k.error?'bad':bankOn()?'on':'');
+    el.innerHTML=`${uiIcon('fn-bank',24)}<div><b>Conta do banco</b><span>${k.error?esc(k.error):bankOn()?`${BANK[k.provider]} ligado${k.provider==='pluggy'&&!k.items?'. Falta autorizar o seu banco':'. O extrato chega sozinho'}`:n?'O extrato entra por arquivo. Ligue o banco para chegar sozinho.':'Não ligada. Ligue para o extrato chegar sozinho ou envie o arquivo do seu banco.'}</span></div>${btn(bankOn()?'Ajustar banco':'Ligar o banco','set-bank','',bankOn()?'outline':'primary')}`}
+  function settingsCard(grid){if(!app.svModuleAllowed('transactions')||grid.querySelector('[data-fin-card]')||!['owner','admin'].includes(app.session.user.role))return;
+    grid.insertAdjacentHTML('beforeend',`<section class="panel pad" data-fin-card><h2>Financeiro</h2><p class="sub">Chave Pix das cobranças e o que acontece sozinho.</p><div class="v17-actions">${btn('Chave Pix','set-pix')}${btn('Automações e mensagem','set-auto')}</div></section>`);
+    let box=[...grid.querySelectorAll('section')].find(e=>e.querySelector('h2')?.textContent.includes('Integrações'));if(!box){grid.insertAdjacentHTML('afterbegin','<section class="panel pad"><h2>Integrações</h2></section>');box=grid.firstElementChild}box.dataset.finTop='';grid.prepend(box);setTimeout(()=>{if(box.isConnected&&grid.firstElementChild!==box)grid.prepend(box)});
+    const top=box.querySelector('.panel-head')||box.querySelector('h2');top.insertAdjacentHTML('afterend',`<div class="fn-setbank" data-fin-bank>${uiIcon('fn-bank',24)}<div><b>Conta do banco</b><span>Vendo a situação</span></div>${btn('Ligar o banco','set-bank','','primary')}</div>`);
+    api('/api/fin').then(b=>{S.b=b;bankRow()}).catch(()=>{const t=$('[data-fin-bank] span');if(t)t.textContent='Não consegui ver a situação agora.'})}
   const fromSettings=fn=>async()=>{S.b=await api('/api/fin');fn()};
 
   /* ---------- extrato ---------- */

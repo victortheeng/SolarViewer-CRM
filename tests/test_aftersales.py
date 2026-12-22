@@ -2,6 +2,7 @@
 import json
 from datetime import date, timedelta
 import httpx, pytest
+from fastapi.testclient import TestClient
 import server, solar_portals
 from helpers_v5 import test_account as account
 from test_v17 import record
@@ -202,3 +203,56 @@ def test_tick_runs_for_new_company():
     ok(c.post(f'/api/pos/plants/{pid}/readings', json={'rows': [[day(-1), 0]]}))
     server.sv_pos_tick(oid)
     assert len(ok(c.get('/api/r/alerts'))) == 1
+
+
+def quote(c, lid, **k):
+    return record(c, 'proposals', {'leadId': lid, 'kwp': 5.4, 'price': 20000, 'panels': 9, 'inverter': 'Inversor 5 kW', 'status': 'Enviada', **k})
+
+
+def test_plant_shows_up_alone_from_the_quote_and_one_link_follows_it():
+    c, oid, _ = account()
+    other, _, _ = account()
+    public = TestClient(server.app)
+    lid = record(c, 'leads', {'name': 'Joana Lima Souza', 'phone': '81988887777', 'city': 'Olinda', 'state': 'PE', 'address': 'Rua Secreta, 20'})
+    assert ok(c.get('/api/pos/plants'))['coming'] == []
+    pid = quote(c, lid)
+    x = ok(c.get('/api/pos/plants'))
+    way = x['coming'][0]
+    assert x['plants'] == [] and (way['stage'], way['client'], way['kwp'], way['panels'], way['city'], way['proposalId']) == ('proposta', 'Joana Lima Souza', 5.4, 9, 'Olinda', pid)
+    path = ok(c.post(f"/api/pos/plants/{way['id']}/share", json={}))['path']
+    assert other.post(f"/api/pos/plants/{way['id']}/share", json={}).status_code == 404
+    head = {'x-usina-token': path.split('#')[1]}
+    v = public.get('/api/usina', headers=head)
+    assert v.status_code == 200 and v.json()['plant']['stage'] == 'proposta' and v.json()['plant']['client'] == 'Joana'
+    assert not any(t in v.text for t in ('Souza', '8888', 'Secreta', '20000', lid, pid))
+    who = ok(c.get('/api/pos/plants/clients'))['clients'][0]
+    assert who['leadId'] == lid and not who['has'] and who['systems'][0]['proposalId'] == pid and who['systems'][0]['inverter'] == 'Inversor 5 kW'
+    real = plant(c, name='Usina — Joana', leadId=lid, obraId=pid, kwp=5.4)
+    x = ok(c.get('/api/pos/plants'))
+    assert x['coming'] == [] and x['plants'][0]['id'] == real and ok(c.get('/api/pos/plants/clients'))['clients'][0]['has']
+    ok(c.post(f'/api/pos/plants/{real}/readings', json={'rows': [[day(-1), 20]]}))
+    seen = public.get('/api/usina', headers=head).json()
+    assert seen['plant']['stage'] == '' and seen['plant']['days'] == [[day(-1), 20]]
+    assert ok(c.post(f'/api/pos/plants/{real}/share', json={}))['path'] == path
+    ok(c.delete(f'/api/pos/plants/{real}/share'))
+    assert public.get('/api/usina', headers=head).status_code == 401
+    assert public.get('/api/usina', headers={'x-usina-token': 'x' * 43}).status_code == 401 and public.get('/usina').status_code == 200
+
+
+def test_lost_quote_leaves_the_list():
+    c, _, _ = account()
+    lid = record(c, 'leads', {'name': 'Rui', 'city': 'Olinda', 'state': 'PE'})
+    quote(c, lid, status='Perdida')
+    assert ok(c.get('/api/pos/plants'))['coming'] == []
+
+
+def test_simulation_stays_out_of_alerts_tasks_and_goals():
+    c, oid, _ = account()
+    pid = plant(c, name='Usina — Cliente Inventado', sim=True)
+    ok(c.post(f'/api/pos/plants/{pid}/readings', json={'rows': [[day(-n), 25] for n in range(4, 20)] + [[day(-n), 0] for n in (1, 2, 3)]}))
+    server.sv_pos_tick(oid)
+    assert c.get('/api/r/alerts').json() == [] and ok(c.get('/api/pos/day'))['plants'] == []
+    x = ok(c.get('/api/pos/plants'))['plants'][0]
+    assert x['sim'] and ok(c.get('/api/pos/plants/clients'))['clients'] == []
+    path = ok(c.post(f'/api/pos/plants/{pid}/share', json={}))['path']
+    assert TestClient(server.app).get('/api/usina', headers={'x-usina-token': path.split('#')[1]}).json()['plant']['sim']

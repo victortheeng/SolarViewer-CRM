@@ -116,6 +116,8 @@ def install(app, g):
         seed = nonce if ':' in nonce else pid + ':' + nonce
         return base64.urlsafe_b64encode(hmac.new(link_secret(d), seed.encode(), hashlib.sha256).digest()).decode().rstrip('=')
 
+    g['sv_link_token'] = token
+
     def digest(t):
         return hashlib.sha256(t.encode()).hexdigest()
 
@@ -317,6 +319,13 @@ def install(app, g):
                 return r.id
         return None
 
+    def linked_plant(d, oid, pid):
+        for r in d.scalars(select(R).where(R.org_id == oid, R.kind == 'plants').order_by(R.created)):
+            x = json.loads(r.body)
+            if x.get('obraId') == pid and not x.get('sim') and str(x.get('status') or '') not in ('Cancelada', 'Inativa'):
+                return r.id
+        return None
+
     def sync(d, oid, pid, st, env):
         h, p, info = env['handoff'], env['proposal'], env['info']
         ref = {'proposalId': pid, 'leadId': p.get('leadId')}
@@ -326,7 +335,8 @@ def install(app, g):
         if st.get('manual'):
             # sem venda não existe cadastro antigo para acompanhar; só a usina pronta segue para o pós-venda
             if st['doneAt'] and env['settings']['auto']['plant'] and not ids.get('plants'):
-                ids['plants'] = put_record(d, oid, 'plants', {'leadId': p.get('leadId') or '', 'name': 'Usina — ' + info['name'], 'status': 'Ativa', 'kwp': info['kwp'], 'inverter': info['inverter'], 'installedAt': w['finishedAt']})
+                # a equipe pode ter criado a usina antes, escolhendo este cliente no monitoramento
+                ids['plants'] = linked_plant(d, oid, pid) or put_record(d, oid, 'plants', {'leadId': p.get('leadId') or '', 'name': 'Usina — ' + info['name'], 'status': 'Ativa', 'kwp': info['kwp'], 'inverter': info['inverter'], 'installedAt': w['finishedAt']})
             return
         status = 'Aprovado' if done['projeto'] else 'Em elaboração' if done['visita'] or v['status'] == 'campo' else 'Pendente'
         put_record(d, oid, 'engineering', {**ref, 'name': 'Projeto — ' + info['name'], 'status': status, 'technicalOwner': pr['owner'], 'deadline': pr['due'], 'art': pr['art']['number'], 'utility': utility, 'protocol': gr['protocol'], 'strings': pr['strings'], 'protections': pr['protections']}, h.get('engineering'))

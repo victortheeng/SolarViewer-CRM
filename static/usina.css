@@ -1,0 +1,22 @@
+/* Usina do cliente, aberta por link. Pensada primeiro para o celular; claro ou escuro conforme o aparelho. */
+@font-face{font-family:'Outfit';font-weight:100 900;font-display:swap;src:url(/static/fonts/outfit-latin-wght-normal.woff2) format('woff2')}
+@font-face{font-family:'Outfit';font-weight:100 900;font-display:swap;src:url(/static/fonts/outfit-latin-ext-wght-normal.woff2) format('woff2');unicode-range:U+0100-02BA,U+1E00-1E9F,U+20A0-20AB,U+20AD-20C0}
+:root{--brand:#6946b8;--ink:#1d1830;--soft:#625b77;--paper:#fff;--ground:#f3f1f7;--line:#e3dfec;--sky1:#dcebfb;--sky2:#f3f1f7;--bar:color-mix(in srgb,var(--brand) 38%,var(--paper));--deep:color-mix(in srgb,var(--brand) 82%,#120a28);color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--ink:#f3f0fa;--soft:#b5adc9;--paper:#1c1828;--ground:#120f1b;--line:#332d45;--sky1:#262043;--sky2:#120f1b;--bar:color-mix(in srgb,var(--brand) 60%,var(--paper))}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.5 'Outfit',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:1060px;margin:auto;padding:18px 16px calc(40px + env(safe-area-inset-bottom));display:grid;gap:16px}
+h1,h2,p,dl,dd{margin:0;text-wrap:pretty}h2{font-size:18px;font-weight:600}
+.co{display:flex;align-items:center;min-height:44px;font-weight:600;font-size:17px}.co img{max-width:160px;max-height:44px;object-fit:contain}
+.loading,.end{text-align:center;padding:90px 16px;color:var(--soft)}
+.view{position:relative;height:min(58vh,500px);min-height:320px;border-radius:26px;overflow:hidden;background:linear-gradient(180deg,var(--sky1),var(--sky2));border:1px solid var(--line)}
+#house{position:absolute;inset:0}#house p{display:grid;place-content:center;height:100%;color:var(--soft);padding:20px;text-align:center}
+.view button{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);min-height:46px;padding:0 20px;border:0;border-radius:23px;background:var(--brand);color:#fff;font:500 16px 'Outfit',sans-serif;cursor:pointer}
+.note{padding:12px 16px;border-radius:16px;background:var(--paper);border:1px solid var(--line);color:var(--soft)}.note b{color:var(--ink)}
+.say h1{font-size:clamp(27px,5vw,40px);line-height:1.12;letter-spacing:-.02em;font-weight:600}.say p{margin-top:8px;color:var(--soft);font-size:17px;max-width:44em}
+.main{display:grid;gap:16px}.card{background:var(--paper);border:1px solid var(--line);border-radius:22px;padding:20px}
+.big{color:#fff;background:linear-gradient(165deg,var(--brand),var(--deep));border:0;display:grid;gap:16px;align-content:start}.big dt{color:rgba(255,255,255,.82)}.big dd{font-size:clamp(28px,5vw,36px);font-weight:600;line-height:1.15}.big small{color:rgba(255,255,255,.82);font-size:14px;line-height:1.45}
+.bars{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:clamp(2px,1vw,10px);height:190px;margin-top:14px}.bars div{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;min-width:0;font-size:12.5px;color:var(--soft)}.bars i{width:100%;border-radius:6px 6px 2px 2px;background:var(--bar)}.bars .now i{background:var(--brand)}.bars b{font-weight:500;color:var(--ink)}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:14px 22px}.facts dt{color:var(--soft);font-size:14.5px}.facts dd{font-weight:500;font-size:17px;overflow-wrap:anywhere}
+@media(min-width:820px){.main{grid-template-columns:320px 1fr}}
+@media(max-width:480px){.bars b{font-size:11px}.bars.days{gap:1px}}

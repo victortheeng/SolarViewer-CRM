@@ -342,3 +342,16 @@ def test_one_client_link_also_after_the_plant_is_on(obra):
     assert view['energy'] == {'days': 2, 'total': 42.5, 'last': 22.0, 'lastDay': day(-1)}
     q = guest.post('/api/acompanhar/act', headers={'x-obra-token': token}, json={'action': 'question', 'data': {'text': 'O inversor apagou'}})
     assert q.status_code == 200, q.text
+
+
+def test_plant_made_by_hand_is_not_doubled_when_the_job_ends(obra):
+    c, oid, pid, _ = obra
+    x = c.get('/api/pos/plants').json()
+    assert [(p['stage'], p['obra']) for p in x['coming']] == [('obra', pid)]
+    b = c.post('/api/eng', json={'name': 'Cliente avulso', 'phone': '81999990000', 'city': 'Recife - PE', 'kwp': 4.4, 'start': 'instalacao'})
+    assert b.status_code == 201, b.text
+    who = next(w for w in c.get('/api/pos/plants/clients').json()['clients'] if w['name'] == 'Cliente avulso')
+    oid2 = who['systems'][0]['obraId']
+    mine = record(c, 'plants', {'name': 'Usina — Cliente avulso', 'kwp': 4.4, 'obraId': oid2, 'status': 'Ativa'})
+    assert [r for r in c.get('/api/pos/plants').json()['coming'] if r['source'] == oid2] == []
+    assert mine in [p['id'] for p in c.get('/api/pos/plants').json()['plants']]

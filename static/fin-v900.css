@@ -159,3 +159,7 @@ html.sv-bg-plain .sv-spot-glow{display:none!important}
 html[data-theme=light][data-accent=purple]:not([data-company-brand=true]) :is(#fin-root,.layout:is([data-page=branding],[data-page=settings]) .main,body:has(#fin-root) #modal){--sv-brand-fill-ink:#fff}
 
 #sv-aparencia{margin-top:18px}
+/* conta do banco em Configurações, Integrações */
+.fn-setbank{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px 14px;padding:14px 16px;margin:14px 0;border-radius:16px;border:1px solid rgba(var(--accent-rgb),.35);background:rgba(var(--accent-rgb),.09)}.fn-setbank>svg{color:rgb(var(--accent-rgb))}.fn-setbank div{display:grid;gap:2px}.fn-setbank b{font-size:16px;font-weight:600}.fn-setbank span{font-size:14px;line-height:1.45}.fn-setbank.on>svg{color:#13895a}.fn-setbank.bad>svg{color:#c23b3b}
+@media(max-width:620px){.fn-setbank{grid-template-columns:auto minmax(0,1fr)}.fn-setbank .btn{grid-column:1/-1;width:100%;justify-content:center}}
+.layout[data-page=settings] .settings-grid>section[data-fin-top]{display:block;column-span:all;grid-column:1/-1}

@@ -3,9 +3,10 @@
 As telas fazem a conta com static/pos-core.js. Aqui ficam o banco, as permissões, a leitura dos portais e a rotina que roda com o CRM fechado.
 Usinas, tarefas, metas e manutenções continuam nos mesmos cadastros de antes (records), então nada do que existia se perde.
 """
-import json, logging, os, re, threading, uuid
+import hashlib, json, logging, os, re, secrets, threading, uuid
 from datetime import datetime, timedelta
-from fastapi import BackgroundTasks, Body, Depends, HTTPException
+from fastapi import BackgroundTasks, Body, Depends, HTTPException, Request
+from fastapi.responses import FileResponse
 from sqlalchemy import Column, DateTime, String, Text, select
 import municipios_v21
 import pos_core as core
@@ -54,6 +55,14 @@ def install(app, g):
         __tablename__ = 'sv_pos_sun'
         place = Column(String(120), primary_key=True)
         body = Column(Text, nullable=False)
+
+    class Share(Base):
+        """Link da usina para o cliente. Só o resumo do código fica no banco; trocar o nonce derruba o link antigo."""
+        __tablename__ = 'sv_pos_shares'
+        plant_id = Column(String, primary_key=True)
+        org_id = Column(String, nullable=False, index=True)
+        nonce = Column(String(40), nullable=False)
+        digest = Column(String(64), nullable=False, unique=True)
     Base.metadata.create_all(g['engine'])
 
     # ---------- leitura ----------
@@ -107,7 +116,7 @@ def install(app, g):
         suns = {}
         out = []
         for p in rows:
-            lead, prop, o = leads.get(p.get('leadId')) or {}, props.get(p.get('proposalId')) or {}, of.get(p['id']) or of.get(p.get('proposalId')) or {}
+            lead, prop, o = leads.get(p.get('leadId')) or {}, props.get(p.get('proposalId')) or {}, of.get(p['id']) or of.get(p.get('proposalId')) or of.get(p.get('obraId')) or {}
             info = o.get('info') or {}
             city, uf = place(p.get('city') or lead.get('city') or info.get('city') or p.get('location'), p.get('state') or lead.get('state'))
             key = core.norm(city) + '|' + uf
@@ -116,8 +125,8 @@ def install(app, g):
                 suns[key] = json.loads(s.body) if s else None
             name = re.sub(r'^Usina\s*[—-]\s*', '', str(p.get('name') or 'Usina'))
             portal = p.get('portal') or ('deye' if p.get('deyeStationId') else '')
-            out.append({'id': p['id'], 'name': p.get('name') or 'Usina', 'client': p.get('client') or lead.get('name') or info.get('name') or name, 'leadId': p.get('leadId') or '', 'obra': o.get('id') or '',
-                        'phone': p.get('phone') or lead.get('phone') or info.get('phone') or '', 'address': lead.get('address') or info.get('address') or p.get('location') or '', 'city': city, 'uf': uf,
+            out.append({'id': p['id'], 'name': p.get('name') or 'Usina', 'client': p.get('client') or lead.get('name') or info.get('name') or name, 'leadId': p.get('leadId') or '', 'obra': o.get('id') or '', 'proposalId': p.get('proposalId') or '', 'obraId': p.get('obraId') or '', 'sim': bool(p.get('sim')), 'address': '' if p.get('sim') else lead.get('address') or info.get('address') or p.get('location') or '',
+                        'phone': p.get('phone') or lead.get('phone') or info.get('phone') or '', 'city': city, 'uf': uf,
                         'kwp': core.num(p.get('kwp')) or core.num(prop.get('kwp')), 'panels': int(core.num(p.get('panels')) or core.num(prop.get('panels')) or core.num(info.get('panels'))),
                         'roof': p.get('roof') or o.get('roof') or prop.get('roof') or '', 'inverter': p.get('inverter') or prop.get('inverter') or '', 'installedAt': str(p.get('installedAt') or '')[:10], 'targetKwh': core.num(p.get('targetKwh')),
                         'portal': portal, 'stationId': str(p.get('stationId') or p.get('deyeStationId') or ''), 'online': p.get('online'), 'readAt': p.get('readAt') or '', 'sun': suns[key], 'days': reads.get(p['id'], [])})
@@ -208,7 +217,7 @@ def install(app, g):
         if u.role in MANAGERS and on(d, u, 'maintenance'):
             reconcile(d, oid)
             obras = works(d, oid)
-            out['plants'] = plant_list(d, oid, 60, obras)
+            out['plants'] = [p for p in plant_list(d, oid, 60, obras) if not p['sim']]
             out['care'], out['questions'] = care_list(d, oid), questions(obras, out['plants'])
         if u.role in BOSS and on(d, u, 'transactions'):
             clients = names or by_id(d, oid, 'leads', [])
@@ -312,7 +321,7 @@ def install(app, g):
         born = [str(l.get('created_at') or l['created'])[:10] for l in leads]
         out |= {'goals': [{k: x.get(k, '') for k in ('id', 'name', 'metric', 'every', 'owner', 'target', 'achieved', 'unit', 'period', 'status', 'created')} for x in rows], 'people': sorted(names), 'sales': sales, 'sent': [x for x in sent if x['d'] >= floor],
                 'leads': [{'d': b, 'who': l.get('owner') or ''} for b, l in zip(born, leads) if b >= floor],
-                'plants': [{'d': str(p.get('installedAt'))[:10], 'who': ''} for p in records(d, oid, 'plants', 5000) if p.get('installedAt') and str(p['installedAt'])[:10] >= floor] if u.role in MANAGERS else [],
+                'plants': [{'d': str(p.get('installedAt'))[:10], 'who': ''} for p in records(d, oid, 'plants', 5000) if not p.get('sim') and p.get('installedAt') and str(p['installedAt'])[:10] >= floor] if u.role in MANAGERS else [],
                 'since': min([x['d'] for x in sales] + [x['d'] for x in sent] + born, default='')}
         return out
 
@@ -344,7 +353,7 @@ def install(app, g):
         links = portal_list(d, u) if u.role in MANAGERS else []
         used = {(p['portal'], p['stationId']) for p in rows if p['portal']}
         loose = [{'portal': l['id'], **s} for l in links for s in l['stations'] if (l['id'], s['id']) not in used]
-        return base(d, u) | {'plants': rows, 'care': care_list(d, u.org_id), 'orders': order_list(d, u.org_id), 'questions': questions(obras, rows), 'portals': [{**l, 'stations': len(l['stations'])} for l in links], 'loose': loose,
+        return base(d, u) | {'plants': rows, 'coming': coming(d, u.org_id, obras) if u.role in MANAGERS else [], 'care': care_list(d, u.org_id), 'orders': order_list(d, u.org_id), 'questions': questions(obras, rows), 'portals': [{**l, 'stations': len(l['stations'])} for l in links], 'loose': loose,
                              'marks': {k: v for k, v in marks(d, u.org_id).items() if k.startswith('resumo:')}}
 
     @app.get('/api/pos/plants')
@@ -357,9 +366,135 @@ def install(app, g):
         d.commit()
         return out
 
+    def client_systems(d, oid, obras=None):
+        """Cada cliente do CRM com a usina montada a partir do cadastro, da proposta e da obra. Nada é gravado aqui."""
+        obras = works(d, oid) if obras is None else obras
+        allowed = lambda k: g['module_enabled'](d, oid, k)
+        by_obra = {o['id']: o for o in obras}
+        taken = [p for p in records(d, oid, 'plants', 5000) if not p.get('sim') and p.get('status') not in ('Cancelada', 'Inativa')]
+        used = ({p.get('proposalId') for p in taken} | {p.get('obraId') for p in taken}) - {None, ''}
+        owners = {p.get('leadId') for p in taken} - {None, ''}
+        quotes = {}
+        if allowed('proposals'):
+            for p in records(d, oid, 'proposals', 5000):
+                if p.get('leadId') and not p.get('externalService') and core.num(p.get('kwp')) > 0 and p.get('status') not in ('Perdida', 'Cancelada', 'Recusada', 'Expirada'):
+                    quotes.setdefault(p['leadId'], []).append(p)
+
+        def system(q, o, status):
+            q, o = q or {}, o or {}
+            info = o.get('info') or {}
+            return {'proposalId': q.get('id') or '', 'obraId': '' if q.get('id') else o.get('id') or '', 'status': status, 'stage': 'obra' if o else 'proposta' if q.get('id') else '',
+                    'has': bool(o.get('plant')) or (q.get('id') or o.get('id')) in used, 'kwp': core.num(q.get('kwp')) or core.num(info.get('kwp')), 'panels': int(core.num(q.get('panels')) or core.num(info.get('panels'))),
+                    'inverter': str(q.get('inverter') or info.get('inverter') or '')[:120], 'roof': str(o.get('roof') or q.get('roof') or ''), 'installedAt': str(o.get('done') or '')[:10]}
+        out = []
+        for l in records(d, oid, 'leads', 5000) if allowed('leads') else []:
+            city, uf = place(l.get('city'), l.get('state'))
+            mine = sorted(quotes.get(l['id'], []), key=lambda q: 0 if q['id'] in by_obra else {'Vendida': 0, 'Aprovada': 1}.get(q.get('status'), 2))
+            ids = {q['id'] for q in mine}
+            systems = [system(q, by_obra.get(q['id']), 'Em obra' if q['id'] in by_obra else str(q.get('status') or 'Proposta')) for q in mine]
+            systems += [system(None, o, 'Em obra') for o in obras if (o['info'] or {}).get('leadId') == l['id'] and o['id'] not in ids]
+            if not systems and core.num(l.get('kwp')):
+                systems = [system({'kwp': l.get('kwp')}, None, 'Cadastro')]
+            out.append({'leadId': l['id'], 'name': str(l.get('name') or ''), 'phone': str(l.get('phone') or ''), 'city': city, 'uf': uf, 'has': l['id'] in owners or any(x['has'] for x in systems),
+                        'lost': l.get('stage') == 'Perdido', 'systems': systems})
+        known = {x['leadId'] for x in out}
+        for o in obras:
+            info = o['info'] or {}
+            if info.get('name') and info.get('leadId') not in known:
+                city, uf = place(info.get('city'), info.get('state'))
+                x = system(None, o, 'Em obra')
+                out.append({'leadId': '', 'name': str(info['name']), 'phone': str(info.get('phone') or ''), 'city': city, 'uf': uf, 'has': x['has'], 'lost': False, 'systems': [x]})
+        out.sort(key=lambda x: (x['has'], x['lost'], not x['systems']))
+        return out
+
+    def coming(d, oid, obras=None):
+        """Usinas que ainda não existem mas já estão a caminho. Aparecem sozinhas no monitoramento, da proposta até a obra terminar."""
+        out, suns = [], {}
+        for c in client_systems(d, oid, obras):
+            rows = [x for x in c['systems'] if x['stage'] == 'obra' and not x['has']]
+            if not rows and not c['has'] and not c['lost']:
+                rows = [x for x in c['systems'] if x['stage'] == 'proposta'][:1]
+            for x in rows:
+                if x['kwp'] <= 0:
+                    continue
+                key = core.norm(c['city']) + '|' + c['uf']
+                if key not in suns:
+                    s = d.get(Sun, key)
+                    suns[key] = json.loads(s.body) if s else None
+                src = x['proposalId'] or x['obraId']
+                out.append({**x, 'id': 'vem-' + src, 'source': src, 'name': 'Usina — ' + c['name'], 'client': c['name'], 'leadId': c['leadId'], 'phone': c['phone'], 'city': c['city'], 'uf': c['uf'], 'obra': src if x['stage'] == 'obra' else '',
+                            'sim': False, 'address': '', 'targetKwh': 0, 'portal': '', 'stationId': '', 'online': None, 'readAt': '', 'sun': suns[key], 'days': []})
+        return out
+
+    @app.get('/api/pos/plants/clients')
+    def plant_clients(c=Depends(ctx)):
+        d, u, _ = c
+        role(u, MANAGERS)
+        return {'clients': client_systems(d, u.org_id)}
+
+    # ---------- link da usina para o cliente ----------
+    def share_path(d, row):
+        return '/usina#' + g['sv_link_token'](d, 'usina:' + row.plant_id, row.nonce)
+
+    def one_share(d, u, pid):
+        role(u, MANAGERS)
+        if pid.startswith('vem-'):
+            if not any(x['id'] == pid for x in coming(d, u.org_id)):
+                raise HTTPException(404, 'Esta usina não está mais nessa etapa. Atualize a página.')
+            return d.get(Share, pid), pid
+        x = json.loads(g['get_record'](d, u.org_id, 'plants', pid).body)
+        # o link mandado na proposta ou na obra é o mesmo que vale depois da usina ligada
+        for key in (pid, 'vem-' + str(x.get('proposalId') or x.get('obraId') or '-')):
+            row = d.get(Share, key)
+            if row and row.org_id == u.org_id:
+                return row, pid
+        return None, pid
+
+    @app.post('/api/pos/plants/{pid}/share')
+    def share(pid: str, c=Depends(ctx)):
+        d, u, _ = c
+        row, pid = one_share(d, u, pid)
+        if not row:
+            nonce = secrets.token_hex(12)
+            row = Share(plant_id=pid, org_id=u.org_id, nonce=nonce, digest=hashlib.sha256(g['sv_link_token'](d, 'usina:' + pid, nonce).encode()).hexdigest())
+            d.add(row)
+            audit(d, u, u.org_id, 'pos.share', {'plantId': pid})
+        path = share_path(d, row)
+        d.commit()
+        return {'path': path}
+
+    @app.delete('/api/pos/plants/{pid}/share')
+    def unshare(pid: str, c=Depends(ctx)):
+        d, u, _ = c
+        row, pid = one_share(d, u, pid)
+        if row:
+            d.delete(row)
+            audit(d, u, u.org_id, 'pos.unshare', {'plantId': pid})
+            d.commit()
+        return {'ok': True}
+
+    @app.get('/usina')
+    def share_page():
+        return FileResponse(g['ROOT'] / 'static' / 'usina.html', headers={'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer'})
+
+    @app.get('/api/usina')
+    def share_view(req: Request, d=Depends(g['db'])):
+        """O que o cliente vê sem login. Vai só o necessário: sem telefone, endereço, preço ou nome completo."""
+        t = req.headers.get('x-usina-token', '')
+        row = d.scalar(select(Share).where(Share.digest == hashlib.sha256(t.encode()).hexdigest())) if 30 <= len(t) <= 80 else None
+        p = None
+        if row and g['paid_access'](d, row.org_id) and g['module_enabled'](d, row.org_id, 'plants'):
+            rows, src = plant_list(d, row.org_id, 40), row.plant_id[4:] if row.plant_id.startswith('vem-') else ''
+            p = next((x for x in rows if x['id'] == row.plant_id or src and src in (x['proposalId'], x['obraId'], x['obra'])), None) or next((x for x in coming(d, row.org_id) if x['id'] == row.plant_id), None)
+        if not p:
+            raise HTTPException(401, 'Este link não está mais ativo. Peça um novo para a empresa.')
+        brand = g['v16_brand'](d, row.org_id) or {}
+        return {'today': today(), 'company': company(d, row.org_id), 'color': brand.get('color') or '', 'logo': brand.get('logo') or '', 'tariff': cfg_of(d, row.org_id)['tariff'],
+                'plant': {'client': (str(p['client']).split() or ['Cliente'])[0], **{k: p[k] for k in ('city', 'uf', 'kwp', 'panels', 'roof', 'inverter', 'installedAt', 'targetKwh', 'sun', 'sim')}, 'stage': p.get('stage') or '', 'days': [x[:2] for x in p['days']]}}
+
     def watch(d, oid):
         """Cria e encerra os avisos do sino a partir da saúde de cada usina."""
-        cfg, t, rows = cfg_of(d, oid), today(), plant_list(d, oid, 60)
+        cfg, t, rows = cfg_of(d, oid), today(), [p for p in plant_list(d, oid, 60) if not p['sim']]
         near, open_ = core.neighbors(rows, t), {}
         for r in d.scalars(select(R).where(R.org_id == oid, R.kind == 'alerts')):
             x = json.loads(r.body)

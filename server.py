@@ -247,7 +247,7 @@ RESOURCE_CONFIG = {
     'contracts':{'fields':{'name','leadId','proposalId','value','status','signedAt','terms','number','documentUrl'},'required':{'name'}},
     'commissions':{'fields':{'name','leadId','sellerId','amount','status','due','proposalId','saleAmount','commissionMode','commissionValue','releaseAfterReceipt','transactionId','releasedOn','settledOn'},'required':{'name'}},
     'financings':{'fields':{'name','leadId','bank','amount','installments','rate','status','notes','proposalId','saleAmount','entry','transactionId','settledOn','due'},'required':{'name'}},
-    'plants':{'fields':{'proposalId','name','leadId','kwp','inverter','status','installedAt','lastGenerationKwh','targetKwh','location','maintenanceDue','portalCode','deyeStationId','panels','roof','city','state','phone','client','portal','stationId','online','readAt'},'required':{'name'}},
+    'plants':{'fields':{'proposalId','name','leadId','kwp','inverter','status','installedAt','lastGenerationKwh','targetKwh','location','maintenanceDue','portalCode','deyeStationId','panels','roof','city','state','phone','client','portal','stationId','online','readAt','sim','obraId'},'required':{'name'}},
     'alerts':{'fields':{'name','plantId','status','severity','description','date','auto'},'required':{'name'}},
     'maintenance':{'fields':{'name','plantId','leadId','status','due','owner','type','price','notes','origin','found','orderId','doneAt','steps','result'},'required':{'name'}},
     'automations':{'fields':{'name','enabled','trigger','stage','action','taskTitle','days','message','channel'},'required':{'name'}},

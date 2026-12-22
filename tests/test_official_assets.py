@@ -2,7 +2,7 @@
 import re
 from pathlib import Path
 STATIC = Path(__file__).resolve().parents[1] / 'static'
-PAGES = ('index.html', 'acompanhar.html', 'quero.html', 'sair.html', 'admin.html')
+PAGES = ('index.html', 'acompanhar.html', 'quero.html', 'sair.html', 'usina.html', 'admin.html')
 
 
 def test_every_linked_file_exists_and_after_sales_has_style():

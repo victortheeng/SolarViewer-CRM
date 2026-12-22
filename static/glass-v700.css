@@ -905,6 +905,7 @@ html.sv-dock-on body #sv-demo-badge{bottom:90px}
 @media (max-width:600px){
   html body #app .layout .content :has(> .sv432-system-card){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}
   html body #app .layout .content .sv432-system-card{flex-direction:column!important;align-items:flex-start!important;min-height:0!important;padding:12px!important;gap:6px!important}
+  html body #app .layout .content .sv432-system-icon{position:static!important}
   html body #app .layout .content .sv432-system-card :is(strong,small){overflow-wrap:normal;word-break:normal;hyphens:auto}
 }
 /* aviso do modo demonstração: dentro do CRM some sozinho depois de alguns segundos, para não cobrir botões */
