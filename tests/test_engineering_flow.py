@@ -188,6 +188,7 @@ def test_messages_wait_for_a_tap_without_channel_and_go_alone_with_whatsapp(obra
     monkeypatch.setattr('engineering_flow.httpx.post', lambda url, **k: sent.append((url, k['json'])) or Reply())
     monkeypatch.setattr(server, 'read_secret', lambda d, o, k: {'whatsapp_token': 't', 'whatsapp_phone_id': '99'}.get(k, ''))
     monkeypatch.setenv('PUBLIC_BASE_URL', 'https://crm.exemplo')
+    monkeypatch.setenv('SV_ENG_AUTOSEND', '1')
     assert c.put('/api/eng-settings', json={'template': 'obra_solar', 'msgs': {'a_caminho': {'on': False}}}).status_code == 200
     act(c, pid, 'message.drop', {'id': msgs[0]['id']})
     assert len(sent) == 1 and sent[0][1]['to'] == '5581988887777' and sent[0][1]['template']['name'] == 'obra_solar'

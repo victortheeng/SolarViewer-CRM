@@ -59,6 +59,11 @@ def public_limit(req, key, top=40):
         PUBLIC_HITS.clear()
 
 
+def autosend():
+    """Mensagem automática para o cliente só sai com SV_ENG_AUTOSEND=1. Sem isso, fica pronta para enviar com um toque."""
+    return os.getenv('SV_ENG_AUTOSEND', '0') == '1'
+
+
 def install(app, g):
     Base, R, User = g['Base'], g['Record'], g['User']
     ctx, db, utc, role, audit = g['context'], g['db'], g['utc'], g['req_role'], g['add_audit']
@@ -454,7 +459,7 @@ def install(app, g):
         base = os.getenv('PUBLIC_BASE_URL', '').rstrip('/')
         with Session() as d:
             row = d.scalar(select(Obra).where(Obra.id == pid).with_for_update())
-            if not row or not base:
+            if not row or not base or not autosend():
                 return 0
             oid = row.org_id
             wa, phone_id = g['read_secret'](d, oid, 'whatsapp_token'), g['read_secret'](d, oid, 'whatsapp_phone_id')
@@ -631,7 +636,7 @@ def install(app, g):
                        'oldFiles': [{'id': x.id, 'name': x.name, 'cat': x.category} for x in d.execute(select(old.c.id, old.c.name, old.c.category).where(old.c.org_id == u.org_id, old.c.proposal_id == row.id))]}
 
     def channels(d, oid):
-        return {'whatsapp': bool(g['read_secret'](d, oid, 'whatsapp_token') and g['read_secret'](d, oid, 'whatsapp_phone_id')), 'email': bool(os.getenv('SMTP_HOST') and os.getenv('SMTP_FROM')), 'address': bool(os.getenv('PUBLIC_BASE_URL'))}
+        return {'whatsapp': bool(autosend() and g['read_secret'](d, oid, 'whatsapp_token') and g['read_secret'](d, oid, 'whatsapp_phone_id')), 'email': bool(autosend() and os.getenv('SMTP_HOST') and os.getenv('SMTP_FROM')), 'address': bool(os.getenv('PUBLIC_BASE_URL'))}
 
     def load(d, u, pid, lock=False):
         role(u, MANAGERS | {'technician'})
