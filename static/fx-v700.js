@@ -501,7 +501,7 @@
   function dropzones(root){
     for(const input of $$('input[type=file]',root)){
       /* V764: arquivo dentro de um botão (ex.: "+ Anexar" das pendências) fica como botão, sem quadro de arrastar dentro */
-      if(input.dataset.svDrop||input.closest('.sv-dropzone,[hidden],label.btn,.btn,.sv274-upload')||input.disabled)continue;input.dataset.svDrop='1';
+      if(input.dataset.svDrop||input.closest('.sv-dropzone,[hidden],label.btn,.btn,.sv274-upload,.eng-pick')||input.disabled)continue;input.dataset.svDrop='1';
       const zone=document.createElement('div');zone.className='sv-dropzone';zone.tabIndex=-1;
       const multi=input.multiple,acc=input.getAttribute('accept')||'';
       zone.innerHTML='<span class="sv-dz-ic">'+UP+'</span><span class="sv-dz-main">Arraste '+(multi?'os arquivos':'o arquivo')+' aqui ou <u>clique para escolher</u></span><small class="sv-dz-sub">'+(acc?acc.replace(/image\//g,'').replace(/application\//g,'').replace(/,/g,', ').toUpperCase():'')+'</small>';
@@ -1080,8 +1080,8 @@
   const ROUTE_TXT={dashboard:'O painel com os números do dia, avisos e atalhos.',insights:'Indicadores da área comercial.',solarcalc:'Dimensionamento de sistemas solares.',contacts:'Todos os contatos da empresa.',
     leads:'Os contatos que chegam do tráfego e do site. Cadastre, filtre e acompanhe cada lead.',pipeline:'As oportunidades em colunas, uma para cada etapa da venda. Arraste o cartão quando o cliente avançar.',
     proposals:'Todas as propostas, com link para o cliente e PDF.',marketplace:'Equipamentos e kits para montar as propostas.',adminops:'Documentos e contratos de cada cliente.',powers:'Procurações para a concessionária.',
-    'solar-financing':'Simulações e pedidos de financiamento solar.',operations:'Visão geral das obras em andamento.',engineering:'Projetos e documentação técnica.',homologations:'Pedidos de homologação na concessionária.',
-    purchases:'Compras de equipamentos e materiais.',deliveries:'Entregas e logística.',installations:'Instalações em andamento e concluídas.',workorders:'Ordens de serviço para a equipe de campo.',field:'A tela do técnico em campo.',
+    'solar-financing':'Simulações e pedidos de financiamento solar.',surveys:'A agenda das visitas. Crie, marque e arraste para outro horário.',engineering:'A mesa do projetista, com os documentos de cada obra.',homologations:'A linha do tempo dos pedidos na concessionária.',
+    purchases:'A lista de compra das obras aprovadas.',deliveries:'O rastreio do material até a conferência.',installations:'A escala das equipes de instalação.',workorders:'Serviços fora das etapas da obra.',field:'O roteiro do dia do técnico.',
     transactions:'Entradas e saídas da empresa.',commissions:'Comissões da equipe de vendas.',financings:'Financiamentos dos clientes.',tasks:'Tarefas da equipe, com prazos.',goals:'Metas e o andamento de cada uma.',
     plants:'Usinas instaladas e a geração de cada uma.',maintenance:'Manutenções e chamados.',clientportal:'O acesso do cliente para acompanhar o projeto.',prospecting:'Busca de novos clientes.',
     assistant:'Assistente com inteligência artificial.',messages:'Conversas com clientes em um só lugar.',campaigns:'Campanhas de marketing.',settings:'Configurações da empresa, integrações e aparência.'};

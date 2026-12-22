@@ -1,3 +1,20 @@
+# V816 — engenharia refeita por página (22/12/2026)
+
+- O painel geral saiu. Cada página tem o seu jeito de trabalhar: agenda (Visita), pasta do projeto (Projetos), linha do tempo da concessionária (Homologação), lista de compra (Compras), rastreio (Logística), escala por equipe (Instalações), quadro (Ordens) e roteiro do dia (Área do técnico).
+- Depois de cada ação aparece uma janela dizendo para onde a obra foi, com as mensagens prontas para cliente e equipe. "Como funciona" explica cada página.
+- Sair do CRM ficou em um toque (`static/eng-send.js`): WhatsApp, e-mail, Google Agenda ou arquivo de agenda, rota e portais, sempre com o texto preenchido. Previsão de chuva: MET Norway (CC BY 4.0).
+- `Configurações > Automações da engenharia`: o que sai sozinho, prazos, contatos, portais e mensagens.
+- Um link só por cliente: o antigo Portal do cliente leva para `/acompanhar`, que continua valendo depois da obra pronta.
+- Regras seguem em `static/eng-core.js` e `eng_core.py`; as duas mudam juntas.
+
+# V800 — engenharia completa (21/12/2026)
+
+- Uma obra única da venda liberada até a usina ligada: visita, projeto, homologação, materiais, instalação, vistoria e medidor. Regras em `static/eng-core.js` e `eng_core.py` (as duas precisam mudar juntas; `tests/test_eng_core.py` confere), listas e textos em `static/eng-flow.js`.
+- Painel com próximo passo, atrasos, quadros por etapa, agenda, ART, lista de compra, resultado e automações com mensagens editáveis.
+- `/acompanhar`: página do cliente, com link próprio por obra, sem senha.
+- Servidor: `engineering_flow.py`. Envio automático precisa de `PUBLIC_BASE_URL` e WhatsApp Cloud API (ou SMTP) configurados; sem isso as mensagens saem com um toque.
+- Visão geral, comercial e administrativo sem mudança.
+
 # V8 — landing e contraste
 
 - Página comercial reformulada, com grade sutil e roxo mais claro.

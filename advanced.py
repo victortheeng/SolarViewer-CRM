@@ -224,7 +224,8 @@ def install(app,g):
             for r in d.scalars(select(Record).where(Record.org_id==p.org_id,Record.kind==k)).all():
                 obj=json.loads(r.body)
                 if obj.get('leadId')==p.lead_id:result[k].append({f:obj.get(f) for f in fields})
-        return result
+        result['obras']=g['sv_eng_lead_links'](d,p.org_id,p.lead_id) if 'sv_eng_lead_links' in g else []
+        d.commit();return result
     @app.post('/api/portal/support')
     def portal_support(body:PortalSupport,req:Request,d=Depends(db)):
         p=portal_access(d,req);g['throttle'](req,'portal:'+p.id)

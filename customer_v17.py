@@ -61,6 +61,7 @@ def install(app,g):
         r,_=access(d,req);out={'company':d.get(g['Org'],r.org_id).name}
         for kind,fields in [('installations',('name','status','progress','due')),('plants',('name','status','kwp','lastGenerationKwh')),('contracts',('name','status','number','signedAt')),('proposals',('status','kwp','price'))]:
             out[kind]=[{k:x.get(k) for k in fields} for row in d.scalars(select(Record).where(Record.org_id==r.org_id,Record.kind==kind)) if (x:=json.loads(row.body)).get('leadId')==r.lead_id and (kind!='contracts' or x.get('status')!='Rascunho') and (kind!='proposals' or x.get('status')=='Aprovada')]
+        out['obras']=g['sv_eng_lead_links'](d,r.org_id,r.lead_id) if 'sv_eng_lead_links' in g else [];d.commit()
         return out
     @app.post('/api/v17/client/support')
     def support(body:Support,req:Request,d=Depends(db)):

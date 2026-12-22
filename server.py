@@ -1394,6 +1394,8 @@ from commercial_access import install as install_commercial_access
 install_commercial_access(globals())
 from operations_workspace import install as install_operations
 install_operations(app,globals())
+from engineering_flow import install as install_engineering
+install_engineering(app,globals())
 from notifications_v354 import install as install_notifications
 install_notifications(app,globals())
 from starlette.middleware.gzip import GZipMiddleware

@@ -23,6 +23,11 @@
   status = 200
 
 [[redirects]]
+  from = "/acompanhar"
+  to = "/acompanhar.html"
+  status = 200
+
+[[redirects]]
   from = "/cliente"
   to = "/client17.html"
   status = 200

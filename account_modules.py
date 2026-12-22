@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 CATALOG = {
     'commercial': ('Comercial e propostas', ('leads','pipeline','contacts','proposals','solarcalc','marketplace','equipment','kits','suppliers','insights'), ()),
     'administrative': ('Administrativo e contratos', ('adminops','contracts','files','documents','solar-financing','powers'), ('commercial',)),
-    'operations': ('Operações e engenharia', ('operations','engineering','homologations','purchases','deliveries','installations','workorders','field','plants'), ('commercial','administrative')),
+    'operations': ('Operações e engenharia', ('operations','engineering','homologations','purchases','deliveries','installations','workorders','field','plants','surveys','engauto'), ('commercial','administrative')),
     'finance': ('Financeiro, comissões e financiamentos', ('transactions','commissions','financings','subscriptions'), ('commercial',)),
     'post_sale': ('Pós-venda e monitoramento', ('monitoring','deye','alerts','maintenance','clientportal'), ('operations',)),
     'prospecting': ('Prospecção inteligente', ('prospecting','api-center'), ('commercial',)),
@@ -76,6 +76,7 @@ def require_path(modules,path,method):
         route='operations'
         if path.endswith('/payable') and 'finance' not in modules:
             raise HTTPException(403,'Módulo Financeiro não contratado.')
+    elif path=='/api/eng-settings' or path=='/api/eng' or path.startswith('/api/eng/'):route='operations'
     elif path=='/api/v21/finance/simulate':route='solarcalc'
     elif path.startswith('/api/v23/commercial-finance') or path.startswith('/api/v23/finance') or path.startswith('/api/v21/finance'):
         route='transactions'
