@@ -199,7 +199,7 @@
   document.addEventListener('change',e=>{if(mine(app.route)&&e.target.matches('input,select,textarea'))P[app.route].change?.(e.target)});
   document.addEventListener('input',e=>{if(mine(app.route)&&e.target.matches('input,textarea'))P[app.route].input?.(e.target)});
   document.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.target.form?.id==='gx-ask'){e.preventDefault();e.target.form.requestSubmit()}});
-  addEventListener('hashchange',e=>{const p=(new URL(e.oldURL).hash.slice(2).split(/[/?]/)[0]);if(p&&p!=='support')K.from=p});
+  addEventListener('hashchange',e=>{const p=(new URL(e.oldURL||location.href).hash.slice(2).split(/[/?]/)[0]);if(p&&p!=='support')K.from=p});
 
   const prev=self.svEng;
   self.svEng=Object.assign(Object.create(prev||{}),{handles:r=>mine(r)||!!prev?.handles(r),load:r=>mine(r)?P[r].load():prev.load(r),page:r=>mine(r)?`<div id="gx" class="gx" data-r="${r}">${P[r].page()}</div>`:prev.page(r),after:()=>mine(app.route)?P[app.route].after?.():prev.after()});

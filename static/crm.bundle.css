@@ -5241,6 +5241,8 @@ html[data-theme=light] body .v236-valid-ring::before{background:#fff!important}
 html body .v236-valid-ring b{color:var(--sv-text,#f3f4f8)!important;font-weight:800!important;font-size:19px!important;line-height:1!important;text-shadow:none!important}
 html[data-theme=light] body .v236-valid-ring b{color:#14121c!important}
 html body .v236-valid-ring small{color:inherit!important;opacity:.75;font-weight:600!important;line-height:1.1!important}
+/* O campo entra já no lugar: a margem do nome flutuante não pode animar, senão o formulário pula 8px depois de aberto */
+html body :is(#modal,.layout .content) label.sv-fl{transition:none!important}
 
 /* ===== eng-v800.css ===== */
 /* Engenharia V800. Usa os mesmos vidros, cores e botões do CRM; tudo preso em #eng-root (e nas janelas com .eng-*). */

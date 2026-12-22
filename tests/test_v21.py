@@ -33,7 +33,7 @@ def test_finance_price_zero_interest_and_projection():
 
 def test_report_filter_and_scope():
     c,_,_=account();other,_,_=account();create(c,'leads',{'name':'A','owner':'Vendedor A'});create(c,'leads',{'name':'B','owner':'Vendedor B'});create(other,'leads',{'name':'C'})
-    today=date.today().isoformat();r=c.get('/api/v21/report',params={'start':today,'end':today,'seller':'Vendedor A'});assert r.status_code==200,r.text
+    today=server.business_day();r=c.get('/api/v21/report',params={'start':today,'end':today,'seller':'Vendedor A'});assert r.status_code==200,r.text
     assert r.json()['leads']==1
     assert c.get('/api/v21/report',params={'start':'2020-02-01','end':'2020-01-01'}).status_code==422
 

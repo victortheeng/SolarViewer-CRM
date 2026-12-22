@@ -614,35 +614,21 @@ with sync_playwright() as p:
  assert not any('is not defined' in e for e in errors),errors
  print('Fortlev catalog, connection, filters, refresh and disconnect OK',flush=True)
 
- page.evaluate("location.hash='/prospecting'");page.wait_for_selector('#svp-radar')
- # The bridge intercepts fetch; seed the actual tenant's saved records so no live provider is required.
+ # V900: prospecção no mapa. Os mapas públicos ficam fora do teste; o cadastro, a rota e a visita passam pelo servidor de verdade.
+ for host in ('**://*.openstreetmap.org/**','**://photon.komoot.io/**','**://overpass.private.coffee/**','**://ovp.dresel.systems/**'):page.route(host,lambda r:r.abort())
+ page.evaluate("location.hash='/prospecting'");page.wait_for_selector('#gx[data-r=prospecting] #gx-where')
+ page.locator('#gx [data-gx=new]').first.click();page.wait_for_selector('#gx-place')
+ page.locator('#gx-place [name=name]').fill('Academia teste');page.locator('#gx-place [name=phone]').fill('81985514873')
+ page.locator('#gx-place [name=address]').fill('Rua do Teste, 10');page.locator('#gx-place [name=city]').fill('Paulista');page.locator('#gx-place [name=uf]').fill('PE')
+ page.locator('#gx-place [type=submit]').click();page.wait_for_selector('#gx-place',state='detached');page.wait_for_selector('[data-gx-stop]:has-text("Academia teste")')
+ page.locator('#gx [data-gx=result]').first.click();page.wait_for_selector('#gx-result')
+ page.locator('#gx-result label:has([value=interessado])').click();page.locator('#gx-result [name=note]').fill('Solicitou diagnóstico');page.locator('#gx-result [type=submit]').click()
+ page.locator('#modal [data-gx=lead]').click();page.wait_for_selector('#modal:has-text("Academia teste") [data-v23=contact]');page.locator('#modal [data-act=close]').first.click();page.wait_for_selector('#modal .overlay',state='detached')
  with server.SessionLocal() as d:
   oid=d.query(server.Org).filter_by(slug='v16-browser').one().id
-  for i in range(10):
-   d.add(server.Record(org_id=oid,kind='prospects',body=json.dumps({'name':f'Mercado teste {i+1:02d}','city':'Recife','uf':'PE','segment':'Supermercados','phone':'8133334444','status':'Novo','score':{'total':50}})))
-  d.commit()
- page.locator('#svp-radar [name=segment]').fill('Supermercados');page.locator('#svp-radar [name=city]').fill('Recife');page.locator('#svp-radar [type=submit]').click()
- page.wait_for_selector('.svp-list-row:has-text("Mercado teste")');assert page.locator('.svp-list-row').count()==10
- page.locator('.svp-list-row').first.click();page.wait_for_selector('.svp-detail-fields:has-text("8133334444")')
+  assert any('Academia teste' in r.body and 'Solicitou diagn' in json.dumps(json.loads(r.body),ensure_ascii=False) for r in d.query(server.Record).filter_by(org_id=oid,kind='leads'))
  page.evaluate("location.hash='/api-center'");page.wait_for_selector('.svp-usage');assert not any('staged is not defined' in e for e in errors)
- # Validate external-search response through the actual API using a bounded mock.
- import httpx
- from unittest.mock import patch
- os.environ['TAVILY_API_KEY']='browser-test-not-real'
- async def fake_provider(self,method,url,**kwargs):
-  assert 'tavily.com' in url,url
-  return httpx.Response(200,request=httpx.Request(method,url),json={'results':[{'title':f'Academia teste {i:02d} – Paulista – Wellhub','url':f'https://example.org/gym{i}','content':'Paulista - PE. Telefone (81) 98551-4873.'} for i in range(10)]})
- page.evaluate("location.hash='/prospecting'");page.wait_for_selector('#svp-radar')
- with patch('httpx.AsyncClient.request',fake_provider):
-  page.locator('#svp-radar [name=segment]').fill('Academias');page.locator('#svp-radar [name=city]').fill('Paulista');page.locator('#svp-radar [type=submit]').click()
-  page.wait_for_selector('.svp-list-row:has-text("Academia teste")')
- assert page.locator('.svp-list-row').count()==10
- page.locator('.svp-list-row').first.click();page.wait_for_selector('.svp-detail-fields:has-text("98551-4873")')
- page.locator('[data-prospect-action=save-result]').click();page.wait_for_selector('#svp-contact-log')
- page.locator('#svp-contact-log [name=outcome]').select_option('Interessado');page.locator('#svp-contact-log [name=note]').fill('Solicitou diagnóstico');page.locator('#svp-contact-log button[type=submit]').click();page.wait_for_selector('.svp-analysis:has-text("Solicitou diagnóstico")')
- page.locator('[data-prospect-action=cadence]').click();page.wait_for_selector('.svp-score-line:has-text("Enviar primeira mensagem")')
- page.locator('[data-prospect-action=convert]').click();page.wait_for_function("location.hash==='#/pipeline'");page.wait_for_selector('.deal-card:has-text("Academia teste")')
- print('Prospecting search, external-result save, side details, contact history, cadence and conversion OK',flush=True)
+ print('Prospecting map: place, route, visit result and conversion to lead OK',flush=True)
  page.evaluate("location.hash='/leads'");page.wait_for_selector('[data-v22-page=next]');assert page.locator('.v23-card').count()==100
  assert page.locator('[data-sv-dec-agenda]').count()==0
  assert page.locator('.sv-lead-command a[href="#/calendar?from=leads"]').count()==1
@@ -657,11 +643,14 @@ with sync_playwright() as p:
  page.locator('#table-search').fill('antigo V22');page.wait_for_function("document.querySelector('.v23-card-open')?.textContent.includes('Cliente antigo V22') && document.querySelectorAll('.v23-card').length===1")
  page.locator('[data-v23=profile]').click();page.locator('#modal [data-v23=contact]').click();page.locator('#v23-contact [name=situation]').fill('Cliente pediu retorno');page.locator('#v23-contact button').click();page.wait_for_selector('.v23-card-open:has-text("Cliente pediu retorno")');page.wait_for_selector('#modal .overlay',state='detached');assert page.locator('.v23-ring b').text_content()=='0';page.screenshot(path=str(root/'test-previews'/'v23_leads.png'))
  page.locator('[data-v23=profile]').click();page.locator('#modal [data-v23=lost]').click();page.locator('#v23-lost [name=reason]').select_option('Concorrência');page.locator('#v23-lost button').click();page.wait_for_selector('#modal .overlay',state='detached');page.wait_for_selector('[data-board-drop=lost] .v23-card:has-text("Concorrência")');print('Lead contact and loss OK',flush=True)
- page.evaluate("location.hash='/transactions'");page.wait_for_selector('.v23-finance');page.locator('[data-v23=new-income]').click();page.wait_for_selector('#record-form');page.locator('#record-form [name=name]').fill('Conta de teste');assert page.locator('#record-form [name=amount]').is_visible()
- while not page.locator('#record-form [name=amount]').is_visible():page.locator('[data-v16=wizard-next]').click()
- page.locator('#record-form [name=amount]').fill('1200')
- while page.locator('[data-v16=wizard-next]').is_visible():page.locator('[data-v16=wizard-next]').click()
- page.locator('#record-form [type=submit]').click();page.wait_for_selector('[data-v23=settle]');page.screenshot(path=str(root/'test-previews'/'v23_finance.png'));page.locator('[data-v23=settle]').click();page.wait_for_selector('#fin-settle-form .br-date-text');assert page.locator('#fin-settle-form .br-date-text').get_attribute('placeholder')=='DD/MM/AAAA';page.locator('#fin-settle-form [name=method]').fill('PIX');page.locator('#fin-settle-form [type=submit]').click();page.wait_for_selector('[data-v23=settle]',state='detached');page.wait_for_selector('.fin-table .fin-status:has-text("Recebido")');assert page.locator('.fin-kpi').count()==6;assert page.locator('.fin-alert').count()==4;assert page.locator('#v23-period .br-date-text').count()==2;page.locator('#v23-period .br-date-text').first.fill('31/02/2026');assert page.locator('#v23-period .br-date-text').first.evaluate('(e)=>!e.checkValidity()');page.locator('#v23-period .br-date-text').first.fill('01/11/2026');assert page.locator('#v23-period [name=start]').input_value()=='2026-11-01';page.locator('[data-fin-period=month]').click();page.wait_for_function("document.querySelector('#v23-period [name=start]').value !== ''");page.locator('[data-fin-period=all]').click();page.wait_for_selector('.fin-table .fin-status:has-text("Recebido")');print('Finance new and settle OK',flush=True)
+ page.evaluate("location.hash='/transactions'");page.wait_for_selector('#fn-lanes');page.locator('.fn-lane.in [data-fin=new]').click();page.wait_for_selector('#modal .fn-form [name=amount]')
+ page.locator('#modal .fn-form [name=client]').fill('Cliente da conta');page.locator('#modal .fn-form [name=name]').fill('Conta de teste');page.locator('#modal .fn-form [name=amount]').fill('1200,00');page.locator('#modal .fn-form [type=submit]').click()
+ page.wait_for_selector('.fn-lane.in [data-id]:has-text("Conta de teste")');page.screenshot(path=str(root/'test-previews'/'v23_finance.png'))
+ page.locator('.fn-lane.in').locator('[data-fin=settle]').first.click();page.wait_for_function("!document.querySelector('.fn-lane.in')?.textContent.includes('Conta de teste')")
+ page.evaluate("location.hash='/transactions?ver=caixa'");page.wait_for_selector('.fn-mv:has-text("Conta de teste")');assert '1.200,00' in page.locator('.fn-mv:has-text("Conta de teste")').inner_text()
+ for target in ('commissions','financings','tasks','goals','plants','maintenance','assistant','campaigns','support'):
+  page.evaluate("p=>location.hash='/'+p",target);page.wait_for_function("p=>document.querySelector('.layout')?.dataset.page===p&&!!document.querySelector('.content h1')",arg=target);assert not errors,(target,errors)
+ print('Finance new, settle and cash book; after-sales and growth pages OK',flush=True)
  def mock_six_candidates(self,*args,**kwargs):
   import copy
   base=mock_candidates(self,*args,**kwargs)[0]
@@ -796,12 +785,18 @@ with sync_playwright() as p:
   page.screenshot(path=str(root/'test-previews'/'proposal_financial_mobile.png'))
   page.set_viewport_size({'width':1440,'height':1000})
   page.locator('#v17-quote [type=submit]').click();page.wait_for_selector('#modal [data-v21=revise]');assert page.locator('#modal [data-sv-qfin]').is_visible();assert 'Valores registrados' in page.locator('#modal [data-sv-qfin]').inner_text();page.locator('[data-sv299-action=share]').click();page.wait_for_selector('[data-sv299-url]');assert '/proposta/' in page.locator('[data-sv299-url]').input_value() and page.locator('[data-sv299-url]').input_value().endswith('.pdf');page.screenshot(path=str(root/'test-previews'/'v23_proposals.png'));dialogs=[];page.on('dialog',lambda d:dialogs.append(d.message));page.locator('#modal [data-v23=sold]').click();page.wait_for_selector('#modal .overlay',state='detached');assert not dialogs,dialogs;page.wait_for_function("document.body.textContent.includes('Vendida') || document.body.textContent.includes('Aprovada')");print('Proposal wizard, link and sale OK',flush=True)
- page.evaluate("location.hash='/operations'");page.wait_for_selector('.ops-card');page.locator('[data-ops=open]:has-text("Abrir obra")').first.click();page.wait_for_selector('.ops-tabs');assert 'aguardando liberação' in page.locator('#modal').text_content();page.locator('.ops-tabs [data-ops=tab][data-kind=purchases]').click();assert 'Materiais da proposta vendida' in page.locator('#modal').text_content();page.locator('#modal [data-act=close]').click();page.evaluate("location.hash='/engineering'");page.wait_for_selector('#ops-results');page.locator('[data-ops-filter=view]').select_option('board');page.wait_for_selector('.ops-kanban');assert page.locator('.ops415-kpis button').count()>=4;page.locator('[data-ops-filter=view]').select_option('table');assert 'ART / TRT' in page.locator('#ops-results').inner_text();page.evaluate("location.hash='/homologations'");page.wait_for_function("document.querySelector('[data-ops-filter=view]')?.value==='timeline'");page.evaluate("location.hash='/installations'");page.wait_for_function("document.querySelector('[data-ops-filter=view]')?.value==='agenda'");assert page.locator('.ops415-unplanned').count()==1;page.evaluate("location.hash='/files'");page.wait_for_selector('#v16-file');page.locator('#v16-file [name=file]').set_input_files({'name':'documento.txt','mimeType':'text/plain','buffer':b'arquivo de teste'});assert page.locator('#v16-file [name=name]').input_value()=='documento.txt';page.locator('#v16-file [type=submit]').click();page.locator('.ops415-file-row').filter(has_text='documento.txt').wait_for();assert page.locator('.ops415-file-row').filter(has_text='documento.txt').count()==1;print('Operations workspace, specialized screens and file upload OK',flush=True)
+ page.evaluate("location.hash='/operations'");page.wait_for_function("location.hash==='#/surveys'");page.wait_for_selector('#eng-root')
+ for target in ('surveys','engineering','homologations','purchases','deliveries','installations','workorders','field'):
+  page.evaluate("p=>location.hash='/'+p",target);page.wait_for_function("p=>document.querySelector('.layout')?.dataset.page===p&&!!document.querySelector('#eng-root h1')",arg=target)
+ page.evaluate("location.hash='/surveys'");page.wait_for_function("document.querySelector('.layout')?.dataset.page==='surveys'&&!!document.querySelector('#eng-root')");page.locator('.eng-head .btn.primary').first.click();page.wait_for_selector('#eng-new')
+ page.locator('#eng-new [name=name]').fill('Obra do teste');page.locator('#eng-new [name=phone]').fill('81999990000');page.locator('#eng-new [name=city]').fill('Recife - PE');page.locator('#eng-new [type=submit]').click();page.wait_for_selector('#modal .eng-hand-go')
+ page.locator('#modal [data-act=close]').first.click();page.wait_for_selector('#eng-root :text("Obra do teste")')
+ page.evaluate("location.hash='/files'");page.wait_for_selector('#v16-file');page.locator('#v16-file [name=file]').set_input_files({'name':'documento.txt','mimeType':'text/plain','buffer':b'arquivo de teste'});assert page.locator('#v16-file [name=name]').input_value()=='documento.txt';page.locator('#v16-file [type=submit]').click();page.locator('.ops415-file-row').filter(has_text='documento.txt').wait_for();assert page.locator('.ops415-file-row').filter(has_text='documento.txt').count()==1;print('Engineering pages, new site and file upload OK',flush=True)
  page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.sv434-dashboard');assert not page.locator('.v23-cards').count();assert page.locator('.sv-nova-hero').is_visible();assert not page.locator('.sv354-overview,.v17-float').count();assert page.locator('details:has(> summary:has-text("INTELIGÊNCIA E CRESCIMENTO")) [data-nav=prospecting]').count()==1;assert not page.locator('details:has(> summary:has-text("COMERCIAL")) [data-nav=prospecting]').count();assert page.locator('.topbar [data-act=notif]').is_visible();assert not errors,errors;print('Dashboard restored, navigation and discreet notifications OK',flush=True)
  # Responsive-only regression: existing flows, same navigation and no viewport-wide overflow.
  for width in (360,390,412,768):
   page.set_viewport_size({'width':width,'height':850})
-  for target,selector in [('dashboard','.sv434-dashboard'),('pipeline','.sv-stage-switch'),('proposals','.v23-cards'),('marketplace','.v17-productgrid'),('prospecting','#svp-radar')]:
+  for target,selector in [('dashboard','.sv434-dashboard'),('pipeline','.sv-stage-switch'),('proposals','.v23-cards'),('marketplace','.v17-productgrid'),('prospecting','#gx[data-r=prospecting] .gm')]:
    page.evaluate("p=>location.hash='/'+p",target);page.wait_for_selector(selector)
    assert page.locator('.topbar .sv356-pending').is_visible(),(width,target)
    assert page.locator('.topbar .mobile-menu').is_visible(),(width,target)
@@ -1229,13 +1224,11 @@ with sync_playwright() as p:
   created=finance_client.post('/api/r/'+kind,json={'data':data})
   assert created.status_code==201,created.text
   page.evaluate("(target)=>location.hash='/'+target",kind)
-  card=page.locator('.sv-productivity-card').filter(has_text=data.get('name',data.get('title')))
-  card.wait_for()
-  assert card.get_by_role('button',name='Editar').is_visible()
-  assert card.locator('.sv439-productivity-bottom footer').get_by_role('button',name='Excluir').is_visible()
-  assert card.locator('.sv439-productivity-bottom footer').evaluate("e=>{const a=e.getBoundingClientRect(),b=e.closest('article').getBoundingClientRect();return a.left>=b.left&&a.right<=b.right&&a.bottom<=b.bottom}")
+  page.wait_for_selector('#pos-root :text("'+data.get('name',data.get('title'))+'")')
   if kind=='goals':
-   assert card.get_by_role('progressbar').get_attribute('value')=='25'
+   card=page.locator('#pos-root .g-track').filter(has_text='Meta do mês')
+   assert '5 de 20' in card.inner_text() and card.get_by_role('button',name='Editar').is_visible()
+   assert card.locator('.g-rail i').get_attribute('style')=='width:25%'
   capture_themes(page,kind)
  print('Commercial map filters, financing cards and direct sale OK',flush=True)
 
