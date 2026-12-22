@@ -975,7 +975,8 @@
     if(!key||firstTimer||shown.has(key)||store.get(key))return;
     firstTimer=setInterval(()=>{
       if(key!==tourKey()||store.get(key)){clearInterval(firstTimer);firstTimer=0;return}
-      if(overlayBusy()||$('#sv-auth-transition')||!$('.content h1')||document.activeElement?.matches('input,textarea,select,[contenteditable=true]'))return;
+      /* só na visão geral, para não abrir por cima de outra página */
+      if(overlayBusy()||$('#app > .layout')?.dataset.page!=='dashboard'||$('#sv-auth-transition')||!$('.content h1')||document.activeElement?.matches('input,textarea,select,[contenteditable=true]'))return;
       if(tourMain()){shown.add(key);clearInterval(firstTimer);firstTimer=0}
     },450);
   }

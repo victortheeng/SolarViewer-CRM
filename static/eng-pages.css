@@ -156,3 +156,18 @@ html.eng-dragging #eng-root .ag-ev{pointer-events:none}html.eng-dragging #eng-ro
 #modal #eng-send textarea{font-weight:400!important;line-height:1.5}
 #eng-root .rt-page{display:grid;gap:22px}@media(min-width:1200px){#eng-root .rt-page.two{grid-template-columns:minmax(0,1.7fr) minmax(290px,1fr);gap:30px;align-items:start}#eng-root .rt-page.two .rt{max-width:none}#eng-root .rt-page.two .rt-next>:not(h2){grid-template-columns:minmax(0,1fr);gap:1px;padding:12px 0}#eng-root .rt-page.two .rt-next b{color:var(--mute);font-size:14px}#eng-root .rt-page.two .rt-next span{font-weight:500}#eng-root .rt-page.two .rt-next small{color:var(--mute)}}
 html[data-theme=light][data-accent=purple]:not([data-company-brand=true]) :is(#eng-root,body:has(#eng-root) #modal){--sv-brand-fill-ink:#fff}
+
+/* ---------- letra que se lê e janelas sem enfeite nem espaço morto ---------- */
+/* o CRM usa 12px de base: na engenharia o nome ficava menor que o detalhe embaixo dele */
+#eng-root#eng-root,body:has(#eng-root) #modal .modal-body{font-size:14.5px}
+#eng-root .btn,body:has(#eng-root) #modal .btn{font-size:14px}#eng-root .eng-head h1+p{font-size:13.5px}#eng-root .eng-steps li>span{font-size:13px}
+body:has(#eng-root) #modal .modal-head .small-over{display:none}
+body:has(#eng-root) #modal .modal-body .sub{font-size:14px;line-height:1.5}
+body:has(#eng-root) #modal .modal-body :is(.eng-cl b,.eng-choose b,.eng-help dt,.eng-help dd,.eng-new-when>b,summary){font-size:14.5px}
+body:has(#eng-root) #modal :is(#eng-ask,#eng-new,#eng-send) label{font-size:13.5px}
+#eng-ask{grid-template-columns:1fr 1fr;align-items:end}#eng-ask>:not(.half){grid-column:1/-1}#eng-ask>label,#eng-send label{margin-bottom:0!important}
+#modal .eng-new-who details .eng-new-grid{padding-bottom:16px}
+/* Fazer o serviço: a janela já é o quadro */
+body:has(#eng-root) #modal .ops415-field{padding:0!important;border:0!important;background:none!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+body:has(#eng-root) #modal .ops415-field :is(.ops-card-head,.ops-card-head *:not(.tag)){border:0!important;background:none!important;box-shadow:none!important}body:has(#eng-root) #modal .ops415-field .ops-card-head{padding:0;font-size:14px}body:has(#eng-root) #modal .ops415-field :is(.ops-card-head b,.v15-check){font-size:14.5px}body:has(#eng-root) #modal .ops415-field .ops-card-head h3{font-size:17px}body:has(#eng-root) #modal .field-form>label.v15-check{margin:0 0 8px;min-height:46px}
+@media(max-width:760px){#eng-ask>.solo{grid-column:1/-1}#eng-root .eng-steps li>span{font-size:12px}#eng-send .eng-form-end .btn.primary,.eng-form-end .eng-os-more{flex:1 0 100%}.eng-os-more{display:flex;gap:10px}.eng-os-more .btn{flex:1 1 auto;white-space:nowrap}.eng-new-when{padding:13px 12px}#modal .eng-new-when input{padding-left:11px!important}body:has(#eng-root) #modal .field-form .btn.primary{width:100%;justify-content:center}}
