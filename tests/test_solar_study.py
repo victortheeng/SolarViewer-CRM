@@ -32,3 +32,15 @@ def test_solar_study_access_save_and_edit_conflict():
     layout['width'] = 1.2
     assert c.put(url, json=body).json() == {'revision': 2}
     assert c.get(url).json()['layout']['width'] == 1.2
+    layout['shapes'][0].update(moves={'0-1': [0.05, 0]}, rise=3)
+    body['revision'] = 2
+    assert c.put(url, json=body).status_code == 200
+    assert c.get(url).json()['layout']['shapes'][0]['moves'] == {'0-1': [0.05, 0]}
+    setting = dict(public_key='testOnly123')
+    assert other.put(url + '/map', json=setting).status_code == 404
+    assert member(c, oid, 'seller', 'Vendas').put(url + '/map', json=setting).status_code == 403
+    assert c.put(url + '/map', json=setting).status_code == 200
+    assert c.get(url).json()['satelliteKey'] == 'testOnly123'
+    body.update(revision=3)
+    layout['photo'] = {'width': 30, 'ratio': 1, 'data': 'data:text/html;base64,AAAA'}
+    assert c.put(url, json=body).status_code == 422

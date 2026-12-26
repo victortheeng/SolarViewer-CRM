@@ -23,3 +23,18 @@ assert.equal(G.overlaps(roof.points,box(10,0,12,6).reverse()),false);
 assert.throws(()=>G.layout({...s,shapes:[roof,roof]}),/sobrepor/);
 assert.equal(G.layout({...s,margin:0,shapes:[roof,{kind:'obstacle',points:box(.95,0,1.05,2)}]}).total,28);
 console.log('Estudo solar: geometria e produção OK');
+
+const site={...s,origin:[-8,-35]};
+assert.equal(G.layout(site).annual,layout.annual);
+const tilt=azimuth=>G.layout({...site,shapes:[{...roof,tilt:35,azimuth}]});
+assert.ok(tilt(0).months[5]>tilt(180).months[5]);
+const block={kind:'obstacle',points:box(10.6,0,11,6),rise:6};
+const shaded=G.layout({...site,shapes:[roof,block]});
+assert.ok(shaded.shadeLoss>0&&shaded.annual<layout.annual);
+assert.ok(Math.abs(shaded.annual+shaded.shadeLoss-layout.annual)<.001);
+assert.ok(G.sun(-8,5,8)[0]>0&&G.sun(-8,5,16)[0]<0);
+assert.throws(()=>G.move(s,layout.cells[0],[1,0]),/bloqueado/);
+assert.throws(()=>G.move(s,layout.cells[0],[-1,0]),/fora/);
+const shifted=G.move(s,layout.cells[0],[0,-.1]);
+assert.equal(shifted[0].moves['0-0'][1],-.1);
+assert.equal(G.layout({...s,shapes:shifted}).total,18);

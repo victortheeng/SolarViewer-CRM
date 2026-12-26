@@ -21,6 +21,8 @@ Sun = Annotated[float, Field(gt=0, le=12)]
 class Shape(Strict):
     kind: Literal['roof', 'obstacle']
     points: list[Point] = Field(min_length=3, max_length=40)
+    rise: float = Field(default=0, ge=0, le=100)
+    moves: dict[Annotated[str, Field(pattern=r'^\d{1,4}-\d{1,4}$')], Point] = Field(default_factory=dict, max_length=2000)
     landscape: bool = False
     removed: list[str] = Field(default_factory=list, max_length=2000)
     tilt: float = Field(default=0, ge=0, le=75)
@@ -28,12 +30,19 @@ class Shape(Strict):
 
     @staticmethod
     def check_size(shapes):
-        if sum(len(s.removed) for s in shapes) > 2000 or any(
+        if sum(len(s.moves) for s in shapes) > 2000 or sum(len(s.removed) for s in shapes) > 2000 or any(
                 len(i) > 16 for s in shapes for i in s.removed):
             raise HTTPException(422, 'Seleção de módulos muito grande.')
 
 
+class Photo(Strict):
+    data: str = Field(max_length=520000, pattern=r'^data:image/jpeg;base64,/9j/[A-Za-z0-9+/]+=*$')
+    width: float = Field(ge=1, le=1000)
+    ratio: float = Field(ge=.1, le=10)
+
+
 class Layout(Strict):
+    photo: Photo | None = None
     origin: tuple[Annotated[float, Field(ge=-80, le=80)], Annotated[float, Field(ge=-180, le=180)]] | None
     shapes: list[Shape] = Field(max_length=20)
     watts: int = Field(ge=50, le=1000)
@@ -48,6 +57,10 @@ class Layout(Strict):
     surface: str = Field(max_length=64, pattern=r'^[a-z:-]*$')
     module: str = Field(max_length=240)
     inverter: str = Field(max_length=240)
+
+
+class MapSettings(Strict):
+    public_key: str = Field(max_length=128, pattern=r'^[A-Za-z0-9_-]*$')
 
 
 class Save(Strict):
@@ -69,8 +82,20 @@ def install(app, g):
         row = d.get(Config, key(d, user, lead_id))
         result = json.loads(row.value) if row else {'revision': 0, 'layout': None}
         # Only a domain-restricted, browser-facing map key belongs here.
-        result['satelliteKey'] = os.getenv('SV_MAPTILER_PUBLIC_KEY', '').strip()
+        setting = d.get(Config, f'study-map:{user.org_id}')
+        result['satelliteKey'] = setting.value if setting and setting.value else os.getenv('SV_MAPTILER_PUBLIC_KEY', '').strip()
+        result['manageMap'] = user.role in {'owner', 'admin'}
         return result
+
+    @app.put('/api/solar-studies/{lead_id}/map')
+    def map_settings(lead_id: str, body: MapSettings, c=Depends(g['context'])):
+        d, user, _ = c
+        g['req_role'](user, {'owner', 'admin'})
+        key(d, user, lead_id)
+        d.merge(Config(id=f'study-map:{user.org_id}', value=body.public_key))
+        g['add_audit'](d, user, user.org_id, 'solar-study.map', {'enabled': bool(body.public_key)})
+        d.commit()
+        return {'satelliteKey': body.public_key or os.getenv('SV_MAPTILER_PUBLIC_KEY', '').strip()}
 
     @app.put('/api/solar-studies/{lead_id}')
     def save(lead_id: str, body: Save, c=Depends(g['context'])):
