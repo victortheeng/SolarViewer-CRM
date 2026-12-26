@@ -1174,14 +1174,17 @@ def manual(x):
     name = S(x.get('name'), 120)
     if not name:
         fail('Informe o nome do cliente.')
-    return {'name': name, 'phone': '55' + t if len(t) in (10, 11) else t, 'email': S(x.get('email'), 120), 'address': S(x.get('address'), 200) or S(x.get('city'), 80), 'city': S(x.get('city'), 80), 'kwp': N(x.get('kwp'), 'potência') or 0,
+    count = x.get('inverterCount')
+    if count is not None and (type(count) is not int or not 1 <= count <= 2000):
+        fail('Confira a quantidade de inversores.')
+    return {**({'inverterCount': count} if count else {}), 'name': name, 'phone': '55' + t if len(t) in (10, 11) else t, 'email': S(x.get('email'), 120), 'address': S(x.get('address'), 200) or S(x.get('city'), 80), 'city': S(x.get('city'), 80), 'kwp': N(x.get('kwp'), 'potência') or 0,
             'panels': N(x.get('panels'), 'módulos') or '', 'module': S(x.get('module'), 120), 'inverter': S(x.get('inverter'), 120), 'phases': '', 'utility': S(x.get('utility'), 80), 'uc': S(x.get('uc'), 40),
             'installation': '', 'holder': '', 'beneficiaries': 0, 'units': [], 'leadId': S(x.get('leadId'), 60)}
 
 
 def kit(i):
     out = [{'name': 'Módulo ' + (i.get('module') or 'solar'), 'qty': i['panels']}] if i.get('panels') else []
-    return out + ([{'name': i['inverter'] if 'inversor' in i['inverter'].lower() else 'Inversor ' + i['inverter'], 'qty': 1}] if i.get('inverter') else [])
+    return out + ([{'name': i['inverter'] if 'inversor' in i['inverter'].lower() else 'Inversor ' + i['inverter'], 'qty': i.get('inverterCount', 1)}] if i.get('inverter') else [])
 
 
 def begin(env, start):

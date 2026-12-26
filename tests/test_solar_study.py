@@ -48,3 +48,10 @@ def test_solar_study_access_save_and_edit_conflict():
     body.update(revision=3)
     layout['photo'] = {'width': 30, 'ratio': 1, 'data': 'data:text/html;base64,AAAA'}
     assert c.put(url, json=body).status_code == 422
+
+
+def test_study_multiple_inverters_in_work_order():
+    import eng_core
+    info = eng_core.manual(dict(name='Teste', inverter='INV', inverterCount=4, panels=14))
+    assert [item['qty'] for item in eng_core.kit(info)] == [14, 4]
+    assert eng_core.kit(eng_core.manual(dict(name='Teste', inverter='INV')))[0]['qty'] == 1

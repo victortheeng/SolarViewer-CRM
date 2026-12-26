@@ -253,14 +253,14 @@
         if(id==='report')$('[data-do=print]').click();
         if(id==='project'&&canProject){
           if(!ready()||!getResult()?.total)throw Error('Conclua o desenho e posicione os módulos.');
-          if(!await confirm('Criar uma obra com os dados atuais? A obra seguirá as notificações configuradas no CRM. Alterações futuras no estudo não atualizarão a obra.'))return;
+          if(!await confirm((check.reason?'Elétrica pendente. A obra ficará sem inversor definido. ':'')+'Criar uma obra com os dados atuais? A obra seguirá as notificações configuradas no CRM. Alterações futuras no estudo não atualizarão a obra.'))return;
           const list=await works();
           if(!live())return;
           if(list.length){showWorks(list);return}
           await save();
           const r=getResult();
           if(!live()||!ready()||!r?.total)return;
-          const out=await request('/api/eng',{start:'projeto',leadId,name:lead.name,phone:lead.phone||'',city:lead.city,address:lead.address,kwp:r.kwp,panels:r.total,module:m.module,inverter:(check.units?check.units+' × ':'')+m.inverter},'POST');
+          const out=await request('/api/eng',{start:'projeto',leadId,name:lead.name,phone:lead.phone||'',city:lead.city,address:lead.address,kwp:r.kwp,panels:r.total,module:m.module,inverter:check.units?m.inverter:'',inverterCount:check.units||null},'POST');
           if(live())showWorks([out]);
         }
       }catch(err){if(live())toast(err.message,true)}finally{delete b.dataset.busy}
