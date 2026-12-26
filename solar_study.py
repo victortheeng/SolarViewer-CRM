@@ -1,0 +1,100 @@
+"""One shared, versioned pre-sale layout per lead. No changes to the sale or work order."""
+import json
+import os
+from typing import Annotated, Literal
+
+from fastapi import Depends, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import update
+from sqlalchemy.exc import IntegrityError
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
+
+
+Distance = Annotated[float, Field(ge=-1000, le=1000)]
+Point = tuple[Distance, Distance]
+Sun = Annotated[float, Field(gt=0, le=12)]
+
+
+class Shape(Strict):
+    kind: Literal['roof', 'obstacle']
+    points: list[Point] = Field(min_length=3, max_length=40)
+    landscape: bool = False
+    removed: list[str] = Field(default_factory=list, max_length=2000)
+    tilt: float = Field(default=0, ge=0, le=75)
+    azimuth: float = Field(default=0, ge=0, lt=360)
+
+    @staticmethod
+    def check_size(shapes):
+        if sum(len(s.removed) for s in shapes) > 2000 or any(
+                len(i) > 16 for s in shapes for i in s.removed):
+            raise HTTPException(422, 'Seleção de módulos muito grande.')
+
+
+class Layout(Strict):
+    origin: tuple[Annotated[float, Field(ge=-80, le=80)], Annotated[float, Field(ge=-180, le=180)]] | None
+    shapes: list[Shape] = Field(max_length=20)
+    watts: int = Field(ge=50, le=1000)
+    width: float = Field(ge=.3, le=4)
+    height: float = Field(ge=.3, le=4)
+    margin: float = Field(ge=0, le=10)
+    gap: float = Field(ge=0, le=2)
+    consumption: float = Field(ge=0, le=1e9)
+    losses: float = Field(ge=0, le=95)
+    hsp: Sun
+    monthly: list[Sun] | None = Field(default=None, min_length=12, max_length=12)
+    surface: str = Field(max_length=64, pattern=r'^[a-z:-]*$')
+    module: str = Field(max_length=240)
+    inverter: str = Field(max_length=240)
+
+
+class Save(Strict):
+    revision: int = Field(ge=0, le=2**31)
+    layout: Layout
+
+
+def install(app, g):
+    Config = g['PlatformConfig']
+
+    def key(d, user, lead_id):
+        g['write_kind']('proposals', user)
+        lead = g['get_record'](d, user.org_id, 'leads', lead_id)
+        return f'solar-study:{user.org_id}:{lead.id}'
+
+    @app.get('/api/solar-studies/{lead_id}')
+    def read(lead_id: str, c=Depends(g['context'])):
+        d, user, _ = c
+        row = d.get(Config, key(d, user, lead_id))
+        result = json.loads(row.value) if row else {'revision': 0, 'layout': None}
+        # Only a domain-restricted, browser-facing map key belongs here.
+        result['satelliteKey'] = os.getenv('SV_MAPTILER_PUBLIC_KEY', '').strip()
+        return result
+
+    @app.put('/api/solar-studies/{lead_id}')
+    def save(lead_id: str, body: Save, c=Depends(g['context'])):
+        d, user, _ = c
+        ident = key(d, user, lead_id)
+        Shape.check_size(body.layout.shapes)
+        row = d.get(Config, ident)
+        previous = row.value if row else None
+        conflict = HTTPException(409, 'Outra pessoa salvou este estudo. Reabra para ver a última versão.')
+        if (json.loads(previous)['revision'] if previous else 0) != body.revision:
+            raise conflict
+        revision = body.revision + 1
+        value = json.dumps({'revision': revision, 'layout': body.layout.model_dump()}, ensure_ascii=False)
+        if row:
+            changed = d.execute(update(Config).where(Config.id == ident, Config.value == previous)
+                                .values(value=value).execution_options(synchronize_session=False))
+            if changed.rowcount != 1:
+                raise conflict
+        else:
+            d.add(Config(id=ident, value=value))
+        try:
+            g['add_audit'](d, user, user.org_id, 'solar-study.save', {'leadId': lead_id, 'revision': revision})
+            d.commit()
+        except IntegrityError:
+            d.rollback()
+            raise conflict from None
+        return {'revision': revision}

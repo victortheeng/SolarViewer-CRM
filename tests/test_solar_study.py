@@ -1,0 +1,34 @@
+from pathlib import Path
+import subprocess
+
+from helpers_v5 import test_account as account
+from test_v17 import record
+from test_engineering_flow import member
+
+
+def test_geometry():
+    subprocess.run(['node', str(Path(__file__).with_name('study_check.js'))], check=True)
+
+
+def test_solar_study_access_save_and_edit_conflict():
+    c, oid, _ = account()
+    other, _, _ = account()
+    lid = record(c, 'leads', {'name': 'Estudo Recife'})
+    url = '/api/solar-studies/' + lid
+    layout = dict(origin=[-8, -35], shapes=[dict(kind='roof', points=[[0, 0], [10, 0], [10, 6], [0, 6]])],
+                  watts=620, width=1.134, height=2.382, gap=.02, margin=.5,
+                  hsp=4.3, losses=20, consumption=500, surface='group:laje', module='', inverter='')
+    assert c.get(url).json()['revision'] == 0
+    assert other.get(url).status_code == 404
+    body = dict(revision=0, layout=layout)
+    assert other.put(url, json=body).status_code == 404
+    assert member(c, oid, 'viewer', 'Leitura').put(url, json=body).status_code == 403
+    assert c.put(url, json=body).json() == {'revision': 1}
+    assert c.get(url).json()['layout']['shapes'][0]['points'] == layout['shapes'][0]['points']
+    assert c.put(url, json=body).status_code == 409
+    body['revision'] = 1
+    layout['width'] = 0
+    assert c.put(url, json=body).status_code == 422
+    layout['width'] = 1.2
+    assert c.put(url, json=body).json() == {'revision': 2}
+    assert c.get(url).json()['layout']['width'] == 1.2

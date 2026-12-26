@@ -1,0 +1,49 @@
+#sv-study {--ss-accent:#8357dc; min-width:0; width:100%}
+#sv-study * {box-sizing:border-box}
+#sv-study [hidden]{display:none!important}
+#sv-study .page-head, #sv-study .ss-title {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#sv-study .ss-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(255px,30%);gap:16px;align-items:start}
+#sv-study :is(.ss-left,.ss-right,.ss-block,.ss-board){display:grid;gap:14px;min-width:0}
+#sv-study .ss-right{position:static;background:none;width:auto;padding:0;border:0;box-shadow:none}
+#sv-study :is(.ss-board,.ss-block){padding:18px}
+#sv-study :is(.ss-tools,.ss-row,#ss-actions){display:flex;align-items:end;flex-wrap:wrap;gap:9px}
+#sv-study :is(h3,h4,p){margin:0}
+#sv-study h3{font-size:17px}
+#sv-study h4{font-size:13px;margin:20px 0 0}
+#sv-study .btn{font-size:13px;min-height:38px;padding:8px 13px;max-width:100%;white-space:normal;height:auto}
+#sv-study .btn:disabled{opacity:.5;cursor:default}
+#sv-study label{font-size:12px;display:grid;gap:6px;min-width:0;flex:1 1 105px;font-weight:600}
+#sv-study :is(input,select){width:100%;min-width:0;height:40px;padding:8px 10px;font-size:14px;border:1px solid #9385ae60;border-radius:10px;background:transparent;color:inherit}
+#sv-study option {background:white;color:#222}
+#sv-study input:invalid{border-color:#dd8046}
+#sv-study small,#ss-hint{display:block;font-size:12px;line-height:1.5;opacity:.8;overflow-wrap:anywhere}
+#sv-study summary{cursor:pointer;font-weight:650}
+#sv-study details:not([open]){display:block}
+#sv-study details[open] summary{margin-bottom:12px}
+#sv-study .ss-row+.ss-row{margin-top:12px}
+#sv-study .ss-row small{flex:2 1 210px}
+#sv-study :is(.ss-pair,.ss-stats){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#ss-map{height:clamp(330px,48vh,610px);border-radius:14px;isolation:isolate;z-index:0;width:100%;background-color:#e8edf5;background-image:radial-gradient(#adbdd8 1px,transparent 1px);background-size:16px 16px}
+#ss-map.drawing,#ss-map.drawing canvas{cursor:crosshair}
+#sv-study #ss-map img{max-width:none!important}
+#sv-study #ss-map .leaflet-control a{color:#253449}
+#sv-study .ss-main{font-size:clamp(29px,3vw,44px);letter-spacing:-.04em;font-weight:700;line-height:1.2;margin-bottom:16px;color:var(--ss-accent)}
+#sv-study .ss-main span{font-size:18px;letter-spacing:0}
+#sv-study .ss-stats>div{border-top:1px solid #928ba640;padding:9px 0;min-width:0;overflow-wrap:anywhere}
+#sv-study .ss-stats strong{display:block;font-size:16px;margin-top:5px}
+#sv-study .ss-chart{height:108px;display:flex;align-items:end;gap:4px;margin:6px 0}
+#sv-study .ss-chart div{flex:1;text-align:center}
+#sv-study .ss-chart i{display:block;background:linear-gradient(#a588ff,#6b49bd);border-radius:4px 4px 0 0;margin-bottom:6px;print-color-adjust:exact}
+#ss-clients a{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #9385ae47;padding:16px 6px;color:inherit;gap:12px}
+#ss-clients a span:last-child{color:var(--ss-accent);white-space:nowrap}
+#ss-clients a:hover{background:#8a5bef0c}
+@media(max-width:1080px){#sv-study .ss-grid{grid-template-columns:minmax(0,1fr)}#sv-study .ss-right{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}}
+@media(max-width:600px){#sv-study :is(.ss-board,.ss-block){padding:12px}#sv-study .btn{font-size:12px;padding:7px 10px}#sv-study #ss-map{height:330px}#sv-study .ss-pair{grid-template-columns:1fr}#sv-study :is(input,select){font-size:16px}}
+@media print{
+  body:has(#sv-study) :is(.side,.top,.sv359-mobile-nav,#modal,#toast,.ss-tools,#ss-actions,#ss-hint,.ss-measures,.btn,.leaflet-control-zoom){display:none!important}
+  body:has(#sv-study) :is(.layout,.main,.content,#app){display:block!important;margin:0!important;padding:0!important;overflow:visible!important;height:auto!important;width:100%!important}
+  body:has(#sv-study),#sv-study .panel{color:#161329!important;background:white!important;box-shadow:none!important}
+  #sv-study .ss-grid{grid-template-columns:minmax(0,1fr) 245px}
+  #sv-study .ss-block{break-inside:avoid}
+  #ss-map{height:340px}
+}

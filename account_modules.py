@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
 CATALOG = {
-    'commercial': ('Comercial e propostas', ('leads','pipeline','contacts','proposals','solarcalc','marketplace','equipment','kits','suppliers','insights'), ()),
+    'commercial': ('Comercial e propostas', ('leads','pipeline','contacts','proposals','solarcalc','solarstudy','marketplace','equipment','kits','suppliers','insights'), ()),
     'administrative': ('Administrativo e contratos', ('adminops','contracts','files','documents','solar-financing','powers'), ('commercial',)),
     'operations': ('Operações e engenharia', ('operations','engineering','homologations','purchases','deliveries','installations','workorders','field','plants','surveys','engauto'), ('commercial','administrative')),
     'finance': ('Financeiro, comissões e financiamentos', ('transactions','commissions','financings','subscriptions'), ('commercial',)),
@@ -76,6 +76,7 @@ def require_path(modules,path,method):
         route='operations'
         if path.endswith('/payable') and 'finance' not in modules:
             raise HTTPException(403,'Módulo Financeiro não contratado.')
+    elif path.startswith('/api/solar-studies/'):route='solarstudy'
     elif path=='/api/eng-settings' or path=='/api/eng' or path.startswith('/api/eng/'):route='operations'
     elif path in ('/api/pos/day','/api/pos/auto','/api/pos-settings'):route='tasks'
     elif path=='/api/pos/goals':route='goals'
