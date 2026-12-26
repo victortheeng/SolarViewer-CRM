@@ -22,9 +22,9 @@
     const leadId=new URLSearchParams(location.hash.split('?')[1]).get('lead');
     const btn=(id,label,primary=false)=>'<button type="button" class="btn '+(primary?'primary':'outline')+'" data-do="'+id+'">'+label+'</button>';
     const link=id=>'#/solarstudy?lead='+encodeURIComponent(id);
-    let dead=false,map,resize,timer,searchTimer,seq=0;
+    let leave=()=>{},dead=false,map,resize,timer,searchTimer,seq=0;
     const live=()=>!dead&&root.isConnected;
-    const clean=()=>{dead=true;clearTimeout(timer);clearTimeout(searchTimer);resize?.disconnect();map?.remove();observer.disconnect()};
+    const clean=()=>{if(dead)return;dead=true;leave();clearTimeout(timer);clearTimeout(searchTimer);resize?.disconnect();map?.remove();observer.disconnect()};
     const observer=new MutationObserver(()=>{if(!root.isConnected)clean()});
     observer.observe(document.getElementById('app'),{childList:true,subtree:true});
     dispose=clean;
@@ -67,7 +67,7 @@
         <div class="ss-left">
           <section class="panel ss-board">
             <div class="ss-tools">${btn('roof','Desenhar telhado')}${btn('obstacle','Obstáculo')}${btn('finish','Concluir desenho',true)}${btn('undo','Desfazer')}${btn('cancel','Cancelar')}${btn('fit','Enquadrar')}</div>
-            <div id="ss-map" aria-label="Prancheta do telhado"></div>
+            <div id="ss-print"></div><div id="ss-map" aria-label="Prancheta do telhado"></div>
             <div id="ss-hint" role="status"></div>
             <div class="ss-row ss-measures">
               ${field('wide','Largura (m)',.3,150,'any',10)}${field('long','Comprimento (m)',.3,150,'any',6)}
@@ -138,22 +138,30 @@
       }
       async function save(){
         clearTimeout(timer);
-        if(saving)await saving;
+        while(saving)await saving;
         if(conflict)throw Error('Conflito de edição. Reabra o estudo antes de salvar.');
         if(!valid)throw Error('Confira as medidas e os campos destacados.');
         if(saved===dirty&&revision)return;
         const n=dirty;
-        status('Salvando…');
+        if(live())status('Salvando…');
         saving=request(endpoint,{revision,layout:structuredClone(model)},'PUT').then(r=>{
           revision=r.revision;saved=n;if(live())status(saved===dirty?'Salvo · v'+revision:'Alterações pendentes');
         }).catch(e=>{conflict=e.status===409;if(live())status(conflict?'Conflito de edição':'Falha ao salvar');throw e}).finally(()=>{saving=null});
         await saving;
       }
+      const beforeUnload=e=>{
+        if(dirty!==saved||draft.length){e.preventDefault();e.returnValue=''}
+      };
+      window.addEventListener('beforeunload',beforeUnload);
+      leave=()=>{
+        window.removeEventListener('beforeunload',beforeUnload);
+        if(dirty!==saved&&valid&&!conflict&&location.hash.startsWith('#/')&&location.hash!=='#/entrar')
+          save().catch(e=>toast('O estudo não foi salvo. '+e.message,true));
+      };
       function addShape(kind,points){
         if(model.shapes.length>=20)throw Error('Limite de 20 contornos.');
         if(points.some(p=>p.some(v=>Math.abs(v)>1000)))throw Error('Centralize o imóvel e use “Usar centro do mapa” antes de desenhar.');
         if(!geo.valid(points))throw Error('Contorno inválido. Evite cruzamentos e pontos repetidos.');
-        if(kind==='roof'&&model.shapes.some(s=>s.kind==='roof'&&geo.overlaps(s.points,points)))throw Error('As áreas de telhado não podem se sobrepor.');
         const shape={kind,points,landscape:false,removed:[],tilt:0,azimuth:0};
         geo.layout({...model,shapes:[...model.shapes,shape]});
         snapshot();active=model.shapes.push(shape)-1;tool='';draft=[];render();changed();fit();
@@ -247,18 +255,33 @@
       };
       function relocate(point,zoom){
         if(!point)throw Error('Informe latitude e longitude válidas.');
+        if(model.monthly){model.hsp=4.3;input('hsp').value=model.hsp}
         model.origin=point;model.monthly=null;source++;
         $('#ss-lat').value=point[0];$('#ss-lon').value=point[1];
         map.setView(point,zoom);
         if(background.value==='plan')background.value=record.satelliteKey?'sat':'map';
         backdrop();render();changed();
       }
+      function printPlan(){
+        // A fixed vector plan keeps the whole roof in the print area, even after zooming.
+        const points=model.shapes.flatMap(s=>s.points);
+        const xs=points.map(p=>p[0]),ys=points.map(p=>-p[1]);
+        const x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y;
+        const pad=Math.max(w,h)*.03;
+        const polygon=(pts,fill)=>'<polygon points="'+pts.map(([a,b])=>a+','+(-b)).join(' ')+'" fill="'+fill+'" stroke="#47566a" stroke-width="0.6" vector-effect="non-scaling-stroke"/>';
+        const plan='<svg viewBox="'+[x-pad,y-pad,w+2*pad,h+2*pad].join(' ')+'">'+
+          model.shapes.map(s=>polygon(s.points,s.kind==='roof'?'#e5eaf2':'#df805e')).join('')+
+          result.cells.filter(c=>c.active).map(c=>polygon(c.rect,'#234b79')).join('')+'</svg>';
+        const details=model.shapes.map((s,i)=>s.kind==='roof'?'Face '+(i+1)+' · '+num(geo.area(s.points),1)+' m² · inclinação '+num(s.tilt,1)+'° · azimute '+num(s.azimuth,1)+'°':'').filter(Boolean);
+        $('#ss-print').innerHTML=plan+'<p>'+details.join('<br>')+'</p><p>'+result.total+' × '+model.watts+' Wp · '+esc(model.module)+'<br>Inversor · '+esc(model.inverter||'a definir')+'</p><p>Recuo de '+num(model.margin,2)+' m · intervalo de '+num(model.gap,2)+' m</p>';
+        window.print();
+      }
       async function run(id){
         if(id==='save'){if(tool)throw Error('Conclua o desenho antes de salvar.');return save()}
         if(id==='quote'||id==='print'){
           if(tool||!result?.total)throw Error('Conclua o layout primeiro.');
-          await save();if(!live())return;
-          if(id==='print'){fit();map.invalidateSize();window.print();return}
+          await save();if(!live()||saved!==dirty||!result?.total)return;
+          if(id==='print'){printPlan();return}
           return quote(leadId,null,{kwp:+result.kwp.toFixed(3),surface:model.surface,
             summary:'Estudo solar v'+revision+' · '+result.total+' × '+model.watts+' Wp · '+num(result.kwp,3)+' kWp.'});
         }

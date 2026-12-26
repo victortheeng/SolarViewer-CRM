@@ -39,8 +39,15 @@
 #ss-clients a:hover{background:#8a5bef0c}
 @media(max-width:1080px){#sv-study .ss-grid{grid-template-columns:minmax(0,1fr)}#sv-study .ss-right{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}}
 @media(max-width:600px){#sv-study :is(.ss-board,.ss-block){padding:12px}#sv-study .btn{font-size:12px;padding:7px 10px}#sv-study #ss-map{height:330px}#sv-study .ss-pair{grid-template-columns:1fr}#sv-study :is(input,select){font-size:16px}}
+#ss-print{display:none}
+#ss-clients span:first-child,#ss-address{overflow-wrap:anywhere;min-width:0}
 @media print{
-  body:has(#sv-study) :is(.side,.top,.sv359-mobile-nav,#modal,#toast,.ss-tools,#ss-actions,#ss-hint,.ss-measures,.btn,.leaflet-control-zoom){display:none!important}
+  #sv-study :is(#ss-map,#ss-faces,.ss-left>.ss-block){display:none!important}
+  #ss-print{display:grid;gap:12px;font-size:12px}
+  #ss-print svg{width:100%;height:320px}
+  #sv-study :is(input,select,h1,h3,h4,small,strong,p){color:#161329!important}
+  #sv-study .ss-right{grid-template-columns:1fr}
+  body:has(#sv-study) :is(.side,.topbar,.sv359-mobile-nav,#modal,#toast,.ss-tools,#ss-actions,#ss-hint,.ss-measures,.btn,.leaflet-control-zoom){display:none!important}
   body:has(#sv-study) :is(.layout,.main,.content,#app){display:block!important;margin:0!important;padding:0!important;overflow:visible!important;height:auto!important;width:100%!important}
   body:has(#sv-study),#sv-study .panel{color:#161329!important;background:white!important;box-shadow:none!important}
   #sv-study .ss-grid{grid-template-columns:minmax(0,1fr) 245px}

@@ -18,4 +18,8 @@ assert.equal(G.overlaps(roof.points,box(10,0,12,6)),false);
 assert.equal(G.overlaps(roof.points,box(9,1,12,6)),true);
 assert.equal(G.overlaps(roof.points,roof.points),true);
 assert.throws(()=>G.layout({...s,shapes:[{...roof,points:box(0,0,1000,1000)}]}));
+assert.equal(G.overlaps(roof.points,box(9.99,0,12,6).reverse()),true);
+assert.equal(G.overlaps(roof.points,box(10,0,12,6).reverse()),false);
+assert.throws(()=>G.layout({...s,shapes:[roof,roof]}),/sobrepor/);
+assert.equal(G.layout({...s,margin:0,shapes:[roof,{kind:'obstacle',points:box(.95,0,1.05,2)}]}).total,28);
 console.log('Estudo solar: geometria e produção OK');
