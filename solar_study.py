@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 
 from fastapi import Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import update
+from sqlalchemy import update, select
 from sqlalchemy.exc import IntegrityError
 
 
@@ -73,7 +73,18 @@ class Electrical(Strict):
     micro: bool = False
 
 
+class Profile(Strict):
+    kind: Literal['module', 'inverter']
+    ref: str = Field(min_length=1, max_length=160, pattern=r'^(ft|local):[a-zA-Z0-9_.:-]+$')
+    data: Electrical
+    watts: int | None = Field(default=None, ge=50, le=1000)
+    width: float | None = Field(default=None, ge=.3, le=4)
+    height: float | None = Field(default=None, ge=.3, le=4)
+
+
 class Layout(Strict):
+    moduleRef: str = Field(default='', max_length=160)
+    inverterRef: str = Field(default='', max_length=160)
     design: Electrical | None = None
     photo: Photo | None = None
     origin: tuple[Annotated[float, Field(ge=-80, le=80)], Annotated[float, Field(ge=-180, le=180)]] | None
@@ -108,6 +119,43 @@ def install(app, g):
         g['write_kind']('proposals', user)
         lead = g['get_record'](d, user.org_id, 'leads', lead_id)
         return f'solar-study:{user.org_id}:{lead.id}'
+
+    def profile_prefix(user):
+        return f'study-profile:{user.org_id}:'
+
+    @app.get('/api/solar-studies/equipment/profiles')
+    def profiles(c=Depends(g['context'])):
+        d, user, _ = c
+        g['write_kind']('proposals', user)
+        return [json.loads(v) for v in d.scalars(select(Config.value).where(
+            Config.id.startswith(profile_prefix(user), autoescape=True)))]
+
+    @app.put('/api/solar-studies/equipment/profiles')
+    def store_profile(body: Profile, c=Depends(g['context'])):
+        d, user, _ = c
+        g['req_role'](user, {'owner', 'admin'})
+        g['write_kind']('proposals', user)
+        module = body.kind == 'module'
+        fields = ('voc vmp isc imp system bv bm ai' if module else
+                  'ac dc max start lo hi amps short tracks ports micro').split()
+        if not body.data.source.strip() or (module and not all((body.width, body.height, body.watts))):
+            raise HTTPException(422, 'Informe referência e medidas da ficha.')
+        data = body.data.model_dump(include=set(fields + ['source']), exclude_none=True)
+        if not all(k in data for k in fields):
+            raise HTTPException(422, 'Complete a ficha do equipamento antes de compartilhar.')
+        if (module and (data['imp'] > data['isc'] or data['vmp'] >= data['voc'] or
+                        abs(data['imp'] * data['vmp'] - body.watts) > .05 * body.watts)) or (
+                not module and (not data['lo'] < data['hi'] <= data['max'] or
+                                data['start'] > data['max'] or data['short'] < data['amps'])):
+            raise HTTPException(422, 'Revise os limites elétricos da ficha.')
+        value = dict(kind=body.kind, ref=body.ref, data=data)
+        if module:
+            value.update(width=body.width, height=body.height, watts=body.watts)
+        ident = profile_prefix(user) + body.kind + ':' + body.ref
+        d.merge(Config(id=ident, value=json.dumps(value)))
+        g['add_audit'](d, user, user.org_id, 'solar-study.profile', {'equipment': body.ref})
+        d.commit()
+        return value
 
     @app.get('/api/solar-studies/{lead_id}')
     def read(lead_id: str, c=Depends(g['context'])):

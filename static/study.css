@@ -106,3 +106,13 @@
  #sv-study #sd-report tr{break-inside:avoid}
  #sv-study #sd-report .sd-page{break-before:page}
 }
+
+#sv-study .ss-picker,#sv-study #sd-advanced[open],#sv-study .ss-picker details[open],#sv-study .ss-picker+details[open]{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+#sv-study .ss-picker select,#sv-study .ss-picker input{width:100%;min-width:0;max-width:100%;text-overflow:ellipsis}
+#sv-study #ss-options{display:grid;gap:8px;font-size:13px;overflow-wrap:anywhere}
+#sv-study #ss-options button{height:auto;text-align:left;white-space:normal}
+#sv-study .ss-picker summary,#sv-study .ss-picker+details summary,#sv-study #sd-advanced>summary{font-weight:600;cursor:pointer;padding:10px 0}
+#sv-study #ss-provider,#sv-study #ss-catalog{overflow-wrap:anywhere}
+#sv-study #sd-advanced[open]{padding:12px;border:1px solid var(--line);border-radius:12px}
+#sv-study .ss-picker .ss-pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:660px){#sv-study .ss-picker .ss-pair{grid-template-columns:minmax(0,1fr)}}

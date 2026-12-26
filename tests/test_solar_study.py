@@ -55,3 +55,20 @@ def test_study_multiple_inverters_in_work_order():
     info = eng_core.manual(dict(name='Teste', inverter='INV', inverterCount=4, panels=14))
     assert [item['qty'] for item in eng_core.kit(info)] == [14, 4]
     assert eng_core.kit(eng_core.manual(dict(name='Teste', inverter='INV')))[0]['qty'] == 1
+
+def test_company_profiles_restricted_and_isolated():
+    c, oid, _ = account()
+    other, _, _ = account()
+    seller = member(c, oid, 'seller', 'Vendas')
+    url = '/api/solar-studies/equipment/profiles'
+    data = dict(source='Ficha técnica', voc=51, vmp=40, imp=15.5, isc=16, system=1500,
+                bv=-.25, bm=-.3, ai=.05, plan='1 1 1 1 14', cold=10)
+    body = dict(ref='ft:abc', kind='module', watts=620, width=1.1, height=2.3, data=data)
+    assert seller.put(url, json=body).status_code == 403
+    assert c.put(url, json={**body, 'watts': 400}).status_code == 422
+    assert c.put(url, json=body).status_code == 200
+    row = seller.get(url).json()[0]
+    assert row['ref'] == 'ft:abc' and row['data']['voc'] == 51
+    assert 'plan' not in row['data'] and 'cold' not in row['data']
+    assert other.get(url).json() == []
+

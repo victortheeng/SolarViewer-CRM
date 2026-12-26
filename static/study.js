@@ -59,7 +59,7 @@
       const status=msg=>{$('#ss-status').textContent=msg};
       const hint=msg=>{$('#ss-hint').textContent=msg};
       const field=(k,label,min,max,step='any',v=model[k])=>'<label>'+label+'<input data-field="'+k+'" type="number" required min="'+min+'" max="'+max+'" step="'+step+'" value="'+esc(v)+'"></label>';
-      const entry=(k,title)=>'<label>'+title+'<input data-field="'+k+'" list="ss-'+k+'" maxlength="240" placeholder="Modelo ou referência" value="'+esc(model[k])+'"></label><datalist id="ss-'+k+'"></datalist>';
+      const entry=(k,title)=>'<label>'+title+'<input data-field="'+k+'" maxlength="240" placeholder="Modelo ou referência" value="'+esc(model[k])+'"></label>';
       $('#ss-address').textContent=[lead.name,lead.address,lead.city,lead.state].filter(Boolean).join(' · ');
       $('#ss-actions').innerHTML='<a class="btn outline" href="#/solarstudy">Trocar cliente</a>'+btn('save','Salvar')+btn('print','Imprimir / PDF')+btn('quote','Criar proposta',true);
       content.className='ss-grid';
@@ -130,9 +130,9 @@
       const steps=document.createElement('nav');
       steps.className='ss-steps';steps.setAttribute('aria-label','Etapas do estudo');
       const stages=[locator,board.querySelector('.ss-tools'),equipmentBlock,technical.panel,energy,$('.ss-summary')];
-      ['Local','Telhado','Equipamentos','Elétrica','Geração e perdas','Resumo'].forEach((name,i)=>{
+      ['Local','Telhado','Equipamentos','Elétrica','Simulação','Resumo'].forEach((name,i)=>{
         const b=document.createElement('button');b.type='button';b.textContent=name;
-        b.onclick=()=>{steps.querySelectorAll('button').forEach(el=>el.removeAttribute('aria-current'));b.setAttribute('aria-current','step');stages[i].scrollIntoView({block:'start',behavior:'smooth'})};
+        b.onclick=()=>{if(stages[i]===technical.panel)$('#sd-advanced').open=true;steps.querySelectorAll('button').forEach(el=>el.removeAttribute('aria-current'));b.setAttribute('aria-current','step');stages[i].scrollIntoView({block:'start',behavior:'smooth'})};
         steps.append(b);
       });
       content.before(steps);
@@ -352,7 +352,8 @@
         $('#ss-source').textContent=model.monthly?'NASA POWER · médias mensais horizontais.':'HSP manual de referência, igual em todos os meses.';
         $('[data-do="quote"]').disabled=!result?.total||result.kwp>1000;
         $('[data-do="print"]').disabled=!result?.total;
-        technical.update();paint();
+        specsSummary.textContent='Editar modelos e medidas · '+model.watts+' Wp · '+num(model.width,3)+' × '+num(model.height,3)+' m';
+        clearKits();technical.update();paint();
       }
       function render(){
         $('.ss-pin').hidden=!model.origin;
@@ -365,32 +366,176 @@
         if(face)$('#ss-face').onchange=e=>{active=+e.target.value;render()};
         summary();
       }
-      let equipment=[];
-      api('/api/v17/catalog').then(rows=>{
-        if(!live())return;
-        equipment=rows.filter(p=>!app.demo(p));
-        for(const k of ['module','inverter']){
-          const list=$('#ss-'+k);
-          for(const p of equipment.filter(p=>app.category(p)===k||k==='inverter'&&app.category(p)==='micro')){
-            list.append(new Option(p.name,p.name));
+      const picker=document.createElement('div');
+      picker.className='ss-picker';
+      equipmentBlock.querySelector('h3').after(picker);
+      picker.innerHTML='<div class="ss-row"><label>Buscar no catálogo<input type="search" placeholder="Marca, potência ou código"></label><button type="button" class="btn outline" id="ss-retry">Atualizar Fortlev</button></div>'+
+        '<small role="status" id="ss-provider">Consultando catálogo…</small><div class="ss-pair"><label>Módulos<select id="ss-modules"></select></label><label>Inversores<select id="ss-inverters"></select></label></div>'+
+        '<details id="ss-kits"><summary>Buscar kit Fortlev on-grid</summary><div class="ss-row"><label>Fases<select id="ss-phase"><option value="">Selecione</option><option value="1">Monofásico</option><option value="2">Bifásico</option><option value="3">Trifásico</option></select></label><label>Tensão (V)<select id="ss-voltage"><option value="">Selecione</option><option>127</option><option>220</option><option>380</option></select></label><button type="button" class="btn outline" id="ss-lookup">Consultar kits</button></div><div id="ss-options" role="status"></div></details>';
+      const manual=document.createElement('details');
+      manual.innerHTML='<summary>Editar modelos, potência e medidas</summary>';
+      const names=equipmentBlock.querySelector(':scope > .ss-pair'),dims=names.nextElementSibling;
+      names.before(manual);manual.append(names,dims);
+      const specsSummary=manual.querySelector('summary');
+      const profileBox=document.createElement('div');
+      profileBox.className='ss-row';
+      $('#sd-advanced').append(profileBox);
+      let stock=[],profiles=[],catalogSeq=0,kitSeq=0;
+      const kinds=['module','inverter'],category=p=>app.category(p)==='micro'?'inverter':app.category(p);
+      const search=picker.querySelector('input'),provider=$('#ss-provider'),options=$('#ss-options');
+      const ref=p=>p.source==='fortlev'?'ft:'+p.externalId:'local:'+p.id;
+      const menu=k=>$('#ss-'+k+'s');
+      const profile=(kind,id)=>profiles.find(x=>x.ref===id&&x.kind===kind);
+      const title=p=>[p.source==='fortlev'?'Fortlev':'Interno',p.name,p.power?p.power+' W':'',p.sku].filter(Boolean).join(' · ');
+      function menus(){
+        const q=search.value.toLowerCase().trim().split(/\s+/);
+        for(const k of kinds){
+          const sel=menu(k),id=model[k+'Ref'];
+          sel.replaceChildren(new Option(model[k]||'Selecione…',''));
+          for(const p of stock.filter(p=>category(p)===k&&q.every(v=>title(p).toLowerCase().includes(v)))){
+            sel.add(new Option(title(p)+(profile(k,ref(p))?' · ficha salva':''),ref(p)));
           }
+          if(id&&[...sel.options].some(o=>o.value===id))sel.value=id;
         }
-      }).catch(()=>{if(live())$('#ss-catalog').textContent='Catálogo indisponível. Informe o equipamento e as medidas manualmente.'});
+      }
+      search.oninput=menus;
+      async function loadCatalog(refresh=false){
+        const seq=++catalogSeq;
+        provider.textContent='Consultando catálogo…';
+        const local=api('/api/v17/catalog').then(a=>a.filter(p=>!app.demo(p))).catch(()=>[]);
+        const saved=api('/api/solar-studies/equipment/profiles').catch(()=>null);
+        let remote=[],msg='';
+        try{
+          const state=await api('/api/fortlev/status');
+          if(state.configured){
+            remote=await api('/api/fortlev/catalog'+(refresh?'?refresh=true':''));
+            msg='Fortlev conectada';
+          }else msg='Fortlev sem conexão. Configure pelo Catálogo.';
+        }catch{msg='Fortlev indisponível. Use o catálogo interno ou informe o modelo.'}
+        const localRows=await local,library=await saved;
+        if(!live()||seq!==catalogSeq)return;
+        profiles=library||[];
+        stock=[...remote,...localRows].filter(p=>p.id&&p.name&&p.name.length<=240&&p.active!==false&&kinds.includes(category(p))&&ref(p).length<=160&&(p.source!=='fortlev'||p.externalId));
+        provider.textContent=msg+' · '+stock.length+' equipamentos'+(library?'':' · Fichas da empresa indisponíveis');
+        menus();
+      }
+      $('#ss-retry').onclick=()=>loadCatalog(true);
+      loadCatalog();
+      function applyProduct(k,p){
+        const id=ref(p),savedProfile=profile(k,id),data={...p.studySpecs};
+        if(k==='inverter'){
+          data.micro=app.category(p)==='micro'||/micro/i.test(p.technology||'');
+          if(p.power>0)data.ac=p.power/1000;
+          if(p.maxPvPower>0)data.dc=p.maxPvPower/1000;
+        }
+        const match=savedProfile&&!(p.power>0&&Math.abs(p.power-(k==='module'?savedProfile.watts:savedProfile.data.ac*1000))>.01);
+        const other=k==='module'?'inverter':'module';
+        const otherSource=profile(other,model[other+'Ref'])?.data.source;
+        technical.reset(k);
+        model[k]=input(k).value=p.name;model[k+'Ref']=id;
+        if(match)Object.assign(data,savedProfile.data);
+        if(k==='module'){
+          const watts=match?savedProfile.watts:p.power;
+          if(Number.isInteger(watts)&&watts>=50&&watts<=1000)model.watts=watts;
+          const size=match?savedProfile:data;
+          if(size.width&&size.height&&size.width>=.3&&size.height>=.3&&size.width<=4&&size.height<=4){
+            if(size.width!==model.width||size.height!==model.height){
+              model.shapes.forEach(s=>{s.removed=[];s.moves={}});picked=null;history=[];
+            }
+            model.width=size.width;model.height=size.height;
+          }
+          for(const key of ['width','height','watts'])input(key).value=model[key];
+          if(!size.width||!size.height||watts!==model.watts)manual.open=true;
+        }
+        const keys=technical.groups[k==='module'?0:1][1].map(v=>v[0]);
+        if(k==='inverter')keys.push('micro');
+        for(const key of keys){
+          if(data[key]==null)continue;
+          const el=$('[data-spec="'+key+'"]');
+          el.value=key==='micro'?Number(data[key]):data[key];
+          if(el.checkValidity())model.design[key]=data[key];else el.value='';
+        }
+        model.design.source=[otherSource,data.source].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(' / ').slice(0,240);
+        $('[data-spec=source]').value=model.design.source;
+        return (k==='module'?'Módulo':'Inversor')+' · '+(match?'ficha da empresa':savedProfile?'potência divergente, ficha ignorada':'confira os dados na ficha');
+      }
+      async function choose(items,kit){
+        if(tool)return toast('Conclua o desenho primeiro.',true);
+        if((model.design.plan||items.some(([k])=>model[k])||model.shapes.some(s=>s.removed?.length||Object.keys(s.moves||{}).length))&&
+          !await app.confirm('Substituir os equipamentos selecionados e recalcular as strings? Novas dimensões restauram as posições dos módulos.')){menus();return}
+        if(!live())return;
+        const messages=items.map(([k,p])=>applyProduct(k,p));
+        menus();render();changed();
+        if(kit)messages.push('Kit consultado com '+kit.mods+' módulos e '+kit.invs+' inversores. Confira a quantidade no desenho e na proposta.');
+        $('#ss-catalog').textContent=messages.join(' • ')+'. Confirme potência e medidas antes de gerar a proposta.';
+      }
+      for(const k of kinds){
+        menu(k).onchange=()=>{
+          const p=stock.find(x=>category(x)===k&&ref(x)===menu(k).value);
+          if(p)choose([[k,p]]);else menus();
+        };
+        if(!record.manageMap)continue;
+        const b=document.createElement('button');b.type='button';b.className='btn outline';
+        b.textContent='Salvar ficha do '+(k==='module'?'módulo':'inversor');
+        profileBox.append(b);
+        b.onclick=async()=>{
+          const id=model[k+'Ref'];
+          if(!id)return toast('Escolha o equipamento pelo catálogo primeiro.',true);
+          if(!valid||root.querySelector('[data-spec]:invalid'))return toast('Revise os campos destacados.',true);
+          const body={ref:id,kind:k,data:structuredClone(model.design)};
+          if(k==='module')Object.assign(body,{width:model.width,height:model.height,watts:model.watts});
+          if(!await app.confirm('Confirma os dados de '+model[k]+' conforme a ficha do fabricante? A ficha ficará disponível para a empresa e substituirá a anterior.'))return;
+          try{
+            b.disabled=true;
+            const row=await request('/api/solar-studies/equipment/profiles',body,'PUT');
+            if(!live())return;
+            profiles=profiles.filter(x=>x.ref!==id||x.kind!==k).concat(row);menus();toast('Ficha salva para a empresa.');
+          }catch(e){toast(e.message,true)}finally{b.disabled=false}
+        };
+      }
+      function clearKits(){kitSeq++;options.replaceChildren()}
+      $('#ss-phase').onchange=$('#ss-voltage').onchange=clearKits;
+      $('#ss-lookup').onclick=async()=>{
+        const phase=+$('#ss-phase').value,voltage=$('#ss-voltage').value;
+        if(!phase||!voltage||!result?.total||result.kwp>1000)return options.textContent='Defina fases, tensão e um layout de até 1.000 kWp.';
+        const seq=++kitSeq,power=+result.kwp.toFixed(3),surface=model.surface;
+        options.textContent='Consultando a Fortlev…';
+        try{
+          const rows=await request('/api/fortlev/kits',{phase,voltage,power,surface,city:[lead.city,lead.state].filter(Boolean).join(' - '),system:'On-grid'});
+          if(!live()||seq!==kitSeq)return;
+          options.textContent='Selecione para importar os modelos. Preço, quantidade e disponibilidade devem ser confirmados na proposta.';
+          let count=0;
+          for(const row of rows){
+            const items=[],qty=[];
+            for(const k of kinds){
+              const parts=(row.components||[]).filter(p=>category(p)===k);
+              if(!parts.length||!parts[0].id||parts.some(p=>p.id!==parts[0].id))break;
+              const c=parts[0],p=stock.find(x=>ref(x)==='ft:'+c.id&&category(x)===k)||{...c,source:'fortlev',externalId:c.id};
+              if(!p.name||p.name.length>240||ref(p).length>160)break;
+              items.push([k,p]);qty.push(parts.reduce((n,x)=>n+Number(x.quantity),0));
+            }
+            if(items.length!==2)continue;
+            const b=document.createElement('button');b.type='button';b.className='btn outline';
+            b.textContent=items.map(([,p],i)=>qty[i]+' × '+p.name).join(' + ');
+            b.onclick=()=>choose(items,{mods:qty[0],invs:qty[1]});options.append(b);
+            if(++count>=6)break;
+          }
+          if(!count)options.textContent='Nenhum kit com um único modelo de módulo e inversor. Escolha os equipamentos pelo catálogo.';
+        }catch(e){if(live()&&seq===kitSeq)options.textContent=e.message}
+      };
       root.oninput=e=>{
         const el=e.target,k=el.dataset.field;
         if(!k||['long','wide'].includes(k))return;
         if(el.checkValidity()){
           const v=el.type==='number'?Number(el.value):el.value;
-          if(['module','inverter','watts'].includes(k)&&model[k]!==v)technical.reset(k==='watts'?'module':k);
+          if(['module','inverter','watts'].includes(k)&&model[k]!==v){
+            const kind=k==='watts'?'module':k;
+            technical.reset(kind);
+            if(k!=='watts'){model[k+'Ref']='';menu(k).selectedIndex=0}
+          }
           if(['tilt','azimuth','rise'].includes(k))model.shapes[active][k]=v;
           else model[k]=v;
           if(k==='hsp'){model.monthly=null;source++}
-          if(k==='module'){
-            const p=equipment.find(p=>app.category(p)==='module'&&p.name===v);
-            if(p&&Number.isInteger(+p.power)&&p.power>=50&&p.power<=1000){
-              model.watts=+p.power;input('watts').value=model.watts;
-            }
-          }
           if(['width','height','margin','gap'].includes(k)){
             model.shapes.forEach(s=>{s.removed=[];s.moves={}});picked=null;history=[];
           }
