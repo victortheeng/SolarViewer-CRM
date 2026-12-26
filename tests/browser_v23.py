@@ -793,7 +793,7 @@ with sync_playwright() as p:
  page.locator('#ss-clients a').filter(has_text='Cliente comum 055').first.click()
  page.wait_for_selector('#ss-map.leaflet-container')
  study_hash=page.evaluate("location.hash")
- assert page.locator('#sv-study .ss-steps button').count()==5
+ assert page.locator('#sv-study .ss-steps button').count()==6
  page.locator('#sv-study .ss-photo summary').click()
  page.locator('#ss-file').set_input_files({'name':'telhado.png','mimeType':'image/png','buffer':(root/'static/favicon-purple.png').read_bytes()})
  page.locator('#sv-study [data-do=photo]').click()
@@ -803,6 +803,29 @@ with sync_playwright() as p:
  page.locator('#sv-study [data-do=move]').click()
  page.locator('#sv-study [data-do=rectangle]').click()
  assert '14 de 14' in page.locator('#ss-output').inner_text()
+ page.locator('.sd-view summary').click()
+ page.wait_for_selector('.sd-view canvas')
+ assert 'Verificação pendente' in page.locator('#sd-audit').inner_text()
+ page.locator('#sv-study [data-field=consumption]').fill('650')
+ page.locator('[data-solar=size]').click()
+ assert '11 de 14' in page.locator('#ss-output').inner_text()
+ page.locator('[data-solar=all]').click()
+ page.locator('#sv-study [data-field=module]').fill('FV teste')
+ page.locator('#sv-study [data-field=inverter]').fill('INV teste')
+ page.evaluate('''specs=>{
+   for(const [key,value] of Object.entries(specs)){
+     const input=document.querySelector('[data-spec='+key+']')
+     input.value=value
+     input.dispatchEvent(new Event('input',{bubbles:true}))
+   }
+   window.initialPrint=window.print
+   window.print=()=>{window.reportMarkup=document.querySelector('#sd-report').innerHTML}
+ }''',dict(voc=51,vmp=40,isc=16,imp=15.5,system=1500,bv=-.25,bm=-.3,ai=.05,ac=10,dc=12,max=1000,start=180,lo=150,hi=850,amps=32,short=40,tracks=2,ports=2,cold=10,hot=70,gain=1))
+ page.wait_for_selector('#sd-audit svg')
+ page.locator('[data-solar=report]').click()
+ page.wait_for_function("!!window.reportMarkup")
+ assert page.evaluate("['Memorial de cálculo','data:image/png','Unifilar do inversor','<polygon','Materiais'].every(x=>reportMarkup.includes(x))")
+ page.evaluate('window.print=window.initialPrint;void 0')
  page.locator('#sv-study [data-do=rotate]').click()
  assert '12 de 12' in page.locator('#ss-output').inner_text()
  page.locator('#sv-study [data-do=undo]').click()
@@ -816,6 +839,7 @@ with sync_playwright() as p:
  page.wait_for_selector('#ss-map.leaflet-container')
  assert '14 de 14' in page.locator('#ss-output').inner_text()
  assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+2"),page.evaluate('document.documentElement.scrollWidth')
+ assert float(page.locator('[data-spec=voc]').input_value())==51
  assert page.locator('#ss-background').input_value()=='photo'
  page.screenshot(path=str(root/'test-previews'/'study_mobile.png'))
  page.set_viewport_size({'width':1440,'height':1000})

@@ -125,10 +125,12 @@
       $('#ss-place').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('[data-do="search"]').click()}};
       if(record.manageMap)local.insertAdjacentHTML('beforeend','<div class="ss-row"><label>Chave pública MapTiler da empresa<input id="ss-key" autocomplete="off" maxlength="128" placeholder="Restrita ao domínio do CRM"></label>'+btn('key','Ativar satélite')+btn('unkey','Remover chave')+'</div><small>Use uma chave pública autorizada para uso comercial. Ela ficará visível para a equipe. Nunca informe uma chave privada.</small>');
       message.textContent=model.origin?'Confira o telhado antes de desenhar.':'Use o endereço ou informe as coordenadas. A planta funciona sem localização.';
+      const technical=window.SolarDesign.mount({root,m:model,$,esc,num,lead,leadId,api,request,save,changed,
+        confirm:app.confirm,toast,render,snapshot,getResult:()=>result,live,ready:()=>!tool&&valid,canProject:record.canProject});
       const steps=document.createElement('nav');
       steps.className='ss-steps';steps.setAttribute('aria-label','Etapas do estudo');
-      const stages=[locator,board.querySelector('.ss-tools'),equipmentBlock,energy,$('.ss-summary')];
-      ['Local','Telhado','Equipamentos','Geração e perdas','Resumo'].forEach((name,i)=>{
+      const stages=[locator,board.querySelector('.ss-tools'),equipmentBlock,technical.panel,energy,$('.ss-summary')];
+      ['Local','Telhado','Equipamentos','Elétrica','Geração e perdas','Resumo'].forEach((name,i)=>{
         const b=document.createElement('button');b.type='button';b.textContent=name;
         b.onclick=()=>{steps.querySelectorAll('button').forEach(el=>el.removeAttribute('aria-current'));b.setAttribute('aria-current','step');stages[i].scrollIntoView({block:'start',behavior:'smooth'})};
         steps.append(b);
@@ -243,7 +245,7 @@
         clearTimeout(timer);
         while(saving)await saving;
         if(conflict)throw Error('Conflito de edição. Reabra o estudo antes de salvar.');
-        if(!valid)throw Error('Confira as medidas e os campos destacados.');
+        if(!valid||root.querySelector('[data-spec]:invalid'))throw Error('Confira as medidas e os campos destacados.');
         if(saved===dirty&&revision)return;
         const n=dirty;
         if(live())status('Salvando…');
@@ -350,7 +352,7 @@
         $('#ss-source').textContent=model.monthly?'NASA POWER · médias mensais horizontais.':'HSP manual de referência, igual em todos os meses.';
         $('[data-do="quote"]').disabled=!result?.total||result.kwp>1000;
         $('[data-do="print"]').disabled=!result?.total;
-        paint();
+        technical.update();paint();
       }
       function render(){
         $('.ss-pin').hidden=!model.origin;
@@ -379,6 +381,7 @@
         if(!k||['long','wide'].includes(k))return;
         if(el.checkValidity()){
           const v=el.type==='number'?Number(el.value):el.value;
+          if(['module','inverter','watts'].includes(k)&&model[k]!==v)technical.reset(k==='watts'?'module':k);
           if(['tilt','azimuth','rise'].includes(k))model.shapes[active][k]=v;
           else model[k]=v;
           if(k==='hsp'){model.monthly=null;source++}
@@ -418,7 +421,7 @@
           result.cells.filter(c=>c.active).map(c=>polygon(c.rect,'#234b79')).join('')+'</svg>';
         const details=model.shapes.map((s,i)=>s.kind==='roof'?'Face '+(i+1)+' · '+num(geo.area(s.points),1)+' m² · inclinação '+num(s.tilt,1)+'° · azimute '+num(s.azimuth,1)+'°':'').filter(Boolean);
         $('#ss-print').innerHTML=plan+'<p>'+details.join('<br>')+'</p><p>'+result.total+' × '+model.watts+' Wp · '+esc(model.module)+'<br>Inversor · '+esc(model.inverter||'a definir')+'</p><p>Recuo de '+num(model.margin,2)+' m · intervalo de '+num(model.gap,2)+' m</p>';
-        window.print();
+        technical.report();
       }
       async function run(id){
         if(id==='photo')return setPhoto();
@@ -450,7 +453,7 @@
           await save();if(!live()||saved!==dirty||!result?.total)return;
           if(id==='print'){printPlan();return}
           return quote(leadId,null,{kwp:+result.kwp.toFixed(3),surface:model.surface,
-            summary:'Estudo solar v'+revision+' · '+result.total+' × '+model.watts+' Wp · '+num(result.kwp,3)+' kWp.'});
+            summary:'Estudo solar v'+revision+' · '+result.total+' × '+model.watts+' Wp · '+num(result.kwp,3)+' kWp.'+technical.note()});
         }
         if(id==='nasa'){
           if(!model.origin)throw Error('Localize o imóvel antes de consultar a irradiação.');

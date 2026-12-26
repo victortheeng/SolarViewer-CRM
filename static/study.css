@@ -78,3 +78,31 @@
 @media screen and (min-width:1081px){#sv-study .ss-right{position:sticky;top:80px;align-self:start}}
 @media screen and (max-width:600px){#sv-study .ss-steps button{font-size:12px;padding:7px}#sv-study .ss-steps{gap:3px}#sv-study .ss-search label:first-child{flex-basis:100%}#sv-study .ss-tools{gap:5px}}
 @media print{#sv-study :is(.ss-steps,.ss-search,.ss-pin,.ss-board details,#ss-location,#ss-light){display:none!important}#sv-study .ss-main{color:#243859}}
+
+#sv-study .sd{min-width:0;display:grid;gap:14px}
+#sv-study details.sd:not([open]){display:block}
+#sv-study .sd summary{cursor:pointer;font-weight:650;padding:6px 0}
+#sv-study .sd-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:12px;margin:10px 0}
+#sv-study .sd :is(input,select,textarea){width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+#sv-study .sd textarea{font-family:monospace;min-height:95px}
+#sv-study .sd canvas{width:100%;height:auto;background:linear-gradient(#dae7fa,#f3f6fa);border-radius:14px}
+#sv-study .sd-scroll{min-width:0;max-width:100%;overflow:auto;margin:12px 0}
+#sv-study .sd-scroll table{width:100%;min-width:0;font-size:13px}
+#sv-study .sd-scroll :is(th,td){text-align:left;padding:9px;white-space:normal;overflow-wrap:anywhere;border-bottom:1px solid var(--line)}
+#sv-study .sd-status{padding:14px;border-left:4px solid var(--ss-accent);background:color-mix(in srgb,var(--ss-accent) 9%,transparent)}
+#sv-study .sd-status p{margin:6px 0 0}
+#sv-study .sd-circuit svg{display:block;margin:8px 0;min-width:640px}
+#sv-study .sd-sizing{margin-top:16px}
+#sv-study #sd-goal{flex:1 1 205px}
+#sd-report{display:none}
+@media print{
+ #sv-study:has(#sd-report)>:not(#sd-report){display:none!important}
+ #sv-study #sd-report{display:block!important;color:#142643;font:11pt/1.4 Arial,sans-serif;overflow-wrap:anywhere}
+ #sv-study #sd-report :is(svg,img){display:block;margin:8px auto;width:100%;max-height:68mm;object-fit:contain;break-inside:avoid}
+ #sv-study #sd-report .sd-circuit svg{min-width:0;max-height:none;height:auto}
+ #sv-study #sd-report .sd-scroll{overflow:visible}
+ #sv-study #sd-report :is(th,td){color:#142643!important;background:white!important;padding:5px;font-size:9pt}
+ #sv-study #sd-report :is(h1,h2,h4){color:#142643!important;break-after:avoid}
+ #sv-study #sd-report tr{break-inside:avoid}
+ #sv-study #sd-report .sd-page{break-before:page}
+}

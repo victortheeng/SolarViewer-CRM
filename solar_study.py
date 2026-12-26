@@ -41,7 +41,40 @@ class Photo(Strict):
     ratio: float = Field(ge=.1, le=10)
 
 
+class Electrical(Strict):
+    voc: float | None = Field(default=None, ge=0.001, le=10000)
+    vmp: float | None = Field(default=None, ge=0.001, le=10000)
+    isc: float | None = Field(default=None, ge=0.001, le=10000)
+    imp: float | None = Field(default=None, ge=0.001, le=10000)
+    system: float | None = Field(default=None, ge=0.001, le=10000)
+    ac: float | None = Field(default=None, ge=0.001, le=10000)
+    dc: float | None = Field(default=None, ge=0.001, le=10000)
+    max: float | None = Field(default=None, ge=0.001, le=10000)
+    start: float | None = Field(default=None, ge=0.001, le=10000)
+    lo: float | None = Field(default=None, ge=0.001, le=10000)
+    hi: float | None = Field(default=None, ge=0.001, le=10000)
+    amps: float | None = Field(default=None, ge=0.001, le=10000)
+    short: float | None = Field(default=None, ge=0.001, le=10000)
+    bv: float | None = Field(default=None, ge=-2, le=0)
+    bm: float | None = Field(default=None, ge=-2, le=0)
+    ai: float | None = Field(default=None, ge=0, le=2)
+    gain: float | None = Field(default=None, ge=1, le=3)
+    cold: float | None = Field(default=None, ge=-60, le=70)
+    hot: float | None = Field(default=None, ge=0, le=110)
+    tracks: int | None = Field(default=None, ge=1, le=64)
+    ports: int | None = Field(default=None, ge=1, le=16)
+    wires: int | None = Field(default=None, ge=1, le=10)
+    run: float | None = Field(default=None, ge=0, le=10000)
+    line: float | None = Field(default=None, ge=0, le=10000)
+    pipe: float | None = Field(default=None, ge=0, le=10000)
+    earth: float | None = Field(default=None, ge=0, le=10000)
+    plan: str = Field(default='', max_length=32000)
+    source: str = Field(default='', max_length=240)
+    micro: bool = False
+
+
 class Layout(Strict):
+    design: Electrical | None = None
     photo: Photo | None = None
     origin: tuple[Annotated[float, Field(ge=-80, le=80)], Annotated[float, Field(ge=-180, le=180)]] | None
     shapes: list[Shape] = Field(max_length=20)
@@ -84,6 +117,7 @@ def install(app, g):
         # Only a domain-restricted, browser-facing map key belongs here.
         setting = d.get(Config, f'study-map:{user.org_id}')
         result['satelliteKey'] = setting.value if setting and setting.value else os.getenv('SV_MAPTILER_PUBLIC_KEY', '').strip()
+        result['canProject'] = user.role in {'owner', 'admin', 'manager'}
         result['manageMap'] = user.role in {'owner', 'admin'}
         return result
 

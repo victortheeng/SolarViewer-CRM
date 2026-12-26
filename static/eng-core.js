@@ -336,9 +336,11 @@
   function manual(x){
     x=x||{};const t=S(x.phone,30).replace(/\D/g,'').replace(/^0+/,'');if(t&&(t.length<10||t.length>15))fail('Confira o WhatsApp: falta o DDD ou algum número.');
     const name=S(x.name,120);if(!name)fail('Informe o nome do cliente.');
-    return {name,phone:t.length===10||t.length===11?'55'+t:t,email:S(x.email,120),address:S(x.address,200)||S(x.city,80),city:S(x.city,80),kwp:N(x.kwp,'potência')||0,panels:N(x.panels,'módulos')||'',module:S(x.module,120),inverter:S(x.inverter,120),phases:'',utility:S(x.utility,80),uc:S(x.uc,40),installation:'',holder:'',beneficiaries:0,units:[],leadId:S(x.leadId,60)};
+    const count=x.inverterCount;
+    if(count!=null&&(!Number.isInteger(count)||count<1||count>2000))fail('Confira a quantidade de inversores.');
+    return {...(count?{inverterCount:count}:{}),name,phone:t.length===10||t.length===11?'55'+t:t,email:S(x.email,120),address:S(x.address,200)||S(x.city,80),city:S(x.city,80),kwp:N(x.kwp,'potência')||0,panels:N(x.panels,'módulos')||'',module:S(x.module,120),inverter:S(x.inverter,120),phases:'',utility:S(x.utility,80),uc:S(x.uc,40),installation:'',holder:'',beneficiaries:0,units:[],leadId:S(x.leadId,60)};
   }
-  const kit=i=>[...(i.panels?[{name:'Módulo '+(i.module||'solar'),qty:i.panels}]:[]),...(i.inverter?[{name:/inversor/i.test(i.inverter)?i.inverter:'Inversor '+i.inverter,qty:1}]:[])];
+  const kit=i=>[...(i.panels?[{name:'Módulo '+(i.module||'solar'),qty:i.panels}]:[]),...(i.inverter?[{name:/inversor/i.test(i.inverter)?i.inverter:'Inversor '+i.inverter,qty:i.inverterCount||1}]:[])];
   function begin(env,start){
     if(!['visita','projeto','parecer','instalacao'].includes(start))fail('Escolha por onde a obra começa.');
     const st=create({...env,info:{...env.info,materials:kit(env.info)}}),T=env.today;st.before=[];

@@ -30,7 +30,11 @@ def test_solar_study_access_save_and_edit_conflict():
     layout['width'] = 0
     assert c.put(url, json=body).status_code == 422
     layout['width'] = 1.2
+    layout['design'] = {'tracks': 1.2}
+    assert c.put(url, json=body).status_code == 422
+    layout['design'] = {'voc': 51, 'plan': '1 1 1 1 14'}
     assert c.put(url, json=body).json() == {'revision': 2}
+    assert c.get(url).json()['layout']['design']['voc'] == 51
     assert c.get(url).json()['layout']['width'] == 1.2
     layout['shapes'][0].update(moves={'0-1': [0.05, 0]}, rise=3)
     body['revision'] = 2
@@ -44,3 +48,10 @@ def test_solar_study_access_save_and_edit_conflict():
     body.update(revision=3)
     layout['photo'] = {'width': 30, 'ratio': 1, 'data': 'data:text/html;base64,AAAA'}
     assert c.put(url, json=body).status_code == 422
+
+
+def test_study_multiple_inverters_in_work_order():
+    import eng_core
+    info = eng_core.manual(dict(name='Teste', inverter='INV', inverterCount=4, panels=14))
+    assert [item['qty'] for item in eng_core.kit(info)] == [14, 4]
+    assert eng_core.kit(eng_core.manual(dict(name='Teste', inverter='INV')))[0]['qty'] == 1

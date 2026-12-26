@@ -38,3 +38,23 @@ assert.throws(()=>G.move(s,layout.cells[0],[-1,0]),/fora/);
 const shifted=G.move(s,layout.cells[0],[0,-.1]);
 assert.equal(shifted[0].moves['0-0'][1],-.1);
 assert.equal(G.layout({...s,shapes:shifted}).total,18);
+
+{
+ const {design}=require('../static/study-design.js');
+ const d={voc:50,vmp:40,isc:16,imp:15,system:1500,bv:-.25,bm:-.3,ai:.05,ac:10,dc:12,max:1000,start:180,lo:150,hi:850,amps:32,short:40,tracks:2,ports:2,cold:10,hot:70,gain:1};
+ const r={total:14,kwp:8.4,cells:Array.from({length:14},()=>({active:true,index:0}))};
+ const calc=(extra={})=>design({watts:600,module:'X',inverter:'Y',design:{...d,...extra}},r);
+ assert.equal(calc().units,1);
+ assert.equal(calc().rows[0].n,14);
+ assert.ok(calc().rows[0].voc>700);
+ assert.ok(calc({bv:null}).reason);
+ assert.ok(calc({amps:12}).reason);
+ assert.ok(calc({plan:'1 1 1 1 7\n1 1 1 1 7'}).reason);
+ assert.ok(calc({plan:'1 1 1 1 14',max:710,hi:700}).reason);
+ assert.equal(calc({plan:'1 1 1 2 7'}).strings,2);
+ assert.equal(calc({micro:true,lo:20,start:25,hi:55,max:60,ac:2.4,dc:3,ports:1,tracks:4}).units,4);
+ r.cells.slice(7).forEach(c=>c.index=1);
+ assert.deepEqual(calc().rows.map(v=>v.face),[1,2]);
+ assert.equal(calc({tracks:1}).units,2);
+ assert.ok(calc({plan:'1 1 1 1 14'}).reason);
+}
