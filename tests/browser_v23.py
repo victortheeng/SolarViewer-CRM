@@ -793,6 +793,14 @@ with sync_playwright() as p:
  page.locator('#ss-clients a').filter(has_text='Cliente comum 055').first.click()
  page.wait_for_selector('#ss-map.leaflet-container')
  study_hash=page.evaluate("location.hash")
+ assert page.locator('#sv-study .ss-steps button').count()==5
+ page.locator('#sv-study .ss-photo summary').click()
+ page.locator('#ss-file').set_input_files({'name':'telhado.png','mimeType':'image/png','buffer':(root/'static/favicon-purple.png').read_bytes()})
+ page.locator('#sv-study [data-do=photo]').click()
+ page.wait_for_selector('#ss-map .leaflet-image-layer')
+ page.locator('#sv-study [data-do=move]').click()
+ assert page.locator('#sv-study [data-do=move]').get_attribute('aria-pressed')=='true'
+ page.locator('#sv-study [data-do=move]').click()
  page.locator('#sv-study [data-do=rectangle]').click()
  assert '14 de 14' in page.locator('#ss-output').inner_text()
  page.locator('#sv-study [data-do=rotate]').click()
@@ -808,6 +816,7 @@ with sync_playwright() as p:
  page.wait_for_selector('#ss-map.leaflet-container')
  assert '14 de 14' in page.locator('#ss-output').inner_text()
  assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+2"),page.evaluate('document.documentElement.scrollWidth')
+ assert page.locator('#ss-background').input_value()=='photo'
  page.screenshot(path=str(root/'test-previews'/'study_mobile.png'))
  page.set_viewport_size({'width':1440,'height':1000})
  page.screenshot(path=str(root/'test-previews'/'study_desktop.png'))

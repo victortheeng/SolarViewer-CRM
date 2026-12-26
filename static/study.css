@@ -54,3 +54,27 @@
   #sv-study .ss-block{break-inside:avoid}
   #ss-map{height:340px}
 }
+
+#sv-study{--ss-accent:var(--accent,#8954de);overflow-wrap:anywhere}
+#sv-study .ss-steps{display:flex;flex-wrap:wrap;gap:6px;padding:6px;border:1px solid var(--line);border-radius:16px;margin:14px 0}
+#sv-study .ss-steps button{flex:auto;background:none;color:inherit;font:inherit;font-size:14px;border:0;border-radius:11px;padding:10px 12px;cursor:pointer}
+#sv-study .ss-steps button:is(:hover,[aria-current]),#sv-study [aria-pressed=true]{background:var(--ss-accent);color:var(--on-accent,#181428);box-shadow:none}
+#sv-study .ss-board{gap:10px;grid-template-columns:minmax(0,1fr)}
+#sv-study .ss-board details{padding:0;border:none;background:none;box-shadow:none;font-size:13px}
+#sv-study .ss-board details[open]{padding:12px;border:1px solid var(--line)}
+#sv-study .ss-search label:first-child{flex:3 1 240px}
+#sv-study .ss-search label:last-child{flex:1 1 135px}
+#sv-study .ss-search a{text-decoration:none}
+#sv-study :is(.ss-search,.ss-tools,.ss-block){scroll-margin-top:100px}
+#sv-study .ss-chart i{background:linear-gradient(180deg,var(--ss-accent),color-mix(in srgb,var(--ss-accent) 56%,#172342))}
+#sv-study .ss-auto{display:flex;align-items:center;margin-top:10px}
+#sv-study .ss-auto input{width:18px;height:18px}
+#sv-study #ss-light label:nth-child(2){display:flex;align-items:center;flex-wrap:wrap}
+#sv-study #ss-light input{padding:0;height:22px;accent-color:var(--ss-accent)}
+#sv-study #ss-map.ss-located:after{content:"";position:absolute;pointer-events:none;left:50%;top:50%;transform:translate(-50%,-50%);width:12px;height:12px;border-radius:50%;border:2px solid white;box-shadow:0 0 0 2px #344363;z-index:480}
+#sv-study #ss-map{background-color:#e5ebf2;background-size:20px 20px}
+#sv-study .ss-photo input[type=file]{height:auto}
+#sv-study :is(.ss-left,.ss-block,.ss-right){grid-template-columns:minmax(0,1fr)}
+@media screen and (min-width:1081px){#sv-study .ss-right{position:sticky;top:80px;align-self:start}}
+@media screen and (max-width:600px){#sv-study .ss-steps button{font-size:12px;padding:7px}#sv-study .ss-steps{gap:3px}#sv-study .ss-search label:first-child{flex-basis:100%}#sv-study .ss-tools{gap:5px}}
+@media print{#sv-study :is(.ss-steps,.ss-search,.ss-pin,.ss-board details,#ss-location,#ss-light){display:none!important}#sv-study .ss-main{color:#243859}}

@@ -44,6 +44,67 @@
     // A concave notch through a corner cannot be accepted at zero clearance.
     return margin>0 || rect.every(p=>inside(p,roof.points)||roof.sides.some(([a,b])=>distance(p,a,b)<EPS));
   }
+  // Representative solar days, local solar time, east/north/up coordinates.
+  const rad=Math.PI/180;
+  function sun(lat,month,hour){
+    const day=[17,47,75,105,135,162,198,228,258,288,318,344][month];
+    const d=23.45*rad*Math.sin(2*Math.PI*(284+day)/365),a=15*rad*(hour-12),p=lat*rad;
+    return [-Math.cos(d)*Math.sin(a),Math.cos(p)*Math.sin(d)-Math.sin(p)*Math.cos(d)*Math.cos(a),
+      Math.sin(p)*Math.sin(d)+Math.cos(p)*Math.cos(d)*Math.cos(a)];
+  }
+  function shadows(shapes,vector){
+    const [x,y,z]=vector;
+    if(z<=0)return [];
+    return shapes.filter(s=>s.kind==='obstacle'&&s.rise>0).flatMap(s=>{
+      const shift=([u,v])=>[u-x*s.rise/z,v-y*s.rise/z];
+      return edges(s.points).map(([a,b])=>[a,b,shift(b),shift(a)]);
+    });
+  }
+  function production(input,cells,kwp){
+    const lat=input.origin?.[0],days=[31,28,31,30,31,30,31,31,30,31,30,31];
+    const base=days.map((d,i)=>kwp*(input.monthly?.[i]??input.hsp)*d*(1-input.losses/100));
+    const raised=input.shapes.some(s=>s.kind==='obstacle'&&s.rise>0);
+    const tilted=input.shapes.some(s=>s.kind==='roof'&&s.tilt>0);
+    if(!kwp||lat==null||(!raised&&!tilted))return {months:base,shadeLoss:0};
+    const faces=input.shapes.map(s=>{
+      const t=(s.tilt||0)*rad,a=(s.azimuth||0)*rad;
+      return [Math.sin(t)*Math.sin(a),Math.sin(t)*Math.cos(a),Math.cos(t)];
+    });
+    const panels=cells.filter(c=>c.active).map(c=>({normal:faces[c.index],point:center(c.rect)}));
+    let shadeLoss=0;
+    const months=base.map((energy,m)=>{
+      let horizontal=0,energySum=0,blocked=0;
+      for(let h=.5;h<24;h++){
+        const v=sun(lat,m,h),z=v[2];if(z<=0)continue;
+        const shadow=raised?shadows(input.shapes,v).map(poly=>{
+          const xs=poly.map(p=>p[0]),ys=poly.map(p=>p[1]);
+          return {poly,x0:Math.min(...xs),x1:Math.max(...xs),y0:Math.min(...ys),y1:Math.max(...ys)};
+        }):[];
+        horizontal+=z;
+        for(const {normal:[e,n,u],point:p} of panels){
+          const beam=.65*Math.max(0,e*v[0]+n*v[1]+u*z);
+          const diffuse=z*(.35*(1+u)+.2*(1-u))/2;
+          energySum+=diffuse;
+          if(shadow.some(b=>p[0]>=b.x0&&p[0]<=b.x1&&p[1]>=b.y0&&p[1]<=b.y1&&inside(p,b.poly)))blocked+=beam;
+          else energySum+=beam;
+        }
+      }
+      if(!horizontal)return 0;
+      const factor=energy/(horizontal*panels.length);
+      shadeLoss+=factor*blocked;
+      return factor*energySum;
+    });
+    return {months,shadeLoss};
+  }
+  function move(input,cell,delta){
+    const shape=input.shapes[cell.index],moves={...shape.moves};
+    const current=moves[cell.key]||[0,0];
+    moves[cell.key]=current.map((v,i)=>v+delta[i]);
+    const shapes=input.shapes.slice();
+    shapes[cell.index]={...shape,moves};
+    layout({...input,shapes});
+    return shapes;
+  }
   function layout(input) {
     const zones=input.shapes.map(s=>({...s,sides:edges(s.points)}));
     const obstacles=zones.filter(s=>s.kind==='obstacle'), cells=[];
@@ -68,19 +129,32 @@
       const hidden=new Set(roof.removed);
       for(let r=0;r<ny;r++)for(let c=0;c<nx;c++){
         const x=x0+c*(w+input.gap),y=y0+r*(h+input.gap);
-        const rect=[[x,y],[x+w,y],[x+w,y+h],[x,y+h]].map(([u,v])=>[u*co-v*si,u*si+v*co]);
+        let rect=[[x,y],[x+w,y],[x+w,y+h],[x,y+h]].map(([u,v])=>[u*co-v*si,u*si+v*co]);
         if(!fits(rect,roof,obstacles,input.margin))continue;
         const key=r+'-'+c, active=!hidden.has(key);
+        const shift=roof.moves?.[key];
+        if(shift){
+          rect=rect.map(([u,v])=>[u+shift[0],v+shift[1]]);
+          if(!fits(rect,roof,obstacles,input.margin))throw Error('Posição fora da face ou próxima de obstáculo. Ajuste o recuo ou restaure as posições.');
+        }
         if(active)total++;
-        cells.push({rect,index,key,active});
+        cells.push({rect,index,key,active,moved:!!shift});
         if(cells.length>2000)throw Error('Máximo de 2.000 posições por estudo.');
       }
     }
+    for(const c of cells){
+      if(!c.moved||!c.active)continue;
+      for(const other of cells){
+        if(c===other||!other.active)continue;
+        if(Math.hypot(c.rect[0][0]-other.rect[0][0],c.rect[0][1]-other.rect[0][1])>2*Math.hypot(input.height,input.width)+input.gap)continue;
+        if(overlaps(c.rect,other.rect)||input.gap>0&&edges(c.rect).some(([a,b])=>edges(other.rect).some(([u,v])=>separation(a,b,u,v)+EPS<input.gap)))
+          throw Error('Movimento bloqueado. Respeite o espaço entre módulos.');
+      }
+    }
     const kwp=total*input.watts/1000;
-    const months=[31,28,31,30,31,30,31,31,30,31,30,31].map((days,i)=>
-      kwp*(input.monthly?.[i]??input.hsp)*days*(1-input.losses/100));
+    const {months,shadeLoss}=production(input,cells,kwp);
     const annual=months.reduce((a,b)=>a+b,0);
-    return {cells,total,meters,kwp,months,annual,average:annual/12};
+    return {shadeLoss,cells,total,meters,kwp,months,annual,average:annual/12};
   }
   function overlaps(a,b){
     const A=edges(a),B=edges(b);
@@ -98,7 +172,7 @@
       B.some(([s,t])=>within(s,a,A)||within(center([s,t]),a,A)) ||
       (inside(center(a),a)&&within(center(a),b,B)) || (inside(center(b),b)&&within(center(b),a,A));
   }
-  const api={layout,valid,overlaps,area};
+  const api={move,sun,shadows,layout,valid,overlaps,area};
   if(typeof module!=='undefined')module.exports=api;
   else root.SolarGeometry=api;
 })(globalThis);

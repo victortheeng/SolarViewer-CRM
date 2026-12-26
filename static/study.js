@@ -96,36 +96,139 @@
             ${field('consumption','Consumo mensal (kWh)',0,1e9)}
             <div class="ss-pair">${field('hsp','HSP (h/dia)',.01,12)}${field('losses','Perdas (%)',0,95)}</div>
             ${btn('nasa','Consultar NASA POWER')}<small id="ss-source"></small>
-            <small>Estimativa preliminar no plano horizontal. Inclinação e azimute são registros da visita. Inclua as perdas de orientação e sombra na avaliação técnica.</small>
+            <small>Pré-estudo com coordenadas · azimute de 0° ao norte, 90° a leste. Um dia típico por mês, 35% de radiação difusa e albedo de 20%. Sombra direta no centro dos módulos, em planta. Evite repetir essas perdas no campo acima.</small>
           </section>
         </aside>`;
       const input=k=>$('[data-field="'+k+'"]');
       input('surface').value=model.surface;
       status(revision?'Salvo · v'+revision:'Novo estudo');
+      const address=[lead.address,lead.city,lead.state].filter(Boolean).join(', ');
+      const board=$('.ss-board'),local=$('details.ss-block'),equipmentBlock=$('section.ss-block'),energy=$('.ss-right section:last-child');
+      local.open=false;
+      local.querySelector('summary').textContent='Coordenadas e configuração do satélite';
+      const bg=$('#ss-background');
+      board.prepend(local);
+      const locator=document.createElement('div');
+      locator.className='ss-row ss-search';
+      locator.innerHTML='<label>Endereço da instalação<input id="ss-place" maxlength="240" placeholder="Rua, número, cidade e UF"></label>'+btn('search','Buscar imóvel')+'<a id="ss-external" target="_blank" rel="noopener noreferrer" class="btn outline">Ver no Google Maps ↗</a>';
+      locator.append(bg.closest('label'));
+      board.prepend(locator);
+      $('#ss-place').value=address;
+      const message=document.createElement('small');
+      message.id='ss-location';message.setAttribute('role','status');locator.after(message);
+      const linkMap=()=>{
+        const p=model.origin;
+        $('#ss-external').href=p?'https://www.google.com/maps/@?api=1&map_action=map&center='+p.join('%2C')+'&zoom=19&basemap=satellite':'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent($('#ss-place').value||'Brasil');
+      };
+      linkMap();
+      $('#ss-place').oninput=()=>{$('#ss-external').href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent($('#ss-place').value)};
+      $('#ss-place').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('[data-do="search"]').click()}};
+      if(record.manageMap)local.insertAdjacentHTML('beforeend','<div class="ss-row"><label>Chave pública MapTiler da empresa<input id="ss-key" autocomplete="off" maxlength="128" placeholder="Restrita ao domínio do CRM"></label>'+btn('key','Ativar satélite')+btn('unkey','Remover chave')+'</div><small>Use uma chave pública autorizada para uso comercial. Ela ficará visível para a equipe. Nunca informe uma chave privada.</small>');
+      message.textContent=model.origin?'Confira o telhado antes de desenhar.':'Use o endereço ou informe as coordenadas. A planta funciona sem localização.';
+      const steps=document.createElement('nav');
+      steps.className='ss-steps';steps.setAttribute('aria-label','Etapas do estudo');
+      const stages=[locator,board.querySelector('.ss-tools'),equipmentBlock,energy,$('.ss-summary')];
+      ['Local','Telhado','Equipamentos','Geração e perdas','Resumo'].forEach((name,i)=>{
+        const b=document.createElement('button');b.type='button';b.textContent=name;
+        b.onclick=()=>{steps.querySelectorAll('button').forEach(el=>el.removeAttribute('aria-current'));b.setAttribute('aria-current','step');stages[i].scrollIntoView({block:'start',behavior:'smooth'})};
+        steps.append(b);
+      });
+      content.before(steps);
+      $('.ss-tools').insertAdjacentHTML('beforeend',btn('move','Mover módulo')+btn('restore','Restaurar posições'));
+      board.querySelector('#ss-hint').insertAdjacentHTML('afterend','<div class="ss-row" id="ss-light"><label>Mês da sombra<select id="ss-month">'+ 'Jan Fev Mar Abr Mai Jun Jul Ago Set Out Nov Dez'.split(' ').map((m,i)=>'<option value="'+i+'">'+m+'</option>').join('')+'</select></label><label>Hora solar <output id="ss-time">15h</output><input type="range" min="6" max="18" step="1" value="15" id="ss-hour"></label><small id="ss-sun"></small></div>');
+      $('#ss-hour').oninput=$('#ss-month').onchange=()=>paint();
+      let moving=false,picked=null,locSeq=0;
+      async function findPlace(auto=false){
+        const q=$('#ss-place').value.trim();
+        if(!q)throw Error('Preencha o endereço para buscar.');
+        const token=++locSeq;
+        message.textContent='Localizando endereço…';
+        try{
+          const url='https://photon.komoot.io/api/?limit=5&countrycode=BR&q='+encodeURIComponent(q);
+          const response=await fetch(url,{signal:AbortSignal.timeout(8500),referrerPolicy:'origin'});
+          if(!response.ok)throw Error();
+          const {features}=await response.json();
+          if(!live()||token!==locSeq||q!==$('#ss-place').value.trim())return;
+          const hit=features?.find(f=>f.properties.countrycode==='BR');
+          if(!hit)throw Error();
+          const [lon,lat]=hit.geometry.coordinates,p=coords(lat,lon);
+          if(!p)throw Error();
+          const info=hit.properties;
+          if(model.shapes.length||tool||dirty||model.origin||model.monthly){
+            if(auto){message.textContent='Localização mantida. Use Buscar imóvel para mudar.';return}
+            if(!await app.confirm('Mover o estudo para o endereço encontrado e limpar a série solar?')){message.textContent='Localização mantida.';return}
+          }
+          if(!live()||token!==locSeq||tool)return;
+          relocate(p,info.housenumber?20:17,false);
+          message.textContent='Local aproximado · '+[info.street||info.name,info.housenumber,info.city,info.state].filter(Boolean).join(', ')+' · Photon / OpenStreetMap. Ajuste o mapa e confirme o centro.';
+        }catch{
+          if(live()&&token===locSeq)message.textContent='Endereço não localizado. Confira a cidade e o número ou informe as coordenadas.';
+        }
+      }
+      locator.insertAdjacentHTML('afterend','<div class="ss-row ss-pin">'+btn('pin','Confirmar centro do mapa')+'<small>Norte para cima · A primeira aresta orienta as fileiras.</small></div>');
+      local.querySelector('[data-do="pin"]').remove();
+      
+
       const background=$('#ss-background');
+      const aerial=new Option('Foto aérea','photo');
+      background.add(aerial);
+      const photoBox=document.createElement('details');
+      photoBox.className='ss-photo';
+      photoBox.innerHTML='<summary>Foto aérea própria</summary><small>Use uma imagem vertical com norte para cima. Informe a largura total em metros. A imagem reduzida será salva no estudo e centralizada na origem.</small><div class="ss-row"><label>Imagem<input id="ss-file" type="file" accept="image/jpeg,image/png,image/webp"></label><label>Largura real (m)<input id="ss-span" type="number" step="any" min="1" max="1000" value="'+(model.photo?.width||30)+'"></label>'+btn('photo','Aplicar foto')+btn('clearphoto','Remover foto')+'</div>';
+      local.after(photoBox);
+      async function setPhoto(){
+        const file=$('#ss-file').files[0],width=+$('#ss-span').value;
+        if(!$('#ss-span').reportValidity()||width<1)throw Error('Confira a largura da imagem.');
+        if(!file&&!model.photo)throw Error('Selecione uma imagem.');
+        let photo=model.photo;
+        if(file){
+          if(file.size>15*1024*1024||!['image/png','image/webp','image/jpeg'].includes(file.type))throw Error('Use JPG, PNG ou WebP de até 15 MB.');
+          const img=await createImageBitmap(file);
+          const canvas=document.createElement('canvas'),scale=Math.min(1,1600/Math.max(img.width,img.height));
+          canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
+          canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);img.close();
+          let data;
+          for(const quality of [.82,.65,.45,.3]){
+            data=canvas.toDataURL('image/jpeg',quality);if(data.length<=520000)break;
+          }
+          if(data.length>520000)throw Error('Reduza o tamanho da imagem.');
+          photo={data,ratio:canvas.height/canvas.width};
+        }
+        if(!live())return;
+        if(photo.ratio*width>2000||photo.ratio>10||photo.ratio<.1)throw Error('Confira a proporção e a largura da foto.');
+        locSeq++;model.photo={...photo,width};background.value='photo';backdrop();fit();changed();photoBox.open=false;
+      }
       const origin=()=>model.origin||[0,0], scale=()=>111319.490793*Math.cos(origin()[0]*Math.PI/180);
       const ll=([x,y])=>[origin()[0]+y/111319.490793,origin()[1]+x/scale()];
       const xy=p=>[(p.lng-origin()[1])*scale(),(p.lat-origin()[0])*111319.490793];
-      map=L.map($('#ss-map'),{maxZoom:23,minZoom:3,doubleClickZoom:false,preferCanvas:true,zoomSnap:.5}).setView(origin(),21);
+      map=L.map($('#ss-map'),{maxZoom:25,minZoom:3,zoomAnimation:false,doubleClickZoom:false,preferCanvas:true,zoomSnap:.5}).setView(origin(),21);
       L.control.scale({imperial:false}).addTo(map);
       drawing=L.layerGroup().addTo(map);
-      resize=new ResizeObserver(()=>{if(live())map.invalidateSize({pan:false})});resize.observe($('#ss-map'));
+      resize=new ResizeObserver(()=>{if(live()){map.invalidateSize({pan:true,animate:false});if(model.shapes.length&&!tool)fit()}});resize.observe($('#ss-map'));
       function backdrop(){
-        if(layer)map.removeLayer(layer);
+        $('#ss-map').classList.toggle('ss-located',!!model.origin&&['sat','map'].includes(background.value));
+        if(layer){map.removeLayer(layer);layer=null}
+        if(background.value==='photo'){
+          if(!model.photo){background.value='plan';photoBox.open=true;return}
+          const a=model.photo.width/2,b=a*model.photo.ratio;
+          layer=L.imageOverlay(model.photo.data,[ll([-a,-b]),ll([a,b])]).addTo(map);
+          return;
+        }
         const sat=background.value==='sat';
         if(background.value==='plan')return;
-        if(!model.origin){background.value='plan';hint('Informe coordenadas ou localize o município primeiro.');return}
+        if(!model.origin){background.value='plan';local.open=true;hint('Informe coordenadas ou localize o município primeiro.');return}
         const url=sat?'https://api.maptiler.com/tiles/satellite-v2/{z}/{x}/{y}.jpg?key='+encodeURIComponent(record.satelliteKey):'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-        layer=L.tileLayer(url,{maxNativeZoom:sat?22:19,maxZoom:23,referrerPolicy:'origin',attribution:sat?
-          '<a href="https://www.maptiler.com/copyright/" target="_blank" rel="noopener">© MapTiler</a>':
+        layer=L.tileLayer(url,{maxNativeZoom:sat?20:19,maxZoom:25,referrerPolicy:'origin',attribution:sat?
+          '<a href="https://www.maptiler.com/copyright/" target="_blank" rel="noopener">© MapTiler</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>':
           '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>'});
         layer.on('tileerror',()=>hint('Imagem indisponível nesta área. Use a planta ou ajuste o zoom.'));
         layer.addTo(map);
       }
-      background.onchange=backdrop;
+      background.onchange=()=>{backdrop();if(background.value==='photo')fit()};
       function fit(){
         const p=model.shapes.flatMap(s=>s.points.map(ll));
-        if(p.length)map.fitBounds(p,{padding:[32,32],maxZoom:22});
+        if(p.length)map.fitBounds(p,{padding:[32,32],maxZoom:25,animate:false});
+        else if(background.value==='photo'&&layer)map.fitBounds(layer.getBounds(),{animate:false,padding:[8,8]});
         else map.setView(origin(),21);
       }
       function snapshot(){
@@ -170,16 +273,34 @@
         return L.polygon(points.map(ll),{interactive:false,weight:2,color:'#7945dc',fillOpacity:.12,...style}).addTo(drawing);
       }
       function paint(){
+        const sunPanel=$('#ss-light');
+        sunPanel.hidden=!model.shapes.some(s=>s.kind==='obstacle');
+        const time=+$('#ss-hour').value;
+        $('#ss-time').textContent=time+'h';
+        const v=model.origin?geo.sun(model.origin[0],+$('#ss-month').value,time):null;
+        $('#ss-sun').textContent=!v?'Localize o imóvel para calcular sombras.':v[2]<=0?'Sol abaixo do horizonte.':'Elevação solar de '+num(Math.asin(v[2])*180/Math.PI,1)+'°';
+        $('[data-do="move"]').setAttribute('aria-pressed',String(moving));
+        $('[data-do="restore"]').hidden=!model.shapes.some(s=>Object.keys(s.moves||{}).length);
         drawing.clearLayers();
         model.shapes.forEach((s,i)=>path(s.points,s.kind==='obstacle'?{color:'#dc6235',fillOpacity:.45}:{color:i===active?'#8952ff':'#598da0',dashArray:'6 4'}));
         for(const c of result?.cells||[]){
           const panel=path(c.rect,{color:c.active?'#94c9fd':'#9378c8',weight:1,fillColor:'#103c72',fillOpacity:c.active?.92:.04,interactive:!tool,bubblingMouseEvents:false});
-          panel.on('click',()=>{snapshot();active=c.index;
+          panel.on('click',()=>{
+            if(moving){
+              if(!c.active&&picked){place(geoCenter(c));return}
+              picked=c.active?c:null;paint();return;
+            }
+            const next=structuredClone(model.shapes),faceNext=next[c.index];
+            faceNext.removed=c.active?[...faceNext.removed,c.key]:faceNext.removed.filter(k=>k!==c.key);
+            try{geo.layout({...model,shapes:next})}catch(e){toast(e.message,true);return}
+            snapshot();active=c.index;
             const face=model.shapes[active];
             face.removed=c.active?[...face.removed,c.key]:face.removed.filter(k=>k!==c.key);
             render();changed();
           });
         }
+        if(v&&v[2]>0&&!sunPanel.hidden)for(const poly of geo.shadows(model.shapes,v))path(poly,{weight:0,fillColor:'#2b192e',fillOpacity:.37});
+        if(picked)path(picked.rect,{color:'#ffbb31',weight:3,fillOpacity:.2});
         if(draft.length){
           L.polyline(draft.map(ll),{color:'#7954df',interactive:false}).addTo(drawing);
           draft.forEach(p=>L.circleMarker(ll(p),{radius:4,color:'#6946b8',fillOpacity:1,interactive:false}).addTo(drawing));
@@ -188,15 +309,31 @@
         for(const id of ['finish','cancel'])$('[data-do="'+id+'"]').hidden=!tool;
         $('[data-do="finish"]').disabled=draft.length<3;
         $('[data-do="undo"]').disabled=tool?!draft.length:!history.length;
-        hint(tool?'Marque os cantos em ordem e conclua o desenho. '+draft.length+' pontos.':model.shapes.length?'Toque nos módulos para retirar ou recolocar. A distribuição é uma estimativa em planta.':'Desenhe uma face ou insira um retângulo com as medidas do telhado.');
+        hint(moving?(picked?'Clique no novo centro ou use as setas para mover 5 cm.':'Selecione o módulo que deseja mover.'):tool?'Marque os cantos em ordem e conclua o desenho. '+draft.length+' pontos.':model.shapes.length?'Toque nos módulos para retirar ou recolocar. A distribuição é uma estimativa em planta.':'Desenhe uma face ou insira um retângulo com as medidas do telhado.');
       }
-      map.on('click',e=>{if(tool&&draft.length<40){draft.push(xy(e.latlng));paint()}});
+      const geoCenter=c=>c.rect[0].map((v,i)=>(v+c.rect[2][i])/2);
+      function place(dest){
+        if(!picked)return;
+        const start=geoCenter(picked);
+        try{
+          const shapes=geo.move(model,picked,dest.map((v,i)=>v-start[i]));
+          snapshot();model.shapes=shapes;active=picked.index;
+          const {index,key}=picked;picked=null;render();changed();
+          picked=result?.cells.find(c=>c.index===index&&c.key===key);paint();
+        }catch(e){toast(e.message,true)}
+      }
+      $('#ss-map').addEventListener('keydown',e=>{
+        const step={ArrowUp:[0,.05],ArrowDown:[0,-.05],ArrowRight:[.05,0],ArrowLeft:[-.05,0]}[e.key];
+        if(step&&picked){e.stopPropagation();e.preventDefault();place(geoCenter(picked).map((v,i)=>v+step[i]))}
+      },true);
+      map.on('click',e=>{if(moving){place(xy(e.latlng));return}if(tool&&draft.length<40){draft.push(xy(e.latlng));paint()}});
       function summary(){
         valid=[...root.querySelectorAll('[data-field]')].every(i=>['long','wide'].includes(i.dataset.field)||i.checkValidity());
         const out=$('#ss-output');
         try{
           if(!valid)throw Error('Revise os campos do estudo.');
           result=geo.layout(model);
+          if(picked)picked=result.cells.find(c=>c.index===picked.index&&c.key===picked.key&&c.active);
           const {total,kwp,annual,average,months,meters,cells}=result;
           const stat=(title,value)=>'<div><small>'+title+'</small><strong>'+value+'</strong></div>';
           const coverage=model.consumption?num(100*average/model.consumption,1)+'%':'—';
@@ -204,8 +341,10 @@
             stat('Módulos',total+' de '+cells.length)+stat('Área bruta',num(meters,1)+' m²')+
             stat('Média mensal',num(average)+' kWh')+stat('Cobertura',coverage)+
             stat('Geração anual',num(annual)+' kWh')+stat('Área dos painéis',num(total*model.width*model.height,1)+' m²')+
+            stat('Sombra estimada',num(result.shadeLoss,1)+' kWh/ano')+stat('Balanço mensal',model.consumption?num(average-model.consumption,1)+' kWh':'—')+
             '</div><h4>Geração mensal · kWh</h4><div class="ss-chart">'+months.map((v,i)=>
               '<div title="'+num(v,1)+' kWh"><i style="height:'+Math.round(78*v/Math.max(1,...months))+'px"></i><small>'+'JFMAMJJASOND'[i]+'</small></div>').join('')+'</div>'+
+            (!model.origin?'<small>Sem coordenadas, o cálculo usa apenas a irradiação horizontal.</small>':'')+
             (total?'':'<small>Sem módulos posicionados. Confira área, orientação e recuos.</small>');
         }catch(e){valid=false;result=null;out.textContent=e.message}
         $('#ss-source').textContent=model.monthly?'NASA POWER · médias mensais horizontais.':'HSP manual de referência, igual em todos os meses.';
@@ -214,10 +353,12 @@
         paint();
       }
       function render(){
+        $('.ss-pin').hidden=!model.origin;
+        $('#ss-map').classList.toggle('ss-located',!!model.origin&&['sat','map'].includes(background.value));
         active=Math.max(0,Math.min(active,model.shapes.length-1));
         const face=model.shapes[active];
         $('#ss-faces').innerHTML=face?`<div class="ss-row"><label>Contorno<select id="ss-face">${model.shapes.map((s,i)=>'<option value="'+i+'" '+(i===active?'selected':'')+'>'+(s.kind==='roof'?'Face ':'Obstáculo ')+(i+1)+' · '+num(geo.area(s.points),1)+' m²</option>').join('')}</select></label>
-          ${face.kind==='roof'?field('tilt','Inclinação (°)',0,75,'any',face.tilt)+field('azimuth','Azimute (°)',0,359.99,'any',face.azimuth)+btn('rotate',face.landscape?'Usar retrato':'Usar paisagem'):''}
+          ${face.kind==='roof'?field('tilt','Inclinação (°)',0,75,'any',face.tilt)+field('azimuth','Azimute (°)',0,359.99,'any',face.azimuth)+btn('rotate',face.landscape?'Usar retrato':'Usar paisagem'):field('rise','Altura acima dos módulos (m)',0,100,'any',face.rise??0)}
           ${btn('delete','Excluir contorno')}</div>`:'';
         if(face)$('#ss-face').onchange=e=>{active=+e.target.value;render()};
         summary();
@@ -238,7 +379,7 @@
         if(!k||['long','wide'].includes(k))return;
         if(el.checkValidity()){
           const v=el.type==='number'?Number(el.value):el.value;
-          if(['tilt','azimuth'].includes(k))model.shapes[active][k]=v;
+          if(['tilt','azimuth','rise'].includes(k))model.shapes[active][k]=v;
           else model[k]=v;
           if(k==='hsp'){model.monthly=null;source++}
           if(k==='module'){
@@ -248,19 +389,22 @@
             }
           }
           if(['width','height','margin','gap'].includes(k)){
-            model.shapes.forEach(s=>s.removed=[]);history=[];
+            model.shapes.forEach(s=>{s.removed=[];s.moves={}});picked=null;history=[];
           }
         }
         summary();changed();
       };
-      function relocate(point,zoom){
+      function relocate(point,zoom,commit=true){
         if(!point)throw Error('Informe latitude e longitude válidas.');
+        locSeq++;
         if(model.monthly){model.hsp=4.3;input('hsp').value=model.hsp}
         model.origin=point;model.monthly=null;source++;
         $('#ss-lat').value=point[0];$('#ss-lon').value=point[1];
         map.setView(point,zoom);
-        if(background.value==='plan')background.value=record.satelliteKey?'sat':'map';
-        backdrop();render();changed();
+        if(['plan','photo'].includes(background.value))background.value=record.satelliteKey?'sat':'map';
+        backdrop();render();linkMap();
+        if(commit){message.textContent='Local definido. Confira a posição do telhado.';changed()}
+        else if(model.shapes.length||revision){if(model.shapes.length)fit();changed()}
       }
       function printPlan(){
         // A fixed vector plan keeps the whole roof in the print area, even after zooming.
@@ -277,6 +421,29 @@
         window.print();
       }
       async function run(id){
+        if(id==='photo')return setPhoto();
+        if(id==='clearphoto'){
+          if(model.photo&&await app.confirm('Remover a foto deste estudo? Os contornos serão mantidos.')){
+            model.photo=null;$('#ss-file').value='';background.value='plan';backdrop();changed();
+          }
+          return;
+        }
+        if(id==='search'){if(tool)throw Error('Conclua o desenho primeiro.');return findPlace()}
+        if(id==='key'||id==='unkey'){
+          const key=id==='key'?$('#ss-key').value.trim():'';
+          if(id==='key'&&!/^[A-Za-z0-9_-]{8,128}$/.test(key))throw Error('Confira a chave pública do MapTiler.');
+          if(!await app.confirm('Atualizar a configuração de satélite para toda a empresa?'))return;
+          const settings=await request(endpoint+'/map',{public_key:key},'PUT');
+          if(!live())return;
+          record.satelliteKey=settings.satelliteKey;
+          const opt=background.querySelector('[value=sat]');
+          opt.disabled=!record.satelliteKey;opt.textContent=opt.disabled?'Satélite · requer configuração':'Satélite';
+          $('#ss-key').value='';
+          if(model.origin){background.value=opt.disabled?'map':'sat';backdrop()}
+          toast('Configuração atualizada.');return;
+        }
+        if(id==='move'){if(tool)throw Error('Conclua o desenho primeiro.');moving=!moving;picked=null;paint();return}
+        if(id==='restore'){snapshot();picked=null;model.shapes.forEach(s=>s.moves={});render();changed();return}
         if(id==='save'){if(tool)throw Error('Conclua o desenho antes de salvar.');return save()}
         if(id==='quote'||id==='print'){
           if(tool||!result?.total)throw Error('Conclua o layout primeiro.');
@@ -294,6 +461,7 @@
           model.hsp=data.hsp;input('hsp').value=data.hsp;model.monthly=data.monthly.map(m=>m.hsp);
           summary();changed();return;
         }
+        if(['undo','roof','obstacle','rotate','delete','rectangle'].includes(id)){picked=null;moving=false}
         if(id==='undo'){
           if(tool){draft.pop();paint();return}
           if(history.length){model.shapes=JSON.parse(history.pop());render();changed()}return;
@@ -328,7 +496,7 @@
         if(id==='rotate'||id==='delete'){
           snapshot();
           if(id==='delete')model.shapes.splice(active,1);
-          else{const s=model.shapes[active];s.landscape=!s.landscape;s.removed=[]}
+          else{const s=model.shapes[active];s.landscape=!s.landscape;s.removed=[];s.moves={}}
           render();changed();
         }
       }
@@ -339,8 +507,17 @@
         b.dataset.busy='1';
         try{await run(id)}catch(e){if(live())toast(e.message,true)}finally{delete b.dataset.busy}
       };
-      if(model.origin){background.value=record.satelliteKey?'sat':'map';backdrop()}
+      if(model.photo){background.value='photo';backdrop()}else if(model.origin){background.value=record.satelliteKey?'sat':'map';backdrop()}
       render();fit();
+      const autoKey='sv-study-address-opt-in';
+      const consent=document.createElement('label');consent.className='ss-auto';
+      consent.innerHTML='<input type="checkbox"> Buscar automaticamente novos endereços via Photon neste navegador';
+      local.append(consent);
+      const check=consent.querySelector('input');
+      check.checked=localStorage.getItem(autoKey)==='1';
+      const auto=()=>{if(check.checked&&!model.origin&&!record.layout&&lead.address&&lead.city)findPlace(true)};
+      check.onchange=()=>{localStorage.setItem(autoKey,check.checked?'1':'0');auto()};
+      auto();
     }
   }
   window.SolarStudy={mount};
