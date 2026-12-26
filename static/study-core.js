@@ -172,7 +172,7 @@
       B.some(([s,t])=>within(s,a,A)||within(center([s,t]),a,A)) ||
       (inside(center(a),a)&&within(center(a),b,B)) || (inside(center(b),b)&&within(center(b),a,A));
   }
-  const api={move,sun,shadows,layout,valid,overlaps,area};
+  const api={inside,move,sun,shadows,layout,valid,overlaps,area};
   if(typeof module!=='undefined')module.exports=api;
   else root.SolarGeometry=api;
 })(globalThis);
