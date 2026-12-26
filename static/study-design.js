@@ -126,14 +126,14 @@
     const btn=(id,label)=>'<button type="button" class="btn outline" data-solar="'+id+'">'+label+'</button>';
     const panel=document.createElement('section');panel.className='panel ss-block sd';
     $('.ss-left').append(panel);
-    panel.innerHTML='<h3>Dimensionamento elétrico</h3><small>Use as fichas do módulo e do inversor selecionados. A troca de modelo limpa os parâmetros correspondentes.</small>'+
+    panel.innerHTML='<h3>Elétrica</h3><details id="sd-advanced"><summary>Fichas técnicas e ajustes avançados</summary><small>Use as fichas do módulo e do inversor selecionados. A troca de modelo limpa os parâmetros correspondentes.</small>'+
       '<label>Referência das fichas<input data-spec="source" maxlength="240" value="'+esc(d.source||'')+'"></label>'+
       '<label>Tipo<select data-spec="micro"><option value="0">Inversor de string</option><option value="1">Microinversor · 1 módulo em série</option></select></label>'+
       groups.map(([title,items])=>'<details open><summary>'+title+'</summary><div class="sd-fields">'+items.map(v=>spec(...v)).join('')+'</div></details>').join('')+
       '<small>O fator multiplica Imp e Isc. Informe o valor de projeto considerando irradiância e ganho bifacial. Cada inversor deve atender à regra comercial CA ≥ CC e ao limite FV da ficha.</small>'+
       '<details><summary>Editar strings por MPPT</summary><small>Uma linha por MPPT na ordem inversor, MPPT, face, strings em paralelo e módulos em série. Exemplo · 1 1 1 2 7. Deixe vazio para calcular automaticamente.</small><textarea rows="4" data-spec="plan" maxlength="32000">'+esc(d.plan||'')+'</textarea><div class="ss-row">'+btn('copy','Editar sugestão')+btn('auto','Voltar ao automático')+'</div></details>'+
-      '<div id="sd-audit" aria-live="polite"></div><details open><summary>Quantitativos e percursos</summary><div class="sd-fields">'+spec('run','CC por string, ida (m)',0)+spec('line','CA por inversor, ida (m)',0)+spec('wires','Condutores CA por trecho',1,10)+spec('earth','Terra total separado (m)',0)+spec('pipe','Eletroduto total (m)',0)+'</div><small>Informe percursos médios medidos. Não inclua o terra nos condutores CA se ele já foi contabilizado à parte.</small></details>'+
-      '<div id="sd-bom"></div><div class="ss-row">'+btn('csv','Baixar materiais CSV')+btn('report','Relatório técnico / PDF')+'</div><div id="sd-link"></div>';
+      '</details><div id="sd-audit" aria-live="polite"></div><details><summary>Materiais e percursos</summary><div class="sd-fields">'+spec('run','CC por string, ida (m)',0)+spec('line','CA por inversor, ida (m)',0)+spec('wires','Condutores CA por trecho',1,10)+spec('earth','Terra total separado (m)',0)+spec('pipe','Eletroduto total (m)',0)+'</div><small>Informe percursos médios medidos. Não inclua o terra nos condutores CA se ele já foi contabilizado à parte.</small>'+
+      '<div id="sd-bom"></div></details><div class="ss-row">'+btn('csv','Baixar materiais CSV')+btn('report','Relatório técnico / PDF')+'</div><div id="sd-link"></div>';
     $('[data-spec=micro]').value=d.micro?'1':'0';
     const action=document.createElement('div');action.className='ss-row sd-sizing';
     action.innerHTML='<small id="sd-goal"></small>'+btn('size','Ajustar ao consumo')+btn('all','Usar todas as posições');
@@ -283,7 +283,7 @@
       section.append(article);
       try{window.print()}finally{article.remove()}
     }
-    return {update,reset,panel,report,note:()=>check.reason?' Elétrica pendente de revisão.':' Pré-estudo · '+check.units+' × '+m.inverter+' · '+check.strings+' strings.'};
+    return {update,reset,panel,report,groups,note:()=>check.reason?' Elétrica pendente de revisão.':' Pré-estudo · '+check.units+' × '+m.inverter+' · '+check.strings+' strings.'};
   }
   root.SolarDesign={mount,design};
 })(globalThis);

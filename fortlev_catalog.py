@@ -54,6 +54,26 @@ def erp_for_center(c,center,scoped=False):
         if not entries and ident(c.get("distribution_center"))==center:return c
     return {}
 
+def study_specs(family, tech):
+    # Only scalar, unit-specific fields. Never infer missing thermal coefficients.
+    stc, inp = obj(tech.get("stc")), obj(tech.get("input"))
+    if family == 'module':
+        pairs = {'voc': stc.get('v_oc'), 'vmp': stc.get('v_mp'), 'imp': stc.get('i_mp'),
+                 'isc': stc.get('i_sc'), 'system': tech.get('max_system_voltage')}
+        for field in ('width', 'height'):
+            mm = numeric(tech.get(field + '_mm'), True)
+            if mm and 300 <= mm <= 4000:
+                pairs[field] = mm / 1000
+    elif family == 'inverter':
+        pairs = {'max': inp.get('max_dc_voltage'), 'start': inp.get('start_voltage'),
+                 'lo': inp.get('min_mppt_voltage'), 'hi': inp.get('max_mppt_voltage'),
+                 'tracks': inp.get('mppt_count'), 'ports': inp.get('inputs_per_mppt'),
+                 'amps': inp.get('max_current_per_mppt'), 'short': inp.get('max_short_circuit_current_per_mppt')}
+    else:
+        return {}
+    return {k: numeric(v) for k, v in pairs.items() if numeric(v, True) and numeric(v) <= 10000}
+
+
 def normalize_component(c,center,manufacturers=None,scoped=False):
     t=obj(c.get("tech_data"));out=obj(t.get("output"));inp=obj(t.get("input"))
     e=erp_for_center(c,center,scoped)
@@ -62,7 +82,7 @@ def normalize_component(c,center,manufacturers=None,scoped=False):
     if c.get("family")=="inverter" and power is None:power=numeric(t.get("catalog_power"),True)
     photo=image_url(c.get("image"))
     active=e.get("is_active")
-    return {"id":"ft-"+ident(c),"externalId":ident(c),"name":str(c.get("name") or c.get("code") or "Componente"),"sku":str(c.get("code") or ""),"brand":str(brand or ""),"model":str(c.get("code") or ""),"kind":KINDS.get(c.get("family"),"Outros"),"power":power,"capacityWh":numeric(t.get("capacity_wh"),True),"price":numeric(e.get("single_price"),True),"stock":numeric(e.get("available_to_reserve")),"inventory":numeric(e.get("inventory")),"futureStock":numeric(e.get("inventory_future")),"futureDate":e.get("inventory_future_expected_date"),"active":active if isinstance(active,bool) else None,"phases":out.get("ac_phases") or [],"voltages":out.get("ac_nominal_voltages") or [],"maxPvPower":numeric(inp.get("max_pv_power"),True),"batteryInput":bool(t.get("battery_input")),"technology":str(t.get("technology") or ""),"supplier":"Fortlev Solar","source":"fortlev","hasPhoto":bool(photo),"imageUrl":photo,"updated":c.get("updated_at"),"stockCenter":center}
+    return {"studySpecs":study_specs(c.get("family"),t),"id":"ft-"+ident(c),"externalId":ident(c),"name":str(c.get("name") or c.get("code") or "Componente"),"sku":str(c.get("code") or ""),"brand":str(brand or ""),"model":str(c.get("code") or ""),"kind":KINDS.get(c.get("family"),"Outros"),"power":power,"capacityWh":numeric(t.get("capacity_wh"),True),"price":numeric(e.get("single_price"),True),"stock":numeric(e.get("available_to_reserve")),"inventory":numeric(e.get("inventory")),"futureStock":numeric(e.get("inventory_future")),"futureDate":e.get("inventory_future_expected_date"),"active":active if isinstance(active,bool) else None,"phases":out.get("ac_phases") or [],"voltages":out.get("ac_nominal_voltages") or [],"maxPvPower":numeric(inp.get("max_pv_power"),True),"batteryInput":bool(t.get("battery_input")),"technology":str(t.get("technology") or ""),"supplier":"Fortlev Solar","source":"fortlev","hasPhoto":bool(photo),"imageUrl":photo,"updated":c.get("updated_at"),"stockCenter":center}
 
 def merge_catalog(scoped_rows,all_rows,center,manufacturers):
     by_id={ident(p):p for p in all_rows if isinstance(p,dict) and ident(p)}
@@ -79,6 +99,7 @@ def merge_catalog(scoped_rows,all_rows,center,manufacturers):
             else:merged.pop(field,None)
         p=normalize_component(merged,center,manufacturers,True)
         fallback=normalize_component(extra,center,manufacturers,False)
+        p["studySpecs"] = {**fallback["studySpecs"], **p["studySpecs"]}
         # Supplement only the exact same component and explicitly matching centre.
         for key in ("price","stock","inventory","futureStock","futureDate","active"):
             if p[key] is None:p[key]=fallback[key]

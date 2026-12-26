@@ -788,12 +788,23 @@ with sync_playwright() as p:
  # Estudo solar uses the vendored map library even without a tile provider.
  page.add_style_tag(path=str(root/'static/vendor/leaflet/leaflet.css'))
  page.add_script_tag(path=str(root/'static/vendor/leaflet/leaflet.js'))
+ page.route('**/api/fortlev/status', lambda r:r.fulfill(json={'configured':True}))
+ page.route('**/api/fortlev/catalog', lambda r:r.fulfill(json=[
+  dict(id='ft-abc',externalId='abc',source='fortlev',kind='Módulo',name='FV 620 teste',power=620,studySpecs=dict(voc=51,width=1.134,height=2.382)),
+  dict(id='ft-xyz',externalId='xyz',source='fortlev',kind='Inversor',name='INV 10 teste',power=10000,maxPvPower=12000)]))
  page.evaluate("location.hash='/solarstudy'")
  page.locator('#ss-content input[type=search]').fill('Cliente comum 055')
  page.locator('#ss-clients a').filter(has_text='Cliente comum 055').first.click()
  page.wait_for_selector('#ss-map.leaflet-container')
  study_hash=page.evaluate("location.hash")
  assert page.locator('#sv-study .ss-steps button').count()==6
+ page.locator('#ss-modules').select_option('ft:abc')
+ page.locator('#ss-inverters').select_option('ft:xyz')
+ assert page.locator('[data-spec=voc]').input_value()=='51'
+ assert page.locator('[data-spec=ac]').input_value()=='10'
+ assert page.locator('[data-spec=dc]').input_value()=='12'
+ page.unroute('**/api/fortlev/status')
+ page.unroute('**/api/fortlev/catalog')
  page.locator('#sv-study .ss-photo summary').click()
  page.locator('#ss-file').set_input_files({'name':'telhado.png','mimeType':'image/png','buffer':(root/'static/favicon-purple.png').read_bytes()})
  page.locator('#sv-study [data-do=photo]').click()
@@ -810,6 +821,10 @@ with sync_playwright() as p:
  page.locator('[data-solar=size]').click()
  assert '11 de 14' in page.locator('#ss-output').inner_text()
  page.locator('[data-solar=all]').click()
+ assert not page.locator('[data-spec=voc]').is_visible()
+ page.locator('#sv-study .ss-steps button').nth(3).click()
+ page.wait_for_selector('[data-spec=voc]')
+ page.locator('#sv-study summary').filter(has_text='Editar modelos').click()
  page.locator('#sv-study [data-field=module]').fill('FV teste')
  page.locator('#sv-study [data-field=inverter]').fill('INV teste')
  page.evaluate('''specs=>{

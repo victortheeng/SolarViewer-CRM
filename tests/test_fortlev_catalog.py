@@ -1098,3 +1098,11 @@ def test_v452_monophase_consumption_600_650_700_and_no_match(monkeypatch):
     monkeypatch.setattr(PartnerAPI,'candidates',lambda *a,**kw:[order(710,9)])
     res=c.post('/api/fortlev/kits',json={**body,'reuseRecent':False})
     assert res.status_code==200 and res.json()==[]
+
+def test_study_technical_fields_are_explicit_and_scoped():
+    from fortlev_catalog import study_specs
+    assert study_specs('module', {'stc': {'v_oc': 51, 'i_mp': '15.5'}, 'height_mm': 2382,
+                                  'width': 1134, 'max_system_voltage': -1}) == {'voc': 51, 'imp': 15.5, 'height': 2.382}
+    assert study_specs('inverter', {'input': {'max_current_per_mppt': 32, 'start_voltage': None,
+                                               'mppt_count': [2, 3]}}) == {'amps': 32}
+
