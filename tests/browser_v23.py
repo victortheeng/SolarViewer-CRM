@@ -788,10 +788,16 @@ with sync_playwright() as p:
  # Estudo solar uses the vendored map library even without a tile provider.
  page.add_style_tag(path=str(root/'static/vendor/leaflet/leaflet.css'))
  page.add_script_tag(path=str(root/'static/vendor/leaflet/leaflet.js'))
- page.route('**/api/fortlev/status', lambda r:r.fulfill(json={'configured':True}))
- page.route('**/api/fortlev/catalog', lambda r:r.fulfill(json=[
+ page.evaluate('''items=>{
+  window.studyFetch=window.fetch
+  window.fetch=async(path,opts)=>{
+   if(path==='/api/fortlev/status')return Response.json({configured:true})
+   if(path==='/api/fortlev/catalog')return Response.json(items)
+   return window.studyFetch(path,opts)
+  }
+ }''',[
   dict(id='ft-abc',externalId='abc',source='fortlev',kind='Módulo',name='FV 620 teste',power=620,studySpecs=dict(voc=51,width=1.134,height=2.382)),
-  dict(id='ft-xyz',externalId='xyz',source='fortlev',kind='Inversor',name='INV 10 teste',power=10000,maxPvPower=12000)]))
+  dict(id='ft-xyz',externalId='xyz',source='fortlev',kind='Inversor',name='INV 10 teste',power=10000,maxPvPower=12000)])
  page.evaluate("location.hash='/solarstudy'")
  page.locator('#ss-content input[type=search]').fill('Cliente comum 055')
  page.locator('#ss-clients a').filter(has_text='Cliente comum 055').first.click()
@@ -803,8 +809,7 @@ with sync_playwright() as p:
  assert page.locator('[data-spec=voc]').input_value()=='51'
  assert page.locator('[data-spec=ac]').input_value()=='10'
  assert page.locator('[data-spec=dc]').input_value()=='12'
- page.unroute('**/api/fortlev/status')
- page.unroute('**/api/fortlev/catalog')
+ page.evaluate('window.fetch=window.studyFetch;void 0')
  page.locator('#sv-study .ss-photo summary').click()
  page.locator('#ss-file').set_input_files({'name':'telhado.png','mimeType':'image/png','buffer':(root/'static/favicon-purple.png').read_bytes()})
  page.locator('#sv-study [data-do=photo]').click()
