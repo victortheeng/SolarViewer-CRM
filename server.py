@@ -1404,6 +1404,8 @@ from finance_flow import install as install_finance
 install_finance(app,globals())
 from engineering_flow import install as install_engineering
 install_engineering(app,globals())
+from solar_study import install as install_solar_study
+install_solar_study(app,globals())
 from aftersales import install as install_aftersales
 install_aftersales(app,globals())
 from growth import install as install_growth
