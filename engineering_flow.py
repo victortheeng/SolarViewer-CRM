@@ -632,6 +632,19 @@ def install(app, g):
             if m['status'] == 'enviando':
                 m['status'] = 'fila'
         base = {'id': row.id, 'manual': bool(st.get('manual')), 'released': env['released'], 'info': info, 'state': out, 'view': view, 'files': env['files'], 'link': link_path(d, row)}
+        lead_id = env['proposal'].get('leadId') or (st.get('manual') or {}).get('leadId')
+        study = d.get(g['PlatformConfig'], f'solar-study:{u.org_id}:{lead_id}') if lead_id else None
+        if study:
+            saved = json.loads(study.value)
+            layout = saved.get('layout') or {}
+            if layout.get('shapes'):
+                base['surveyStudy'] = {'revision': saved['revision'], 'faces': [
+                    {k: face.get(k, 0) for k in ('points', 'tilt', 'azimuth')}
+                    for face in layout['shapes'] if face['kind'] == 'roof']}
+                if manager:
+                    base['study'] = {k: val for k, val in layout.items() if k != 'photo'}
+        if manager:
+            base['utilityRules'] = core.utility_rules(st, env)
         if not manager:
             info.pop('email', None)
             info.pop('units', None)
@@ -641,7 +654,7 @@ def install(app, g):
         purchase = d.scalar(select(R).where(R.org_id == u.org_id, R.kind == 'purchases', R.id == (st.get('records') or {}).get('purchases', '')))
         px = json.loads(purchase.body) if purchase else {}
         old = Base.metadata.tables['sv_operations_files']
-        return base | {'client': core.client(st, env), 'contractId': h.get('contracts'), 'leadId': env['proposal'].get('leadId'), 'cpf': profile.get('cpf', ''), 'adminDocs': [k for k in env['admin']],
+        return base | {'client': core.client(st, env), 'contractId': h.get('contracts'), 'leadId': lead_id, 'cpf': profile.get('cpf', ''), 'adminDocs': [k for k in env['admin']],
                        'purchase': {'id': purchase.id, 'transactionId': px.get('transactionId', ''), 'amount': px.get('amount', '')} if purchase and g['sv351_can_cost'](u) else None,
                        'oldFiles': [{'id': x.id, 'name': x.name, 'cat': x.category} for x in d.execute(select(old.c.id, old.c.name, old.c.category).where(old.c.org_id == u.org_id, old.c.proposal_id == row.id))]}
 
@@ -674,7 +687,7 @@ def install(app, g):
         team = [{'name': x.name, 'role': x.role} for x in d.scalars(select(User).where(User.org_id == oid, User.active == 'true').order_by(User.name)) if x.role in MANAGERS | {'technician'}]
         suppliers = [{k: str(x.get(k) or '')[:120] for k in ('name', 'phone', 'email')} for x in (json.loads(b) for b in d.scalars(select(R.body).where(R.org_id == oid, R.kind == 'suppliers').limit(300))) if x.get('name')] if u.role in MANAGERS else []
         if u.role == 'technician':
-            cache['settings'] = {**cache['settings'], 'contacts': []}
+            cache['settings'] = {**cache['settings'], 'contacts': [], 'utilities': []}
         d.commit()
         return {'obras': out, 'waiting': waiting, 'suppliers': suppliers, 'settings': cache['settings'], 'team': team, 'channels': channels(d, oid)}
 
@@ -782,6 +795,13 @@ def install(app, g):
             raise HTTPException(409, 'Aguarde a liberação administrativa da obra.')
         try:
             core.act(st, name, data, env)
+            if name == 'visit.save' and isinstance(data.get('fields'), dict) and 'match' in data['fields']:
+                lead = env['proposal'].get('leadId') or (st.get('manual') or {}).get('leadId')
+                saved = d.get(g['PlatformConfig'], f'solar-study:{oid}:{lead}') if lead else None
+                revision = json.loads(saved.value)['revision'] if saved else 0
+                if st['visit']['fields']['match'] == 'Confere' and (not revision or data.get('revision') != revision):
+                    raise HTTPException(409, 'Abra novamente a visita para conferir a versão atual do estudo.')
+                st['visit']['fields']['checkedRevision'] = revision
         except core.EngError as e:
             raise HTTPException(409, str(e)) from None
         sync(d, oid, row.id, st, env)

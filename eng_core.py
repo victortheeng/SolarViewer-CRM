@@ -157,6 +157,17 @@ def settings(raw):
         n = '55' + t if len(t) in (10, 11) else t
         mail = S(c.get('email'), 120)
         out['contacts'].append({'name': name, 'kind': c['kind'] if c.get('kind') in ('equipe', 'fornecedor', 'outro') else 'outro', 'phone': n if 12 <= len(n) <= 15 else '', 'email': mail if re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', mail) else ''})
+    if isinstance(r.get('surveyRequired'), list):
+        out['surveyRequired'] = [k for k in FLOW['surveyFields'] if k in r['surveyRequired']]
+    if isinstance(r.get('utilities'), list):
+        out['utilities'] = []
+        for item in r['utilities'][:12]:
+            item = _obj(item)
+            name = S(item.get('name'), 80)
+            if name and not any(a['name'].lower() == name.lower() for a in out['utilities']):
+                req = item.get('required')
+                out['utilities'].append({'name': name, 'template': str(item.get('template') or '').strip()[:3000],
+                    'required': [a['id'] for a in FLOW['projectDocs'] if isinstance(req, list) and a['id'] in req]})
     out['links'] = {}
     for k, base in FLOW['links'].items():
         u = S(_obj(r.get('links')).get(k), 300)
@@ -246,21 +257,29 @@ def count(env, cat):
 
 
 def survey_missing(st, env):
-    out = [FLOW['surveyFields'][k] for k in FLOW['surveyRequired'] if st['visit']['fields'].get(k) in (None, '')]
+    out = [FLOW['surveyFields'][k] for k in env['settings'].get('surveyRequired', FLOW['surveyRequired']) if st['visit']['fields'].get(k) in (None, '')]
     for p in FLOW['surveyPhotos']:
         if not count(env, p['id']) and not (p.get('admin') and (env.get('admin') or {}).get(p['admin'])):
             out.append('Foto: ' + p['name'])
     return out
 
 
+def utility_rules(st, env, name=''):
+    key = (name or st['grid']['utility'] or env['info'].get('utility') or '').strip().lower()
+    return next((a for a in env['settings'].get('utilities', []) if a['name'].lower() == key), {})
+
+
 def docs(st, env):
+    required = utility_rules(st, env).get('required', [])
     out = []
     for q in FLOW['projectDocs']:
         if q.get('when') and not (env['info'].get(q['when']) or 0) > 0:
             continue
         n = count(env, 'doc_' + q['id'])
-        na = q['id'] in st['project']['na']
+        na = q['id'] not in required and q['id'] in st['project']['na']
         out.append({'id': q['id'], 'name': q['name'], 'files': n, 'na': na, 'ok': n > 0 or na})
+        if q['id'] in required:
+            out[-1]['required'] = True
     return out
 
 
@@ -590,6 +609,17 @@ RULE = {'roof': lambda q: pick(q, FLOW['roofs'], 'telhado'), 'structure': lambda
         'distRoof': lambda q: N(q, 'distância até o inversor', 1000), 'distPanel': lambda q: N(q, 'distância até o quadro', 1000), 'notes': lambda q: S(q, 1000)}
 
 
+def roof_size(value):
+    n = N(value, 'medida do telhado', 10000)
+    if n == 0:
+        fail('Informe uma medida positiva.')
+    return n
+
+
+RULE.update(roofWidth=roof_size, roofLength=roof_size,
+            match=lambda v: pick(v, ['Confere', 'Revisar', 'Sem estudo'], 'conferência'))
+
+
 @action('visit.save')
 def _(st, x, env):
     v = st['visit']
@@ -685,6 +715,8 @@ def _(st, x, env):
 def _(st, x, env):
     if not any(q['id'] == x.get('id') for q in FLOW['projectDocs']):
         fail('Documento desconhecido.')
+    if x.get('id') in utility_rules(st, env).get('required', []):
+        fail('Anexo obrigatório para esta concessionária.')
     na = st['project']['na']
     st['project']['na'] = [q for q in na if q != x['id']] if x['id'] in na else na + [x['id']]
 
@@ -740,6 +772,10 @@ def _(st, x, env):
     if g['sentAt'] and not g['rejected']:
         fail('O projeto já está em análise.')
     at, protocol = past(x.get('date'), env, 'do envio'), field(S(x.get('protocol'), 60))
+    required = utility_rules(st, env, S(x.get('utility'), 80)).get('required', [])
+    for item in docs(st, env):
+        if item['id'] in required and not item['files']:
+            fail('Anexo obrigatório: ' + item['name'])
     g.update(protocol=protocol, sentAt=at, rejected='', due=add_days(at, env['settings']['days']['parecer']))
     if x.get('utility'):
         g['utility'] = S(x['utility'], 80)

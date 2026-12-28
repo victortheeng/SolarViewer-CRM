@@ -355,3 +355,28 @@ def test_plant_made_by_hand_is_not_doubled_when_the_job_ends(obra):
     mine = record(c, 'plants', {'name': 'Usina — Cliente avulso', 'kwp': 4.4, 'obraId': oid2, 'status': 'Ativa'})
     assert [r for r in c.get('/api/pos/plants').json()['coming'] if r['source'] == oid2] == []
     assert mine in [p['id'] for p in c.get('/api/pos/plants').json()['plants']]
+
+def test_study_visit_and_utility_rules(obra):
+    c, oid, pid, _ = obra
+    url = '/api/eng/' + pid
+    lead = c.get(url).json()['leadId']
+    layout = {'photo': 'private', 'shapes': [{'kind': 'roof', 'points': [[0, 0], [4, 0], [4, 3]]}]}
+    with server.SessionLocal() as d:
+        d.add(server.PlatformConfig(id=f'solar-study:{oid}:{lead}', value=json.dumps({'revision': 2, 'layout': layout})))
+        d.commit()
+    config = {'surveyRequired': ['roofWidth', 'match', 'unknown'],
+              'utilities': [{'name': 'Rede PE', 'required': ['art'], 'template': '{uc}'}]}
+    assert c.put('/api/eng-settings', json=config).json()['settings']['surveyRequired'] == ['roofWidth', 'match']
+    x = c.get(url).json()
+    assert 'photo' not in x['study'] and x['surveyStudy']['revision'] == 2
+    assert 'Conferência do estudo' in x['view']['surveyMissing']
+    act(c, pid, 'visit.save', {'fields': {'roofWidth': 0}}, 409)
+    act(c, pid, 'visit.save', {'fields': {'match': 'Confere'}, 'revision': 1}, 409)
+    act(c, pid, 'visit.save', {'fields': {'roofWidth': 4, 'match': 'Confere'}, 'revision': 2})
+    assert 'Conferência do estudo' not in c.get(url).json()['view']['surveyMissing']
+    act(c, pid, 'project.save', {'utility': 'rede pe'})
+    assert c.get(url).json()['utilityRules']['template'] == '{uc}'
+    act(c, pid, 'project.na', {'id': 'art'}, 409)
+    act(c, pid, 'project.save', {'utility': 'Outra'})
+    assert not c.get(url).json()['utilityRules']
+

@@ -118,8 +118,22 @@
       ctx.closePath();ctx.fillStyle=p.color;ctx.fill();ctx.strokeStyle=p.stroke;ctx.lineWidth=1.6;ctx.stroke();
     }
   }
-  if(typeof module!=='undefined'){module.exports={design};return}
+  if(typeof module!=='undefined'){module.exports={design,diagram};return}
 
+    function diagram(c){
+      const blocks=[];
+      for(let i=1;i<=c.units;i++){
+        const rows=c.rows.filter(row=>row.unit===i),height=rows.length*48+26,mid=height/2;
+        const text=(x,y,v)=>'<text x="'+x+'" y="'+y+'" text-anchor="middle" fill="currentColor" font-size="13">'+v+'</text>';
+        const box=(x,y,w,t)=>'<rect x="'+x+'" y="'+(y-16)+'" width="'+w+'" height="32" rx="4" fill="none" stroke="currentColor"/>'+text(x+w/2,y+5,t);
+        const line=(a,b,x,y)=>'<path d="M'+a+' '+b+' H'+x+' V'+y+'" stroke="currentColor" fill="none"/>';
+        blocks.push('<svg role="img" aria-label="Unifilar do inversor '+i+'" width="640" height="'+height+'" viewBox="0 0 640 '+height+'">'+rows.map((v,j)=>{
+          const y=37+j*48;
+          return box(3,y,129,'F'+v.face+' · '+v.p+' × '+v.n+' FV')+line(132,y,150,y)+box(150,y,89,'MPPT '+v.track)+line(239,y,263,mid);
+        }).join('')+line(263,mid,282,mid)+box(282,mid,108,'INV '+i)+line(390,mid,411,mid)+box(411,mid,95,'Quadro CA')+line(506,mid,527,mid)+box(527,mid,108,'Rede')+'</svg>');
+      }
+      return '<div class="sd-scroll sd-circuit">'+blocks.join('')+'</div>';
+    }
   function mount({root:section,m,$,esc,num,lead,leadId,api,request,save,changed,confirm,toast,render,snapshot,getResult,live,ready,canProject}){
     const d=m.design||={};
     const spec=(k,l,min=.001,max=10000)=>'<label>'+l+'<input type="number" data-spec="'+k+'" min="'+min+'" max="'+max+'" step="'+(integer.includes(k)?1:'any')+'" value="'+esc(d[k]??'')+'"></label>';
@@ -174,20 +188,6 @@
         ['Proteções CC e CA, conectores e condutores','Especificar no projeto']];
       $('#sd-bom').innerHTML=table(['Material','Quantidade preliminar'],materials);
       if(preview.open)draw();
-    }
-    function diagram(c){
-      const blocks=[];
-      for(let i=1;i<=c.units;i++){
-        const rows=c.rows.filter(row=>row.unit===i),height=rows.length*48+26,mid=height/2;
-        const text=(x,y,v)=>'<text x="'+x+'" y="'+y+'" text-anchor="middle" fill="currentColor" font-size="13">'+v+'</text>';
-        const box=(x,y,w,t)=>'<rect x="'+x+'" y="'+(y-16)+'" width="'+w+'" height="32" rx="4" fill="none" stroke="currentColor"/>'+text(x+w/2,y+5,t);
-        const line=(a,b,x,y)=>'<path d="M'+a+' '+b+' H'+x+' V'+y+'" stroke="currentColor" fill="none"/>';
-        blocks.push('<svg role="img" aria-label="Unifilar do inversor '+i+'" width="640" height="'+height+'" viewBox="0 0 640 '+height+'">'+rows.map((v,j)=>{
-          const y=37+j*48;
-          return box(3,y,129,'F'+v.face+' · '+v.p+' × '+v.n+' FV')+line(132,y,150,y)+box(150,y,89,'MPPT '+v.track)+line(239,y,263,mid);
-        }).join('')+line(263,mid,282,mid)+box(282,mid,108,'INV '+i)+line(390,mid,411,mid)+box(411,mid,95,'Quadro CA')+line(506,mid,527,mid)+box(527,mid,108,'Rede')+'</svg>');
-      }
-      return '<div class="sd-scroll sd-circuit">'+blocks.join('')+'</div>';
     }
     panel.oninput=e=>{
       const el=e.target,k=el.dataset.spec;if(!k)return;
@@ -285,5 +285,5 @@
     }
     return {update,reset,panel,report,groups,note:()=>check.reason?' Elétrica pendente de revisão.':' Pré-estudo · '+check.units+' × '+m.inverter+' · '+check.strings+' strings.'};
   }
-  root.SolarDesign={mount,design};
+  root.SolarDesign={mount,design,diagram};
 })(globalThis);

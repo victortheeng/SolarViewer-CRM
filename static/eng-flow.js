@@ -19,6 +19,7 @@ self.ENG_FLOW={
  "yesno":["Sim","Não"],
  "surveyRequired":["roof","structure","shadow","entry","breaker","cable","distRoof","distPanel"],
  "surveyFields":{
+  "roofWidth":"Largura útil da face principal (m)","roofLength":"Comprimento útil da face principal (m)","match":"Conferência do estudo",
   "roof":"Tipo de telhado","structure":"Estrutura do telhado","tilt":"Inclinação (graus)","shadow":"Sombra","sea":"Perto do mar (até 500 m)",
   "entry":"Padrão de entrada","breaker":"Disjuntor geral (A)","cable":"Cabo de entrada (mm²)","ground":"Tem aterramento",
   "distRoof":"Do telhado até o inversor (m)","distPanel":"Do inversor até o quadro (m)","wifi":"Wi-Fi chega no inversor","notes":"Observações"
