@@ -76,7 +76,14 @@ def test_whole_project_keeps_every_old_record_in_step(obra):
     act(c, pid, 'visit.schedule', {'date': day(0), 'time': '09:00', 'tech': 'Beto'})
     finish(c, pid)
     assert rec(c, 'engineering', pid)['status'] == 'Aprovado'
-    act(c, pid, 'grid.send', {'protocol': 'P-77', 'utility': 'Neoenergia PE'})
+    act(c, pid, 'project.save', {'gridOwner': 'João'})
+    act(c, pid, 'grid.send', {'protocol': 'P-77', 'due': day(-1)}, code=409)
+    x = act(c, pid, 'grid.send', {'protocol': 'P-77', 'utility': 'Neoenergia PE', 'due': day(7)})
+    assert x['state']['grid']['due'] == day(7)
+    assert next(t for t in x['view']['todos'] if t['phase'] == 'parecer')['who'] == 'João'
+    fid = send(c, pid, 'grid_identity', '1')
+    assert not next(f for f in c.get('/api/eng/' + pid).json()['files'] if f['id'] == fid)['client']
+    send(c, pid, 'grid_receipt')
     assert rec(c, 'homologations', pid)['status'] == 'Em análise' and rec(c, 'homologations', pid)['protocol'] == 'P-77'
     act(c, pid, 'grid.reject', {'reason': 'Diagrama unifilar'})
     assert rec(c, 'homologations', pid)['status'] == 'Recusado'
@@ -101,9 +108,13 @@ def test_whole_project_keeps_every_old_record_in_step(obra):
     act(c, pid, 'work.save', {'serial': 'SN-1'})
     act(c, pid, 'work.finish')
     assert rec(c, 'installations', pid)['status'] == 'Concluída' and rec(c, 'installations', pid)['progress'] == 100
-    act(c, pid, 'grid.ask')
+    x = act(c, pid, 'grid.ask', {'protocol': 'V-15', 'due': day(6)})
+    assert x['state']['grid']['inspectionProtocol'] == 'V-15' and x['state']['grid']['askDue'] == day(6)
+    act(c, pid, 'project.save', {'inspectionDate': day(2)})
     act(c, pid, 'grid.inspect', {'ok': True})
-    end = act(c, pid, 'grid.meter')
+    end = act(c, pid, 'grid.meter', {'meter': 'M-55'})
+    assert end['state']['grid']['meterNumber'] == 'M-55'
+    act(c, pid, 'grid.meter', code=409)
     assert end['view']['phase'] == 'ligada' and end['view']['percent'] == 100
     assert rec(c, 'homologations', pid)['status'] == 'Concluído'
     plants = [p for p in c.get('/api/r/plants').json() if p['proposalId'] == pid]

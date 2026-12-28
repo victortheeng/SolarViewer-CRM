@@ -168,6 +168,9 @@ def settings(raw):
                 req = item.get('required')
                 out['utilities'].append({'name': name, 'template': str(item.get('template') or '').strip()[:3000],
                     'required': [a['id'] for a in FLOW['projectDocs'] if isinstance(req, list) and a['id'] in req]})
+                portal = S(item.get('portal'), 300)
+                if re.fullmatch(r'''https?://[^\s"'<>]+''', portal):
+                    out['utilities'][-1]['portal'] = portal
     out['links'] = {}
     for k, base in FLOW['links'].items():
         u = S(_obj(r.get('links')).get(k), 300)
@@ -341,13 +344,13 @@ def todos(st, env):
             add('projeto', 'Aprovar o projeto', 'project.approve', p['due'], who=p['owner'])
     if d['projeto'] and not d['parecer']:
         if gr['rejected']:
-            add('parecer', 'Corrigir e reenviar: ' + gr['rejected'], 'grid.send', add_days(gr['rounds'][-1]['rejectedAt'], 3), who=p['owner'])
+            add('parecer', 'Corrigir e reenviar: ' + gr['rejected'], 'grid.send', add_days(gr['rounds'][-1]['rejectedAt'], 3), who=gr.get('owner') or p['owner'])
         elif not gr['sentAt']:
-            add('parecer', 'Enviar o projeto para a concessionária', 'grid.send', add_days(p['approvedAt'], 2), who=p['owner'])
+            add('parecer', 'Enviar o projeto para a concessionária', 'grid.send', add_days(p['approvedAt'], 2), who=gr.get('owner') or p['owner'])
         elif gr['due'] and gr['due'] < today:
-            add('parecer', 'Cobrar o parecer da concessionária', 'grid.opinion', gr['due'], who=p['owner'])
+            add('parecer', 'Cobrar o parecer da concessionária', 'grid.opinion', gr['due'], who=gr.get('owner') or p['owner'])
         else:
-            add('parecer', 'Aguardando o parecer da concessionária', 'grid.opinion', gr['due'], wait='concessionária')
+            add('parecer', 'Aguardando o parecer da concessionária', 'grid.opinion', gr['due'], wait='concessionária', who=gr.get('owner') or p['owner'])
     if d['projeto'] and not d['materiais']:
         if g['issue']:
             add('materiais', 'Resolver problema na entrega: ' + g['issue'], 'goods.receive', today)
@@ -368,14 +371,14 @@ def todos(st, env):
             add('instalacao', 'Fazer a instalação', 'work.open', w['date'], who=w['team'])
     if d['instalacao'] and d['parecer'] and not d['vistoria']:
         if not gr['askedAt']:
-            add('vistoria', 'Corrigir e pedir nova vistoria: ' + gr['inspectionFails'][-1]['reason'] if gr['inspectionFails'] else 'Pedir a vistoria', 'grid.ask', add_days(st['since'], 1), who=p['owner'])
+            add('vistoria', 'Corrigir e pedir nova vistoria: ' + gr['inspectionFails'][-1]['reason'] if gr['inspectionFails'] else 'Pedir a vistoria', 'grid.ask', add_days(st['since'], 1), who=gr.get('owner') or p['owner'])
         elif not gr['inspectedAt']:
             if gr['askDue'] < today:
-                add('vistoria', 'Cobrar a vistoria da concessionária', 'grid.inspect', gr['askDue'])
+                add('vistoria', 'Cobrar a vistoria da concessionária', 'grid.inspect', gr['askDue'], who=gr.get('owner') or p['owner'])
             else:
-                add('vistoria', 'Aguardando a vistoria', 'grid.inspect', gr['askDue'], wait='concessionária')
+                add('vistoria', 'Aguardando a vistoria', 'grid.inspect', gr['askDue'], wait='concessionária', who=gr.get('owner') or p['owner'])
         else:
-            add('vistoria', 'Registrar a troca do medidor e ligar a usina', 'grid.meter', add_days(gr['inspectedAt'], 2))
+            add('vistoria', 'Registrar a troca do medidor e ligar a usina', 'grid.meter', add_days(gr['inspectedAt'], 2), who=gr.get('owner') or p['owner'])
     for a in st['asks']:
         if not a['doneAt']:
             add(st['phase'], 'Cliente precisa: ' + a['text'], 'asks', add_days(a['day'], 3), wait='cliente')
@@ -709,6 +712,14 @@ def _(st, x, env):
         st['grid']['utility'] = S(x['utility'], 80)
     if 'uc' in x:
         st['grid']['uc'] = S(x['uc'], 40)
+    if 'gridOwner' in x:
+        st['grid']['owner'] = S(x['gridOwner'], 100)
+    if 'inspectionDate' in x:
+        g = st['grid']
+        at = day(x['inspectionDate'], 'da vistoria agendada') if x['inspectionDate'] else ''
+        if not g['askedAt'] or g['inspectedAt'] or (at and at < g['askedAt']):
+            fail('Confira o pedido e a data agendada da vistoria.')
+        g['inspectionDate'] = at
 
 
 @action('project.na')
@@ -776,7 +787,10 @@ def _(st, x, env):
     for item in docs(st, env):
         if item['id'] in required and not item['files']:
             fail('Anexo obrigatório: ' + item['name'])
-    g.update(protocol=protocol, sentAt=at, rejected='', due=add_days(at, env['settings']['days']['parecer']))
+    due = day(x['due'], 'da resposta') if x.get('due') else add_days(at, env['settings']['days']['parecer'])
+    if due < at:
+        fail('O prazo não pode ser anterior ao protocolo.')
+    g.update(protocol=protocol, sentAt=at, rejected='', due=due)
     if x.get('utility'):
         g['utility'] = S(x['utility'], 80)
     g['rounds'].append({'n': len(g['rounds']) + 1, 'protocol': protocol, 'sentAt': at, 'reason': '', 'note': '', 'rejectedAt': ''})
@@ -825,7 +839,12 @@ def _(st, x, env):
     if g['askedAt']:
         fail('A vistoria já foi pedida.')
     at = past(x.get('date'), env, 'do pedido')
-    g.update(askedAt=at, askDue=add_work(at, env['settings']['days']['vistoria']))
+    due = day(x['due'], 'da vistoria') if x.get('due') else add_work(at, env['settings']['days']['vistoria'])
+    if due < at or at < st['work']['finishedAt'] or at < g['approvedAt']:
+        fail('Confira a data do pedido e o prazo da vistoria.')
+    g.update(askedAt=at, askDue=due)
+    if x.get('protocol'):
+        g['inspectionProtocol'] = S(x['protocol'], 60)
     log(st, env, 'Vistoria pedida para a concessionária', True)
     notify(st, env, 'vistoria_solicitada', {'due': g['askDue']})
 
@@ -845,8 +864,12 @@ def _(st, x, env):
         log(st, env, 'Vistoria aprovada', True)
         return
     reason = field(pick(x.get('reason'), FLOW['inspectionReasons'], 'motivo'))
-    g['inspectionFails'].append({'at': at, 'reason': reason, 'note': S(x.get('note'), 400)})
+    entry = {'at': at, 'reason': reason, 'note': S(x.get('note'), 400)}
+    if g.get('inspectionProtocol'):
+        entry['protocol'] = g.pop('inspectionProtocol')
+    g['inspectionFails'].append(entry)
     g.update(askedAt='', askDue='')
+    g.pop('inspectionDate', None)
     log(st, env, 'A concessionária pediu um ajuste na vistoria', True)
     log(st, env, 'Motivo: ' + reason, False)
     notify(st, env, 'vistoria_ajuste', {})
@@ -860,6 +883,10 @@ def _(st, x, env):
     at = past(x.get('date'), env, 'da troca')
     if at < g['inspectedAt']:
         fail('A troca não pode ser antes da vistoria.')
+    if g['meterAt']:
+        fail('A conexão já foi registrada.')
+    if x.get('meter'):
+        g['meterNumber'] = S(x['meter'], 80)
     g['meterAt'] = st['doneAt'] = at
     log(st, env, 'Medidor trocado e usina ligada', True)
     notify(st, env, 'usina_ligada', {})
@@ -1041,6 +1068,8 @@ def _(st, x, env):
         fail('A vistoria já foi aprovada.')
     st['work']['finishedAt'] = ''
     st['grid'].update(askedAt='', askDue='')
+    st['grid'].pop('inspectionDate', None)
+    st['grid'].pop('inspectionProtocol', None)
     log(st, env, 'Instalação reaberta', False)
 
 
