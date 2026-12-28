@@ -78,7 +78,7 @@ self.ENG_FLOW={
   {"id":"i_quadro","name":"Quadro de proteção"},
   {"id":"i_placa","name":"Placa de advertência"}
  ],
- "fileCats":{"diario":"Diário de obra","parecer":"Parecer da concessionária","boleto_art":"Boleto da ART","cliente":"Enviado pelo cliente","nota":"Nota de compra","outro":"Outro"},
+ "fileCats":{"grid_identity":"Identificação do titular / procuração","grid_receipt":"Comprovante de protocolo","grid_response":"Resposta e exigências da concessionária","grid_inspection":"Relatório ou protocolo de vistoria","grid_connection":"Comprovante de conexão","diario":"Diário de obra","parecer":"Parecer da concessionária","boleto_art":"Boleto da ART","cliente":"Enviado pelo cliente","nota":"Nota de compra","outro":"Outro"},
  "messages":[
   {"id":"inicio","name":"Link da obra para o cliente","on":true,"text":"Olá, {nome}! Aqui é da {empresa}. Neste link você acompanha a sua obra solar inteira: o que já foi feito, o que falta e a data de cada etapa. Guarde esta mensagem: {link}"},
   {"id":"visita_agendada","name":"Visita técnica marcada","on":true,"text":"{nome}, sua visita técnica está marcada para {data}{hora}. O técnico é {tecnico}. Neste link você confirma e acompanha a obra inteira, com a data de cada etapa: {link}"},

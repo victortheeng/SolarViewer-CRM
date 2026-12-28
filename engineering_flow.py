@@ -608,7 +608,7 @@ def install(app, g):
         out = {'id': row.id, 'name': i['name'], 'city': i['city'], 'address': i['address'], 'phone': i['phone'], 'kwp': i['kwp'], 'panels': i['panels'], 'inverter': i['inverter'], 'utility': st['grid']['utility'] or i['utility'], 'released': env['released'], 'manual': bool(st.get('manual')), 'leadId': env['proposal'].get('leadId') or '', 'created': st['created'],
                'view': {k: v[k] for k in ('phase', 'since', 'stuck', 'done', 'percent', 'next', 'todos', 'late', 'lateDays', 'hold', 'stats', 'forecast', 'linkAt')},
                'visit': {k: st['visit'][k] for k in ('status', 'date', 'time', 'tech', 'confirmed', 'ask', 'result', 'doneAt')}, 'project': {'owner': st['project']['owner'], 'due': st['project']['due'], 'art': st['project']['art'], 'approvedAt': st['project']['approvedAt'], 'docs': [sum(x['ok'] for x in v['docs']), len(v['docs'])]},
-               'grid': {k: st['grid'][k] for k in ('protocol', 'sentAt', 'due', 'approvedAt', 'rejected', 'askedAt', 'askDue', 'inspectedAt', 'meterAt')} | {'rounds': [{k: r[k] for k in ('sentAt', 'rejectedAt', 'reason')} for r in st['grid']['rounds']]},
+               'grid': {k: st['grid'][k] for k in ('protocol', 'sentAt', 'due', 'approvedAt', 'rejected', 'askedAt', 'askDue', 'inspectedAt', 'meterAt')} | {'owner': st['grid'].get('owner', ''), 'inspectionProtocol': st['grid'].get('inspectionProtocol', ''), 'inspectionDate': st['grid'].get('inspectionDate', ''), 'inspectionPending': bool(st['grid']['inspectionFails'] and not st['grid']['askedAt']), 'rounds': [{k: r[k] for k in ('sentAt', 'rejectedAt', 'reason')} for r in st['grid']['rounds']]},
                'goods': {k: st['goods'][k] for k in ('orderedAt', 'eta', 'shippedAt', 'carrier', 'tracking', 'receivedAt', 'issue')} | {'missing': sum(not x['have'] for x in st['goods']['items']), 'total': len(st['goods']['items']), 'supplier': st['goods']['supplier'] if u.role in MANAGERS else '', 'list': [{k: x[k] for k in ('id', 'name', 'qty', 'unit', 'have')} for x in st['goods']['items']] if not v['done']['materiais'] else []},
                'work': {k: st['work'][k] for k in ('date', 'days', 'team', 'confirmed', 'ask', 'startedAt', 'finishedAt')} | {'checks': len(st['work']['checks'])},
                'asks': sum(not a['doneAt'] for a in st['asks']), 'questions': sum(not q['answer'] for q in st['questions']),
@@ -649,6 +649,7 @@ def install(app, g):
             info.pop('email', None)
             info.pop('units', None)
             out['messages'] = []
+            base['files'] = [f for f in base['files'] if not f['cat'].startswith('grid_')]
             return base
         profile = admin_profile(d, h.get('contracts')) if h.get('contracts') else {}
         purchase = d.scalar(select(R).where(R.org_id == u.org_id, R.kind == 'purchases', R.id == (st.get('records') or {}).get('purchases', '')))
@@ -851,7 +852,9 @@ def install(app, g):
     async def upload(pid: str, cat: str = Form(...), client: str = Form(default=''), file: UploadFile = File(...), c=Depends(ctx)):
         d, u, _ = c
         row = load(d, u, pid)
-        x = await store(d, u.org_id, pid, file, cat, client == '1', u.name)
+        if cat.startswith('grid_'):
+            role(u, MANAGERS)
+        x = await store(d, u.org_id, pid, file, cat, client == '1' and cat != 'grid_identity', u.name)
         audit(d, u, u.org_id, 'engineering.file', {'id': pid, 'cat': cat})
         out = full(d, u, row)
         d.commit()
@@ -870,14 +873,18 @@ def install(app, g):
     def download(pid: str, fid: str, c=Depends(ctx)):
         d, u, _ = c
         load(d, u, pid)
-        return serve(one_file(d, u.org_id, pid, fid))
+        x = one_file(d, u.org_id, pid, fid)
+        if x.cat.startswith('grid_'):
+            role(u, MANAGERS)
+        return serve(x)
 
     @app.patch('/api/eng/{pid}/files/{fid}')
     def share_file(pid: str, fid: str, body: dict = Body(...), c=Depends(ctx)):
         d, u, _ = c
         role(u, MANAGERS)
         row = load(d, u, pid)
-        one_file(d, u.org_id, pid, fid).client = int(bool(body.get('client')))
+        x = one_file(d, u.org_id, pid, fid)
+        x.client = int(bool(body.get('client')) and x.cat != 'grid_identity')
         d.flush()
         out = full(d, u, row)
         d.commit()
@@ -1006,6 +1013,6 @@ def install(app, g):
         row = visitor(d, req)
         x = one_file(d, row.org_id, row.id, fid)
         shown = {f for q in json.loads(row.body)['diary'] if q['client'] for f in q['files']}
-        if not x.client and fid not in shown:
+        if x.cat == 'grid_identity' or (not x.client and fid not in shown):
             raise HTTPException(404, 'Arquivo não encontrado.')
         return serve(x)
