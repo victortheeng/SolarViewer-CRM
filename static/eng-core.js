@@ -34,6 +34,15 @@
     out.contacts=[];const seen={};
     for(const q of (Array.isArray(r.contacts)?r.contacts:[]).slice(0,80)){const c=q&&typeof q==='object'?q:{},name=S(c.name,80),k=name.toLowerCase();if(!name||seen[k])continue;seen[k]=1;const t=S(c.phone,30).replace(/\D/g,'').replace(/^0+/,''),n=t.length===10||t.length===11?'55'+t:t,mail=S(c.email,120);
       out.contacts.push({name,kind:['equipe','fornecedor','outro'].includes(c.kind)?c.kind:'outro',phone:n.length>=12&&n.length<=15?n:'',email:/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)?mail:''})}
+    if(Array.isArray(r.surveyRequired))out.surveyRequired=Object.keys(f.surveyFields).filter(k=>r.surveyRequired.includes(k));
+    if(Array.isArray(r.utilities)){
+      out.utilities=[];
+      for(const a of r.utilities.slice(0,12)){
+        const name=S(a?.name,80);
+        if(name&&!out.utilities.some(u=>u.name.toLowerCase()===name.toLowerCase()))
+          out.utilities.push({name,template:String(a.template||'').trim().slice(0,3000),required:f.projectDocs.filter(q=>Array.isArray(a.required)&&a.required.includes(q.id)).map(q=>q.id)});
+      }
+    }
     out.links={};for(const k of Object.keys(f.links)){const u=S((r.links||{})[k],300);out.links[k]=/^https?:\/\/[^\s"'<>]+$/.test(u)?u:f.links[k]}
     return out;
   }
@@ -77,12 +86,17 @@
   const count=(env,cat)=>(env.files||[]).filter(x=>x.cat===cat).length;
   function surveyMissing(st,env){
     const f=F(),out=[];
-    for(const k of f.surveyRequired)if(st.visit.fields[k]==null||st.visit.fields[k]==='')out.push(f.surveyFields[k]);
+    for(const k of env.settings.surveyRequired||f.surveyRequired)if(st.visit.fields[k]==null||st.visit.fields[k]==='')out.push(f.surveyFields[k]);
     for(const p of f.surveyPhotos)if(!count(env,p.id)&&!(p.admin&&(env.admin||{})[p.admin]))out.push('Foto: '+p.name);
     return out;
   }
+  function requiredDocs(st,env,name){
+    const key=(name||st.grid.utility||env.info.utility||'').trim().toLowerCase();
+    return env.settings.utilities?.find(a=>a.name.toLowerCase()===key)?.required||[];
+  }
   function docs(st,env){
-    return F().projectDocs.filter(d=>!d.when||Number(env.info[d.when])>0).map(d=>({id:d.id,name:d.name,files:count(env,'doc_'+d.id),na:st.project.na.includes(d.id),ok:count(env,'doc_'+d.id)>0||st.project.na.includes(d.id)}));
+    const required=requiredDocs(st,env);
+    return F().projectDocs.filter(d=>!d.when||Number(env.info[d.when])>0).map(d=>({id:d.id,name:d.name,files:count(env,'doc_'+d.id),...(required.includes(d.id)?{required:true}:{}),na:!required.includes(d.id)&&st.project.na.includes(d.id),ok:count(env,'doc_'+d.id)>0||(!required.includes(d.id)&&st.project.na.includes(d.id))}));
   }
   function workMissing(st,env){
     const f=F(),out=[];
@@ -242,7 +256,8 @@
       log(st,env,(again?'Visita técnica remarcada para ':'Visita técnica marcada para ')+br(date)+(v.time?' às '+v.time:''),true);notify(st,env,'visita_agendada',{date,time:v.time,tech:v.tech})},
     'visit.route'(st,x,env){if(!st.visit.date||done(st).visita)fail('Marque a visita antes.');if(st.visit.route===env.today)fail('O cliente já foi avisado.');st.visit.route=env.today;st.visit.status='campo';log(st,env,'Técnico a caminho',true);notify(st,env,'a_caminho',{})},
     'visit.save'(st,x,env){const f=F(),v=st.visit;if(done(st).visita)fail('Reabra a visita para mudar os dados.');const o=v.fields,b=x.fields||{};
-      const rule={roof:q=>pick(q,f.roofs,'telhado'),structure:q=>pick(q,f.structures,'estrutura'),shadow:q=>pick(q,f.shadows,'sombra'),entry:q=>pick(q,f.entries,'entrada'),sea:q=>pick(q,f.yesno,'mar'),ground:q=>pick(q,f.yesno,'aterramento'),wifi:q=>pick(q,f.yesno,'Wi-Fi'),tilt:q=>N(q,'inclinação',90),breaker:q=>N(q,'disjuntor',2000),cable:q=>N(q,'cabo de entrada',500),distRoof:q=>N(q,'distância até o inversor',1000),distPanel:q=>N(q,'distância até o quadro',1000),notes:q=>S(q,1000)};
+      const size=q=>{const n=N(q,'medida do telhado',10000);if(n===0)fail('Informe uma medida positiva.');return n};
+      const rule={roofWidth:size,roofLength:size,match:q=>pick(q,['Confere','Revisar','Sem estudo'],'conferência'),roof:q=>pick(q,f.roofs,'telhado'),structure:q=>pick(q,f.structures,'estrutura'),shadow:q=>pick(q,f.shadows,'sombra'),entry:q=>pick(q,f.entries,'entrada'),sea:q=>pick(q,f.yesno,'mar'),ground:q=>pick(q,f.yesno,'aterramento'),wifi:q=>pick(q,f.yesno,'Wi-Fi'),tilt:q=>N(q,'inclinação',90),breaker:q=>N(q,'disjuntor',2000),cable:q=>N(q,'cabo de entrada',500),distRoof:q=>N(q,'distância até o inversor',1000),distPanel:q=>N(q,'distância até o quadro',1000),notes:q=>S(q,1000)};
       for(const k of Object.keys(b)){if(!rule[k])fail('Campo desconhecido.');o[k]=rule[k](b[k])}
       if(v.status!=='campo'&&v.date&&v.date<=env.today)v.status='campo'},
     'visit.fix'(st,x,env){if(st.visit.fixes.length>=15)fail('Limite de 15 adequações.');const who=x.who==='cliente'?'cliente':'empresa',text=field(S(x.text,200));st.visit.fixes.push({id:id(st),text,who,done:false});if(done(st).visita&&who==='cliente'&&env.settings.auto.clientFixes)openAsk(st,env,text,'ok')},
@@ -257,12 +272,14 @@
     'visit.reopen'(st,x,env){if(!done(st).visita)fail('A visita já está aberta.');if(st.project.approvedAt)fail('O projeto já foi aprovado. Reabra o projeto antes.');st.visit.status=st.visit.date?'campo':'pendente';st.visit.doneAt='';st.visit.result='';log(st,env,'Visita técnica reaberta',false)},
     /* projeto */
     'project.save'(st,x,env){const p=st.project;if('owner' in x)p.owner=S(x.owner,100);if('due' in x)p.due=x.due?day(x.due,'do prazo'):'';if('notes' in x)p.notes=S(x.notes,1500);if('strings' in x)p.strings=S(x.strings,300);if('protections' in x)p.protections=S(x.protections,300);if('utility' in x)st.grid.utility=S(x.utility,80);if('uc' in x)st.grid.uc=S(x.uc,40)},
-    'project.na'(st,x){const f=F();if(!f.projectDocs.some(q=>q.id===x.id))fail('Documento desconhecido.');const p=st.project;p.na=p.na.includes(x.id)?p.na.filter(q=>q!==x.id):[...p.na,x.id]},
+    'project.na'(st,x,env){if(requiredDocs(st,env).includes(x.id))fail('Anexo obrigatório para esta concessionária.');const f=F();if(!f.projectDocs.some(q=>q.id===x.id))fail('Documento desconhecido.');const p=st.project;p.na=p.na.includes(x.id)?p.na.filter(q=>q!==x.id):[...p.na,x.id]},
     'project.art'(st,x,env){const a=st.project.art,f=F();if('status' in x){a.status=pick(x.status,f.artStatus,'ART')||'A emitir';}if('number' in x)a.number=S(x.number,40);if('due' in x)a.due=x.due?day(x.due,'do boleto'):'';if('status' in x)log(st,env,'ART: '+a.status,false)},
     'project.approve'(st,x,env){const p=st.project;if(!done(st).visita)fail('Conclua ou dispense a visita técnica antes.');if(p.approvedAt)fail('O projeto já foi aprovado.');const miss=docs(st,env).filter(q=>!q.ok);if(miss.length)fail('Falta: '+miss.map(q=>q.name).join(', ')+'.');p.approvedAt=env.today;if(!p.startedAt)p.startedAt=env.today;log(st,env,'Projeto pronto',true)},
     'project.reopen'(st,x,env){if(!st.project.approvedAt)fail('O projeto já está aberto.');if(st.work.startedAt)fail('A instalação já começou.');if(st.grid.sentAt&&!st.grid.rejected)fail('O projeto está na concessionária. Registre a resposta antes de reabrir.');st.project.approvedAt='';log(st,env,'Projeto reaberto',false)},
     /* concessionária */
     'grid.send'(st,x,env){const g=st.grid;if(!st.project.approvedAt)fail('Aprove o projeto antes de enviar.');if(g.approvedAt)fail('A concessionária já aprovou.');if(g.sentAt&&!g.rejected)fail('O projeto já está em análise.');const at=past(x.date,env,'do envio'),prot=field(S(x.protocol,60));
+      const required=requiredDocs(st,env,S(x.utility,80));
+      for(const item of docs(st,env))if(required.includes(item.id)&&!item.files)fail('Anexo obrigatório: '+item.name);
       g.protocol=prot;g.sentAt=at;g.rejected='';g.due=addDays(at,env.settings.days.parecer);if(x.utility)g.utility=S(x.utility,80);g.rounds.push({n:g.rounds.length+1,protocol:prot,sentAt:at,reason:'',note:'',rejectedAt:''});
       log(st,env,(g.rounds.length>1?'Projeto corrigido e reenviado':'Projeto enviado')+' para a '+(g.utility||env.info.utility||'concessionária'),true);notify(st,env,'projeto_enviado',{due:g.due})},
     'grid.approve'(st,x,env){const g=st.grid;if(!g.sentAt||g.rejected)fail('Registre o envio antes.');if(g.approvedAt)fail('O parecer já foi registrado.');const at=past(x.date,env,'do parecer');if(at<g.sentAt)fail('O parecer não pode ser antes do envio.');g.approvedAt=at;log(st,env,'Projeto aprovado pela '+(g.utility||env.info.utility||'concessionária'),true);notify(st,env,'parecer_aprovado',{})},

@@ -58,3 +58,20 @@ assert.equal(G.layout({...s,shapes:shifted}).total,18);
  assert.equal(calc({tracks:1}).units,2);
  assert.ok(calc({plan:'1 1 1 1 14'}).reason);
 }
+
+{
+ global.self=global;
+ global.SolarGeometry=G;
+ global.SolarDesign=require('../static/study-design.js');
+ require('../static/eng-flow.js');
+ require('../static/eng-docs.js');
+ const design={voc:50,vmp:40,isc:16,imp:15,system:1500,bv:-.25,bm:-.3,ai:.05,ac:12,dc:12,max:1000,start:180,lo:150,hi:850,amps:32,short:40,tracks:2,ports:2,cold:10,hot:70,gain:1};
+ const x={study:{...s,watts:600,module:'X',inverter:'Y',design},surveyStudy:{revision:2,faces:[roof]},info:{name:'A&B',panels:18},state:{project:{art:{}},grid:{uc:'123'},visit:{fields:{}}},utilityRules:{template:'{cliente} {uc} <b>'}};
+ assert.ok(EngStudy.canDraw(x));
+ assert.match(EngDocs.html('unifilar',x,'Empresa'),/Unifilar do inversor 1/);
+ assert.match(EngDocs.html('formulario',x,'Empresa'),/A&amp;B 123 &lt;b&gt;/);
+ x.info.panels=17;
+ assert.equal(EngStudy.strings(x),'');
+ assert.equal(EngStudy.canDraw(x),false);
+}
+
