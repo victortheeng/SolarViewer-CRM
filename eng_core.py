@@ -367,6 +367,8 @@ def todos(st, env):
             add('instalacao', 'Marcar a instalação', 'work.schedule', add_days(g['receivedAt'] or today, min(3, days['instalacao'])))
         elif w['startedAt']:
             add('instalacao', 'Terminar a instalação', 'work.open', add_days(w['startedAt'], w['days'] - 1), who=w['team'])
+        elif not d['parecer']:
+            add('instalacao', 'Instalação aguardando o parecer da concessionária', 'work.open', w['date'], wait='concessionária', who=w['team'])
         else:
             add('instalacao', 'Fazer a instalação', 'work.open', w['date'], who=w['team'])
     if d['instalacao'] and d['parecer'] and not d['vistoria']:
@@ -438,7 +440,7 @@ def view(st, env):
             'forecast': forecast(st, env), 'linkAt': max((m['sentAt'] for m in st['messages'] if m['status'] == 'enviada'), default='')[:10],
             'late': bool(late), 'lateDays': max([x['days'] for x in late], default=0), 'hold': st['hold'],
             'surveyMissing': survey_missing(st, env), 'docs': docs(st, env), 'workMissing': work_missing(st, env),
-            'warn': 'A instalação está marcada antes do parecer da concessionária. Se ela pedir mudança no projeto, pode haver retrabalho.' if not d['parecer'] and (w['date'] or w['startedAt']) and not d['instalacao'] else '',
+            'warn': ('Instalação iniciada antes do parecer da concessionária. Confira a situação da obra.' if w['startedAt'] else 'A instalação está marcada antes do parecer da concessionária. O início fica bloqueado até a aprovação.') if not d['parecer'] and (w['date'] or w['startedAt']) and not d['instalacao'] else '',
             'stats': {'firstPass': (not any(x['rejectedAt'] for x in r)) if gr['approvedAt'] and r else None, 'rounds': len(r), 'toSend': diff(st['project']['startedAt'], r[0]['sentAt']) if r and st['project']['startedAt'] else None,
                       'opinion': diff(r[0]['sentAt'], gr['approvedAt']) if gr['approvedAt'] and r else None, 'build': diff(w['startedAt'] or w['finishedAt'], w['finishedAt']) + 1 if w['finishedAt'] else None,
                       'inspection': diff(w['finishedAt'], gr['meterAt']) if gr['meterAt'] and w['finishedAt'] else None, 'total': diff(st['created'], st['doneAt']) if st['doneAt'] else None,
@@ -993,6 +995,8 @@ def _(st, x, env):
         fail('Marque a instalação antes.')
     if not done(st)['materiais']:
         fail('Confira o recebimento do material antes.')
+    if not st['grid']['approvedAt']:
+        fail('Aguarde o parecer aprovado da concessionária antes de iniciar a instalação.')
     if w['route'] == env['today']:
         fail('O cliente já foi avisado.')
     w['route'] = env['today']
@@ -1011,6 +1015,8 @@ def _(st, x, env):
         fail('Aprove o projeto antes.')
     if not done(st)['materiais']:
         fail('Confira o recebimento do material antes.')
+    if not st['grid']['approvedAt']:
+        fail('Aguarde o parecer aprovado da concessionária antes de iniciar a instalação.')
     w['startedAt'] = env['today']
     log(st, env, 'Instalação começou', True)
 
