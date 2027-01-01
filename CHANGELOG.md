@@ -1,3 +1,10 @@
+# V940 — kits Solfácil na proposta (01/01/2027)
+
+- Na seleção do kit (proposta completa e avulsa), escolha entre **Fortlev** e **Solfácil**: aparecem só os kits do fornecedor escolhido.
+- Os preços da Solfácil são lidos na hora pela extensão `extensao-solfacil/`, com o login da própria pessoa. O CRM não recebe senha nem token. Só consulta: não cria carrinho nem pedido.
+- O botão só aparece para proprietário e administrador, e onde a extensão está instalada.
+- Servidor: `solfacil_kits.py`. Testes: `tests/test_solfacil_kits.py` e `tests/browser_solfacil.py`.
+
 # V900 — inteligência e crescimento (22/12/2026)
 
 - **Prospecção**: mapa com empresas de verdade e tamanho do telhado (OpenStreetMap, sem chave; servidores que aceitam uso comercial), rota do dia com melhor ordem e Google Maps, resultado da visita em um toque. Interessado vira lead no Funil de vendas com endereço, contato, conta e telhado. Histórico e planilha continuam.

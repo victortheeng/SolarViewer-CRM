@@ -88,7 +88,7 @@ def require_path(modules,path,method):
     elif path.startswith('/api/v23/commercial-finance') or path.startswith('/api/v23/finance') or path.startswith('/api/v21/finance'):
         route='transactions'
     elif path.startswith('/api/prospect'):route='prospecting'
-    elif path.startswith('/api/fortlev') or path.startswith('/api/proposal-') or path.startswith('/api/pdf-templates') or path.startswith('/api/proposals') or path.startswith('/api/sv272/'):
+    elif path.startswith('/api/fortlev') or path.startswith('/api/solfacil') or path.startswith('/api/proposal-') or path.startswith('/api/pdf-templates') or path.startswith('/api/proposals') or path.startswith('/api/sv272/'):
         route='proposals'
     elif path.startswith('/api/solar-financing'):route='solar-financing'
     elif path.startswith('/api/sv26/'):route='adminops'

@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "SolarViewer Solfácil",
+  "version": "1.0.0",
+  "description": "Leva os kits e preços da Loja Solfácil para a proposta do SolarViewer, com o seu próprio login. Só consulta.",
+  "permissions": ["scripting"],
+  "host_permissions": ["https://loja.solfacil.com.br/*"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "content_scripts": [
+    {
+      "matches": ["https://solarviewer.com.br/*", "https://www.solarviewer.com.br/*", "https://crm2.victorg250928.workers.dev/*"],
+      "js": ["crm.js"],
+      "run_at": "document_start"
+    }
+  ]
+}

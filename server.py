@@ -1392,6 +1392,8 @@ from prospecting import install as install_prospecting
 install_prospecting(app,globals())
 from fortlev_catalog import install as install_fortlev_catalog
 install_fortlev_catalog(app,globals())
+from solfacil_kits import install_solfacil
+install_solfacil(app,globals())
 from proposal_policy import install as install_proposal_policy
 install_proposal_policy(app,globals())
 from regional_grid import install as install_regional_grid

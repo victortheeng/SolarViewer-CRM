@@ -831,6 +831,7 @@ def install(app,g):
                 row=d.get(Candidate,body.originalId)
                 if not row or row.org_id!=u.org_id:raise HTTPException(404,"Kit original não encontrado.")
                 original=json.loads(row.body)
+        if original.get('supplier')=='Solfácil':raise HTTPException(422,'Kit Solfácil não pode ser editado aqui. Consulte outro kit ou use a montagem própria.')
         external=body.external or bool(original.get('externalKit'))
         if not external and selection.system!='On-grid':raise HTTPException(422,'Montagem Fortlev disponível para sistemas on-grid.')
         if not privileged and external!=bool(original.get('externalKit')):raise HTTPException(403,'Origem do kit não pode ser alterada.')
