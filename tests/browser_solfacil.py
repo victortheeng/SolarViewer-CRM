@@ -86,6 +86,22 @@ with tempfile.TemporaryDirectory(prefix='sv-sf-') as temp:
         page.click('#v17-quote [data-sf-supplier=fortlev]');page.wait_for_function("!document.querySelector('#v17-cart').innerText.includes('Solfácil')")
         page.wait_for_function("!document.querySelector('#v17-quote [data-ft-quote-open]')&&!document.querySelector('.sv441-kit-loading')",timeout=30000)
         print('fortlev:',page.inner_text('#v17-quote [data-v21-kits]')[:160])
+        # Sem a extensão: o CRM ensina a instalar e oferece o arquivo
+        page.evaluate("delete document.documentElement.dataset.svSolfacil");page.click('#v17-quote [data-sf-supplier=solfacil]')
+        page.wait_for_selector('#v17-quote .sf-install');assert page.get_attribute('.sf-install a[download]','href')=='/static/extensao-solfacil.zip'
+        assert local.get('/static/extensao-solfacil.zip').content[:2]==b'PK'
+        if shots:page.locator('.sf-install').scroll_into_view_if_needed();page.screenshot(path=shots+'/instalar.png')
+        # Endereço obrigatório na documentação do contrato
+        with server.SessionLocal() as db:
+            org_id=db.query(server.Org).first().id;lead=server.Record(org_id=org_id,kind='leads',body=json.dumps({'name':'João Sem Endereço'}));db.add(lead);db.flush()
+            con=server.Record(org_id=org_id,kind='contracts',body=json.dumps({'name':'Contrato João','leadId':lead.id,'value':1000}));db.add(con);db.commit();cid=con.id
+        page.goto(CRM+'/#/adminops');page.reload();page.wait_for_timeout(2500)
+        page.evaluate("id=>{const b=document.createElement('button');b.dataset.sv272Case=id;document.body.append(b);b.click();b.remove()}",cid)
+        page.wait_for_selector('[data-address=cep]');assert 'Endereço do cliente' in page.inner_text('[data-sv276-pending]')
+        if shots:page.locator('.sv-contract-address').scroll_into_view_if_needed();page.screenshot(path=shots+'/endereco.png')
+        for k,v in {'cep':'50030-230','address':'Rua A, 10','city':'Recife','state':'PE'}.items():page.fill(f'[data-address={k}]',v)
+        page.click('[data-sv272-action=save-all]');page.wait_for_function("!document.querySelector('[data-sv276-pending]').innerText.match(/Endereço do cliente|CEP do cliente|Cidade e estado/)",timeout=15000)
+        assert page.input_value('[data-address=address]')=='Rua A, 10'
         assert not errors,errors
         ctx.close()
     uv.should_exit=True

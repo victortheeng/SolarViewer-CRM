@@ -32,6 +32,12 @@ class Profile(BaseModel):
     rg_issuer:str=Field(default='',max_length=80)
     rg_issue_date:str=Field(default='',max_length=10)
     phone:str=Field(default='',max_length=40)
+class CustomerAddress(BaseModel):
+    address:str=Field(default='',max_length=300)
+    cep:str=Field(default='',max_length=12)
+    city:str=Field(default='',max_length=120)
+    state:str=Field(default='',max_length=2)
+UFS=set('AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split())
 class Review(BaseModel):
     status:str=Field(pattern='^(approved|rejected|pending)$')
 class Signature(BaseModel):
@@ -126,6 +132,19 @@ def install(app,g):
         name=lead.get('name') or ''
         prior=g.get('sv432_contract_prefill',lambda *args:{})(d,x.org_id,pid,name) if pid else {}
         return Profile(name=name,email=lead.get('email') or '',phone=lead.get('phone') or '',cpf=prior.get('cpf',''))
+    def customer_address(d,x,ud=None):
+        # Endereço que vai para o contrato: conta de energia, depois cadastro do cliente.
+        lead=d.get(R,x.lead_id);ld=json.loads(lead.body) if lead and lead.org_id==x.org_id else {}
+        text=lambda k:str(ld.get(k) or '').strip()
+        street=', '.join(v for v in (text('street'),text('addressNumber'),text('addressComplement'),text('district')) if v) if text('street') else ''
+        return {'address':(ud or units(x)).generator.address.strip() or text('address') or street,'cep':text('cep'),'city':text('city'),'state':text('state').upper()}
+    def address_missing(d,x,ud):
+        # Contrato já enviado ou assinado não volta de etapa por causa do endereço.
+        if x.signature=='signed' or x.released:return []
+        job=d.get(ClickJob,x.id)
+        if job and job.mode!='sandbox' and job.phase in ('active','sent','signed'):return []
+        a=customer_address(d,x,ud)
+        return [label for ok,label in [(a['address'],'Endereço do cliente'),(len(re.sub(r'\D','',a['cep']))==8,'CEP do cliente'),(a['city'] and a['state'] in UFS,'Cidade e estado do cliente')] if not ok]
     def docs(d,x):
         return list(d.scalars(select(Doc).options(defer(Doc.data)).where(Doc.org_id==x.org_id,Doc.case_id==x.id).order_by(Doc.created)))
     def checklist(x):
@@ -160,6 +179,7 @@ def install(app,g):
                 (second if k in {'contract','material_invoice'} else first).append(label)
         for ok,label in [(pr.name.strip(),'Nome completo'),(cpf_valid(pr.cpf),'CPF válido'),(pr.rg.strip(),'Número do RG'),(pr.rg_issuer.strip(),'Órgão expedidor do RG'),(issue_date_valid(pr.rg_issue_date),'Data de expedição do RG'),(valid_email(pr.email),'E-mail válido')]:
             if not ok:first.append(label)
+        first.extend(address_missing(d,x,u))
         if not u.generator.customer_code.strip():first.append('Código do cliente — geradora')
         for i,b in enumerate(u.beneficiaries):
             if not b.customer_code.strip() and (b.number.strip() or b.holder.strip() or b.address.strip() or b.utility.strip() or b.share or 'beneficiary_'+str(i+1) in state):first.append('Código do cliente — beneficiária '+str(i+1))
@@ -191,7 +211,7 @@ def install(app,g):
         for z in rows:
             if z.kind not in names:names[z.kind]=legacy.get(z.kind,'Documento anterior')
         contract=g['serialize'](g['get_record'](d,x.org_id,'contracts',x.id))
-        return {'id':x.id,'name':contract.get('name','Contrato'),'value':contract.get('value',0),'proposalId':contract.get('proposalId',''),'profile':pr.model_dump(),'units':units(x).model_dump(),'signature':x.signature,'signatureRef':x.signature_ref,'released':bool(x.released),'legacyCompleted':bool(x.released and not m.called),'submitted':bool(m.submitted),'called':bool(m.called),'intakeMissing':intake,'pending':todo,'step':current_step(d,x,groups),'stepPending':groups,'checklist':[{'kind':k,'name':n,'status':next((z.status for z in rows if z.kind==k),'missing'),'required':k in required_admin(x)} for k,n in names.items()]}
+        return {'id':x.id,'name':contract.get('name','Contrato'),'value':contract.get('value',0),'proposalId':contract.get('proposalId',''),'profile':pr.model_dump(),'units':units(x).model_dump(),'address':customer_address(d,x),'signature':x.signature,'signatureRef':x.signature_ref,'released':bool(x.released),'legacyCompleted':bool(x.released and not m.called),'submitted':bool(m.submitted),'called':bool(m.called),'intakeMissing':intake,'pending':todo,'step':current_step(d,x,groups),'stepPending':groups,'checklist':[{'kind':k,'name':n,'status':next((z.status for z in rows if z.kind==k),'missing'),'required':k in required_admin(x)} for k,n in names.items()]}
     def summaries(d,oid):
         out=[]
         for contract in d.scalars(select(R).where(R.org_id==oid,R.kind=='contracts').order_by(R.updated.desc()).limit(1500)):
@@ -266,6 +286,22 @@ def install(app,g):
         if profile(d,x)!=pr:
             m.profile=crypto().encrypt(pr.model_dump_json().encode());m.called=None
         audit(d,u,u.org_id,'admin.profile',{'id':rid});d.commit();return {'ok':True}
+    @app.put('/api/sv26/admin/{rid}/address')
+    def save_address(rid:str,b:CustomerAddress,c=Depends(ctx)):
+        d,u,_=c;role(u,managers);x=staff_case(d,u,rid,True)
+        new={k:' '.join(v.split()) for k,v in b.model_dump().items()};new['state']=new['state'].upper()
+        digits=re.sub(r'\D','',new['cep'])
+        if new['cep'] and len(digits)!=8:raise HTTPException(422,'Informe um CEP com 8 dígitos.')
+        if digits:new['cep']=digits[:5]+'-'+digits[5:]
+        if new['state'] and new['state'] not in UFS:raise HTTPException(422,'Informe a sigla do estado, por exemplo PE.')
+        ud=units(x)
+        if customer_address(d,x,ud)!=new:
+            lead=g['get_record'](d,u.org_id,'leads',x.lead_id)
+            lead.body=json.dumps({**json.loads(lead.body),**new},ensure_ascii=False);lead.updated=utc()
+            if ud.generator.address.strip():
+                ud.generator.address=new['address'];x.units=crypto().encrypt(ud.model_dump_json().encode())
+            meta(d,x).called=None
+        audit(d,u,u.org_id,'admin.address',{'id':rid});d.commit();return {'ok':True}
     @app.put('/api/sv26/admin/{rid}/units')
     def save_units(rid:str,b:Units,c=Depends(ctx)):
         d,u,_=c;x=staff_case(d,u,rid,True)
@@ -610,7 +646,7 @@ def install(app,g):
         if prop.get('leadId')!=x.lead_id:raise HTTPException(409,'Vínculo comercial inconsistente.')
         org=d.get(g['Org'],x.org_id)
         lead=g['serialize'](g['get_record'](d,x.org_id,'leads',x.lead_id))
-        fields={'nome':pr.name,'cpf':pr.cpf,'rg':pr.rg,'rg_issuer':pr.rg_issuer,'rg_issue_date':pr.rg_issue_date,'email':pr.email,'telefone':pr.phone,'endereco':ud.generator.address or lead.get('address') or '','unidade_geradora':ud.generator.number,'codigo_cliente_geradora':ud.generator.customer_code,'codigos_clientes_beneficiarias':'; '.join(b.customer_code for b in ud.beneficiaries if b.customer_code.strip()),'beneficiarias':'; '.join(b.number+' / '+b.holder for b in ud.beneficiaries if b.number.strip()),'valor':('%.2f'%float(rec.get('value') or 0)).replace('.',','),'condicoes_pagamento':prop.get('paymentTerms') or '', 'potencia_kwp':str(prop.get('kwp') or ''),'empresa':cfg.get('company_legal_name') or org.name,'proposta':rec['proposalId'],'representante_nome':cfg['company_name'],'representante_email':cfg['company_email'],'representante_whatsapp':cfg.get('company_phone') or '','cidade':lead.get('city') or '', 'estado':lead.get('state') or '', 'cep':lead.get('cep') or '', 'quantidade_placas':str(prop.get('panels') or ''),'modelo_placa':prop.get('moduleModel') or '', 'inversor':prop.get('inverter') or '', 'concessionaria':ud.generator.utility or prop.get('utility') or '', 'data_contrato':utc().strftime('%d/%m/%Y')}
+        fields={'nome':pr.name,'cpf':pr.cpf,'rg':pr.rg,'rg_issuer':pr.rg_issuer,'rg_issue_date':pr.rg_issue_date,'email':pr.email,'telefone':pr.phone,'endereco':customer_address(d,x,ud)['address'],'unidade_geradora':ud.generator.number,'codigo_cliente_geradora':ud.generator.customer_code,'codigos_clientes_beneficiarias':'; '.join(b.customer_code for b in ud.beneficiaries if b.customer_code.strip()),'beneficiarias':'; '.join(b.number+' / '+b.holder for b in ud.beneficiaries if b.number.strip()),'valor':('%.2f'%float(rec.get('value') or 0)).replace('.',','),'condicoes_pagamento':prop.get('paymentTerms') or '', 'potencia_kwp':str(prop.get('kwp') or ''),'empresa':cfg.get('company_legal_name') or org.name,'proposta':rec['proposalId'],'representante_nome':cfg['company_name'],'representante_email':cfg['company_email'],'representante_whatsapp':cfg.get('company_phone') or '','cidade':lead.get('city') or '', 'estado':lead.get('state') or '', 'cep':lead.get('cep') or '', 'quantidade_placas':str(prop.get('panels') or ''),'modelo_placa':prop.get('moduleModel') or '', 'inversor':prop.get('inverter') or '', 'concessionaria':ud.generator.utility or prop.get('utility') or '', 'data_contrato':utc().strftime('%d/%m/%Y')}
         terms=fields['condicoes_pagamento']
         normalized=unicodedata.normalize('NFKD',str(terms)).encode('ascii','ignore').decode().lower()
         payment={'cash':'À vista','finance':'Financiamento bancário','financing':'Financiamento bancário','card':'Cartão de crédito'}.get(prop.get('pricingMode'),'')

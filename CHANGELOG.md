@@ -1,8 +1,13 @@
+# V941 — endereço obrigatório no contrato (01/01/2027)
+
+- Documentação e contratos, etapa 1: se o cliente não tiver endereço, CEP, cidade e estado no cadastro, é obrigatório preencher para avançar e gerar o contrato. Fica salvo no cadastro do cliente.
+- Contratos já enviados pela Clicksign, assinados ou concluídos não mudam.
+
 # V940 — kits Solfácil na proposta (01/01/2027)
 
 - Na seleção do kit (proposta completa e avulsa), escolha entre **Fortlev** e **Solfácil**: aparecem só os kits do fornecedor escolhido.
 - Os preços da Solfácil são lidos na hora pela extensão `extensao-solfacil/`, com o login da própria pessoa. O CRM não recebe senha nem token. Só consulta: não cria carrinho nem pedido.
-- O botão só aparece para proprietário e administrador, e onde a extensão está instalada.
+- O botão aparece para proprietário e administrador. Sem a extensão, o CRM mostra como instalar e oferece o arquivo (`scripts/build_extension.py` gera o pacote).
 - Servidor: `solfacil_kits.py`. Testes: `tests/test_solfacil_kits.py` e `tests/browser_solfacil.py`.
 
 # V900 — inteligência e crescimento (22/12/2026)
