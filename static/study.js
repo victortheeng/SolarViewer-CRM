@@ -81,7 +81,7 @@
               <label>Longitude<input id="ss-lon" type="number" step="any" placeholder="-34,90" value="${model.origin?.[1]??''}"></label>
               ${btn('locate','Localizar')}${btn('city','Ver município')}${btn('pin','Usar centro do mapa')}
             </div>
-            <div class="ss-row"><label>Fundo<select id="ss-background"><option value="plan">Planta</option><option value="map">Mapa</option><option value="sat" ${record.satelliteKey?'':'disabled'}>Satélite${record.satelliteKey?'':' · requer configuração'}</option></select></label><small>Confirme o imóvel e as medidas na visita. A primeira linha desenhada define o alinhamento dos módulos.</small></div>
+            <div class="ss-row"><label>Fundo<select id="ss-background"><option value="plan">Planta</option><option value="map">Mapa</option><option value="sat" ${record.satelliteKey?'':'disabled'}>Satélite${record.satelliteKey?'':' · indisponível'}</option></select></label><small>Confirme o imóvel e as medidas na visita. A primeira linha desenhada define o alinhamento dos módulos.</small></div>
           </details>
           <section class="panel ss-block"><h3>Equipamentos</h3><div class="ss-pair">${entry('module','Módulo')}${entry('inverter','Inversor')}</div>
             <div class="ss-row">${field('watts','Potência (Wp)',50,1000,1)}${field('width','Largura (m)',.3,4)}${field('height','Altura (m)',.3,4)}</div>
@@ -105,7 +105,7 @@
       const address=[lead.address,lead.city,lead.state].filter(Boolean).join(', ');
       const board=$('.ss-board'),local=$('details.ss-block'),equipmentBlock=$('section.ss-block'),energy=$('.ss-right section:last-child');
       local.open=false;
-      local.querySelector('summary').textContent='Coordenadas e configuração do satélite';
+      local.querySelector('summary').textContent='Coordenadas da instalação';
       const bg=$('#ss-background');
       board.prepend(local);
       const locator=document.createElement('div');
@@ -123,7 +123,6 @@
       linkMap();
       $('#ss-place').oninput=()=>{$('#ss-external').href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent($('#ss-place').value)};
       $('#ss-place').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('[data-do="search"]').click()}};
-      if(record.manageMap)local.insertAdjacentHTML('beforeend','<div class="ss-row"><label>Chave pública MapTiler da empresa<input id="ss-key" autocomplete="off" maxlength="128" placeholder="Restrita ao domínio do CRM"></label>'+btn('key','Ativar satélite')+btn('unkey','Remover chave')+'</div><small>Use uma chave pública autorizada para uso comercial. Ela ficará visível para a equipe. Nunca informe uma chave privada.</small>');
       message.textContent=model.origin?'Confira o telhado antes de desenhar.':'Use o endereço ou informe as coordenadas. A planta funciona sem localização.';
       const technical=window.SolarDesign.mount({root,m:model,$,esc,num,lead,leadId,api,request,save,changed,
         confirm:app.confirm,toast,render,snapshot,getResult:()=>result,live,ready:()=>!tool&&valid,canProject:record.canProject});
@@ -474,7 +473,7 @@
           const p=stock.find(x=>category(x)===k&&ref(x)===menu(k).value);
           if(p)choose([[k,p]]);else menus();
         };
-        if(!record.manageMap)continue;
+        if(!record.manageProfiles)continue;
         const b=document.createElement('button');b.type='button';b.className='btn outline';
         b.textContent='Salvar ficha do '+(k==='module'?'módulo':'inversor');
         profileBox.append(b);
@@ -577,19 +576,6 @@
           return;
         }
         if(id==='search'){if(tool)throw Error('Conclua o desenho primeiro.');return findPlace()}
-        if(id==='key'||id==='unkey'){
-          const key=id==='key'?$('#ss-key').value.trim():'';
-          if(id==='key'&&!/^[A-Za-z0-9_-]{8,128}$/.test(key))throw Error('Confira a chave pública do MapTiler.');
-          if(!await app.confirm('Atualizar a configuração de satélite para toda a empresa?'))return;
-          const settings=await request(endpoint+'/map',{public_key:key},'PUT');
-          if(!live())return;
-          record.satelliteKey=settings.satelliteKey;
-          const opt=background.querySelector('[value=sat]');
-          opt.disabled=!record.satelliteKey;opt.textContent=opt.disabled?'Satélite · requer configuração':'Satélite';
-          $('#ss-key').value='';
-          if(model.origin){background.value=opt.disabled?'map':'sat';backdrop()}
-          toast('Configuração atualizada.');return;
-        }
         if(id==='move'){if(tool)throw Error('Conclua o desenho primeiro.');moving=!moving;picked=null;paint();return}
         if(id==='restore'){snapshot();picked=null;model.shapes.forEach(s=>s.moves={});render();changed();return}
         if(id==='save'){if(tool)throw Error('Conclua o desenho antes de salvar.');return save()}
