@@ -1,7 +1,7 @@
 from pathlib import Path
 import subprocess
 
-from helpers_v5 import test_account as account
+from helpers_v5 import test_account as account, admin_account
 from test_v17 import record
 from test_engineering_flow import member
 
@@ -43,8 +43,9 @@ def test_solar_study_access_save_and_edit_conflict():
     setting = dict(public_key='testOnly123')
     assert other.put(url + '/map', json=setting).status_code == 404
     assert member(c, oid, 'seller', 'Vendas').put(url + '/map', json=setting).status_code == 403
-    assert c.put(url + '/map', json=setting).status_code == 200
-    assert c.get(url).json()['satelliteKey'] == 'testOnly123'
+    assert c.put(url + '/map', json=setting).status_code == 403
+    assert c.get(url).json()['manageMap'] is False
+    assert c.get(url).json()['manageProfiles'] is True
     body.update(revision=3)
     layout['photo'] = {'width': 30, 'ratio': 1, 'data': 'data:text/html;base64,AAAA'}
     assert c.put(url, json=body).status_code == 422
@@ -72,3 +73,55 @@ def test_company_profiles_restricted_and_isolated():
     assert 'plan' not in row['data'] and 'cold' not in row['data']
     assert other.get(url).json() == []
 
+
+
+def test_platform_maptiler_global_and_restricted(monkeypatch):
+    import server
+    from fastapi.testclient import TestClient
+    config_id = 'study-map:platform'
+    monkeypatch.setenv('SV_MAPTILER_PUBLIC_KEY', 'envOnly123')
+    a, oid, _ = account()
+    b, _, _ = account()
+    adm = admin_account()
+    url = '/api/platform/maptiler'
+    one = '/api/solar-studies/' + record(a, 'leads', {'name': 'Mapa A'})
+    two = '/api/solar-studies/' + record(b, 'leads', {'name': 'Mapa B'})
+    with server.SessionLocal() as d:
+        old = d.get(server.PlatformConfig, config_id)
+        old_value = old.value if old else None
+        if old:
+            d.delete(old)
+        d.merge(server.PlatformConfig(id='study-map:' + oid, value='legacyOnly123'))
+        d.commit()
+    try:
+        assert adm.get(url).json() == {'configured': True, 'source': 'environment'}
+        assert a.get(one).json()['satelliteKey'] == 'envOnly123'
+        assert b.get(two).json()['satelliteKey'] == 'envOnly123'
+        assert TestClient(server.app).get(url).status_code == 401
+        assert a.get(url).status_code == 401
+        assert a.put(url, json={'public_key': 'tenantOnly123'}).status_code == 401
+        assert adm.put(url, headers={'x-csrf-token': 'wrong'}, json={'public_key': 'globalOnly123'}).status_code == 403
+        assert adm.put(url, json={'public_key': 'short'}).status_code == 422
+        assert adm.put(url, json={'public_key': 'globalOnly123'}).json() == {'configured': True, 'source': 'platform'}
+        assert a.get(one).json()['satelliteKey'] == 'globalOnly123'
+        assert b.get(two).json()['satelliteKey'] == 'globalOnly123'
+        assert a.put(one + '/map', json={'public_key': 'tenantOnly123'}).status_code == 403
+        assert a.get(two).status_code == 404
+        future, _, _ = account()
+        three = '/api/solar-studies/' + record(future, 'leads', {'name': 'Mapa C'})
+        assert future.get(three).json()['satelliteKey'] == 'globalOnly123'
+        assert adm.put(url, json={'public_key': ''}).json() == {'configured': False, 'source': 'platform'}
+        assert a.get(one).json()['satelliteKey'] == ''
+        assert b.get(two).json()['satelliteKey'] == ''
+    finally:
+        with server.SessionLocal() as d:
+            row = d.get(server.PlatformConfig, config_id)
+            if row:
+                d.delete(row)
+            legacy = d.get(server.PlatformConfig, 'study-map:' + oid)
+            if legacy:
+                d.delete(legacy)
+            d.flush()
+            if old_value is not None:
+                d.add(server.PlatformConfig(id=config_id, value=old_value))
+            d.commit()
