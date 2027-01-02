@@ -125,6 +125,36 @@ def test_whole_project_keeps_every_old_record_in_step(obra):
     assert old['finance']['expensesRecorded'] == 1500.5
 
 
+
+def test_installation_requires_grid_approval_even_with_material(obra):
+    c, oid, pid, ids = obra
+    act(c, pid, 'visit.schedule', {'date': day(0), 'time': '09:00', 'tech': 'Beto'})
+    finish(c, pid)
+    act(c, pid, 'goods.order', {'eta': day(4), 'amount': 1500})
+    act(c, pid, 'goods.receive')
+    act(c, pid, 'work.schedule', {'date': day(0), 'team': 'Equipe A'})
+
+    def blocked():
+        for action in ('work.route', 'work.start'):
+            r = act(c, pid, action, code=409)
+            assert 'parecer aprovado' in r['detail']
+        state = c.get('/api/eng/' + pid).json()
+        assert not state['state']['work']['startedAt'] and not state['state']['work']['route']
+        assert state['view']['done']['materiais'] and not state['view']['done']['parecer']
+        assert any(t['phase'] == 'instalacao' and t['wait'] == 'concessionária' for t in state['view']['todos'])
+
+    blocked()
+    act(c, pid, 'grid.send', {'protocol': 'TEST-1'})
+    blocked()
+    act(c, pid, 'grid.reject', {'reason': 'Diagrama unifilar'})
+    blocked()
+    act(c, pid, 'grid.send', {'protocol': 'TEST-2'})
+    act(c, pid, 'grid.approve')
+    act(c, pid, 'work.route')
+    x = act(c, pid, 'work.start')
+    assert x['state']['work']['startedAt'] == day(0)
+
+
 def test_client_link_shows_only_what_is_theirs(obra):
     c, oid, pid, ids = obra
     act(c, pid, 'visit.schedule', {'date': day(1), 'time': '10:00', 'tech': 'Beto'})

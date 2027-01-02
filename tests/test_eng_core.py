@@ -91,6 +91,23 @@ def test_full_journey_matches_in_browser_and_server():
     assert items['Cabo solar CC, vermelho e preto (estimado pela visita)'] == 28 and items['Cabo CA, percurso até o quadro (estimado pela visita)'] == 11
 
 
+
+def test_installation_waits_for_grid_approval_in_browser_and_server():
+    steps = copy.deepcopy(HAPPY[:next(i for i,q in enumerate(HAPPY) if q.get('action') == 'grid.approve')])
+    before = len(steps)
+    steps.extend([s(19, 'work.route', files=ALL), s(19, 'work.start', files=ALL),
+                  s(19, 'grid.reject', {'reason': 'Diagrama unifilar'}, files=ALL),
+                  s(19, 'work.start', files=ALL),
+                  s(20, 'grid.send', {'protocol': 'P-3'}, files=ALL),
+                  s(20, 'grid.approve', files=ALL), s(23, 'work.route', files=ALL), s(23, 'work.start', files=ALL)])
+    rows = both([{'env': ENV, 'steps': steps}])[0]
+    for i in (before, before+1, before+3):
+        assert 'parecer aprovado' in rows[i]['error']
+        assert not rows[i]['state']['work']['startedAt'] and not rows[i]['state']['work']['route']
+    assert rows[-1]['state']['work']['startedAt'] == '2026-03-23'
+    assert not any(r['error'] for r in rows[before+4:])
+
+
 def test_client_sees_a_date_for_every_step_and_delays_push_the_rest():
     rows = both([{'env': ENV, 'steps': HAPPY}])[0]
     order = ['visita', 'projeto', 'instalacao', 'vistoria', 'ligada']  # a data marcada da instalação pode vir antes da resposta da concessionária
