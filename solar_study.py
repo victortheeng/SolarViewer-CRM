@@ -104,7 +104,7 @@ class Layout(Strict):
 
 
 class MapSettings(Strict):
-    public_key: str = Field(max_length=128, pattern=r'^[A-Za-z0-9_-]*$')
+    public_key: str = Field(max_length=128, pattern=r'^(?:[A-Za-z0-9_-]{8,128})?$')
 
 
 class Save(Strict):
@@ -114,6 +114,31 @@ class Save(Strict):
 
 def install(app, g):
     Config = g['PlatformConfig']
+    map_id = 'study-map:platform'
+
+    def global_map(d):
+        row = d.get(Config, map_id)
+        # A saved empty value intentionally disables even the deployment fallback.
+        return row.value if row else os.getenv('SV_MAPTILER_PUBLIC_KEY', '').strip()
+
+    def map_status(d):
+        row = d.get(Config, map_id)
+        return {'configured': bool(global_map(d)),
+                'source': 'platform' if row else ('environment' if global_map(d) else 'none')}
+
+    @app.get('/api/platform/maptiler')
+    def platform_map(c=Depends(g['sv_admin_context'])):
+        return map_status(c[0])
+
+    @app.put('/api/platform/maptiler')
+    def store_platform_map(body: MapSettings, c=Depends(g['sv_admin_context'])):
+        d, admin, _ = c
+        d.merge(Config(id=map_id, value=body.public_key))
+        d.add(g['PlatformAudit'](admin_id=admin.id, action='maptiler.update',
+                                  detail=json.dumps({'enabled': bool(body.public_key)})))
+        d.commit()
+        return map_status(d)
+
 
     def key(d, user, lead_id):
         g['write_kind']('proposals', user)
@@ -163,10 +188,10 @@ def install(app, g):
         row = d.get(Config, key(d, user, lead_id))
         result = json.loads(row.value) if row else {'revision': 0, 'layout': None}
         # Only a domain-restricted, browser-facing map key belongs here.
-        setting = d.get(Config, f'study-map:{user.org_id}')
-        result['satelliteKey'] = setting.value if setting and setting.value else os.getenv('SV_MAPTILER_PUBLIC_KEY', '').strip()
+        result['satelliteKey'] = global_map(d)
         result['canProject'] = user.role in {'owner', 'admin', 'manager'}
-        result['manageMap'] = user.role in {'owner', 'admin'}
+        result['manageMap'] = False
+        result['manageProfiles'] = user.role in {'owner', 'admin'}
         return result
 
     @app.put('/api/solar-studies/{lead_id}/map')
@@ -174,10 +199,7 @@ def install(app, g):
         d, user, _ = c
         g['req_role'](user, {'owner', 'admin'})
         key(d, user, lead_id)
-        d.merge(Config(id=f'study-map:{user.org_id}', value=body.public_key))
-        g['add_audit'](d, user, user.org_id, 'solar-study.map', {'enabled': bool(body.public_key)})
-        d.commit()
-        return {'satelliteKey': body.public_key or os.getenv('SV_MAPTILER_PUBLIC_KEY', '').strip()}
+        raise HTTPException(403, 'O satélite é configurado exclusivamente pela administração da plataforma.')
 
     @app.put('/api/solar-studies/{lead_id}')
     def save(lead_id: str, body: Save, c=Depends(g['context'])):
