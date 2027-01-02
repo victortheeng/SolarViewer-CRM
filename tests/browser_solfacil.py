@@ -91,6 +91,10 @@ with tempfile.TemporaryDirectory(prefix='sv-sf-') as temp:
         page.wait_for_selector('#v17-quote .sf-install');assert page.get_attribute('.sf-install a[download]','href')=='/static/extensao-solfacil.zip'
         assert local.get('/static/extensao-solfacil.zip').content[:2]==b'PK'
         if shots:page.locator('.sf-install').scroll_into_view_if_needed();page.screenshot(path=shots+'/instalar.png')
+        # Configurações > Integrações: situação da extensão e instalação
+        page.goto(CRM+'/#/settings');page.reload();page.wait_for_selector('[data-sf-settings]');page.click('[data-sf-settings]');page.wait_for_selector('text=Extensão instalada neste navegador')
+        if shots:page.screenshot(path=shots+'/config.png')
+        page.reload();page.wait_for_selector('[data-sf-settings]');page.evaluate("delete document.documentElement.dataset.svSolfacil");page.click('[data-sf-settings]');page.wait_for_selector('#modal .sf-install a[download]')
         # Endereço obrigatório na documentação do contrato
         with server.SessionLocal() as db:
             org_id=db.query(server.Org).first().id;lead=server.Record(org_id=org_id,kind='leads',body=json.dumps({'name':'João Sem Endereço'}));db.add(lead);db.flush()

@@ -1,3 +1,7 @@
+# V942 — extensão Solfácil em Configurações (01/01/2027)
+
+- Configurações, Integrações: botão **Extensão Solfácil**, que mostra se ela está instalada neste navegador ou abre a instalação.
+
 # V941 — endereço obrigatório no contrato (01/01/2027)
 
 - Documentação e contratos, etapa 1: se o cliente não tiver endereço, CEP, cidade e estado no cadastro, é obrigatório preencher para avançar e gerar o contrato. Fica salvo no cadastro do cliente.
