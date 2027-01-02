@@ -882,6 +882,16 @@ with sync_playwright() as p:
  from PIL import Image
  qa_pid=page.evaluate("async()=>{const b=await (await fetch('/api/eng')).json();return b.obras.find(x=>x.name==='Obra do teste').id}")
  qa_url='/api/eng/'+qa_pid
+ # The browser fixture mounts a fetch bridge rather than issuing browser network requests.
+ # Observe the real TestClient response returned through that bridge.
+ page.evaluate('''path=>{const previous=window.fetch;window.fetch=async(p,o={})=>{
+  const r=await previous(p,o);
+  if(String(p)===path+'/act'&&o.method==='POST'){
+   const body=JSON.parse(o.body);
+   window.__qaEngResponse={action:body.action,status:r.status,ok:r.ok};
+  }
+  return r;
+ }}''',qa_url)
  def qa_call(path,method='GET',data=None):
   result=page.evaluate("""async ([path,method,data])=>{const me=await (await fetch('/api/auth/me')).json();const r=await fetch(path,{method,headers:{'Content-Type':'application/json','x-csrf-token':me.csrf},...(data===null?{}:{body:JSON.stringify(data)})});return {status:r.status,json:await r.json()}}""",[path,method,data])
   assert result['status']<300,result
@@ -906,11 +916,12 @@ with sync_playwright() as p:
    el=form.locator('[name="'+name+'"]')
    if el.evaluate("e=>e.tagName")== 'SELECT':el.select_option(value)
    else:el.fill(value)
-  # Await the actual action response before checking the asynchronous confirmation UI.
-  with page.expect_response(lambda r: r.request.method == 'POST' and r.url.endswith(qa_url+'/act'), timeout=20000) as pending:
-   form.locator('[type=submit]').click()
-  response=pending.value
-  assert response.ok,(act,response.status,response.text())
+  # Await the action response from the test bridge before the asynchronous confirmation.
+  page.evaluate("window.__qaEngResponse=null")
+  form.locator('[type=submit]').click()
+  page.wait_for_function("a=>window.__qaEngResponse?.action===a",arg=act,timeout=20000)
+  response=page.evaluate("window.__qaEngResponse")
+  assert response['ok'],(act,response)
   if handoff:
    page.wait_for_selector('#modal .eng-hand',timeout=20000)
    page.locator('#modal .eng-hand button[data-act=close]').click()
