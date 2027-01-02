@@ -877,6 +877,129 @@ with sync_playwright() as p:
  page.evaluate("location.hash='/surveys'");page.wait_for_function("document.querySelector('.layout')?.dataset.page==='surveys'&&!!document.querySelector('#eng-root')");page.locator('.eng-head .btn.primary').first.click();page.wait_for_selector('#eng-new')
  page.locator('#eng-new [name=name]').fill('Obra do teste');page.locator('#eng-new [name=phone]').fill('81999990000');page.locator('#eng-new [name=city]').fill('Recife - PE');page.locator('#eng-new [type=submit]').click();page.wait_for_selector('#modal .eng-hand-go')
  page.locator('#modal [data-act=close]').first.click();page.wait_for_selector('#eng-root :text("Obra do teste")')
+ # Dedicated V943 acceptance: all changes are in this run's disposable SQLite DB.
+ import io
+ from PIL import Image
+ qa_pid=page.evaluate("async()=>{const b=await (await fetch('/api/eng')).json();return b.obras.find(x=>x.name==='Obra do teste').id}")
+ qa_url='/api/eng/'+qa_pid
+ def qa_call(path,method='GET',data=None):
+  result=page.evaluate("""async ([path,method,data])=>{const me=await (await fetch('/api/auth/me')).json();const r=await fetch(path,{method,headers:{'Content-Type':'application/json','x-csrf-token':me.csrf},...(data===null?{}:{body:JSON.stringify(data)})});return {status:r.status,json:await r.json()}}""",[path,method,data])
+  assert result['status']<300,result
+  return result['json']
+ def qa_state():return qa_call(qa_url)
+ def qa_wait(expression):
+  page.wait_for_function("async path=>{const x=await (await fetch(path)).json();return "+expression+"}",arg=qa_url,timeout=15000)
+ def qa_seed(action,data):return qa_call(qa_url+'/act','POST',{'action':action,'data':data})
+ def qa_go(route,tab):
+  page.evaluate("r=>location.hash='/'+r",route)
+  page.wait_for_selector('#eng-root .eng-head')
+  page.evaluate("p=>location.hash=p",'/'+route+'?obra='+qa_pid+'&tab='+tab)
+  page.wait_for_selector('#eng-root .eng-obra h1:has-text("Obra do teste")')
+  page.wait_for_selector('.eng-tabs [data-id="'+tab+'"][aria-selected=true]')
+ def qa_button(act):
+  page.locator('.eng-body [data-eng="'+act+'"]').first.click()
+ def qa_modal(act,fields={},handoff=False):
+  qa_button(act)
+  form=page.locator('#eng-ask')
+  form.wait_for()
+  for name,value in fields.items():
+   el=form.locator('[name="'+name+'"]')
+   if el.evaluate("e=>e.tagName")== 'SELECT':el.select_option(value)
+   else:el.fill(value)
+  # Await the actual action response before checking the asynchronous confirmation UI.
+  with page.expect_response(lambda r: r.request.method == 'POST' and r.url.endswith(qa_url+'/act'), timeout=20000) as pending:
+   form.locator('[type=submit]').click()
+  response=pending.value
+  assert response.ok,(act,response.status,response.text())
+  if handoff:
+   page.wait_for_selector('#modal .eng-hand',timeout=20000)
+   page.locator('#modal .eng-hand button[data-act=close]').click()
+  else:form.wait_for(state='detached',timeout=20000)
+ def qa_handoff(act):
+  qa_button(act)
+  page.wait_for_selector('#modal .eng-hand',timeout=20000)
+  page.locator('#modal .eng-hand button[data-act=close]').click()
+ fixture=io.BytesIO();Image.new('RGB',(100,80),'orange').save(fixture,'JPEG')
+ qa_jpg=base64.b64encode(fixture.getvalue()).decode()
+ def qa_files(cats):
+  for cat in cats:
+   result=page.evaluate("""async ([path,cat,photo])=>{const me=await (await fetch('/api/auth/me')).json(),d=new FormData();d.append('cat',cat);d.append('file',new File([Uint8Array.from(atob(photo),c=>c.charCodeAt(0))],cat+'.jpg',{type:'image/jpeg'}));const r=await fetch(path+'/files',{method:'POST',headers:{'x-csrf-token':me.csrf},body:d});return {status:r.status,body:await r.json()}}""",[qa_url,cat,qa_jpg])
+   assert result['status']==201,result
+ FQA=page.evaluate("ENG_FLOW")
+ qa_seed('visit.save',{'fields':{'roof':'Cerâmico','structure':'Madeira','shadow':'Nenhuma','entry':'Bifásico','breaker':50,'cable':10,'distRoof':10,'distPanel':5}})
+ qa_files([p['id'] for p in FQA['surveyPhotos']])
+ qa_go('surveys','visita')
+ # Real field change through the browser and check persisted on the server.
+ page.locator('.eng-body input[data-eng-survey="roofWidth"]').fill('10')
+ page.locator('.eng-body input[data-eng-survey="roofWidth"]').press('Tab')
+ qa_wait("x.state.visit.fields.roofWidth===10")
+ qa_handoff('visit.finish')
+ qa_wait("x.view.done.visita")
+ print('QA943 VISITA: medidas persistidas, fotos e conclusão OK',flush=True)
+ # Documentation pending is an open process, not an empty homologation page.
+ page.evaluate("location.hash='/homologations'")
+ page.wait_for_selector('#eng-root article:has-text("Obra do teste"):has-text("Documentação")')
+ assert not page.get_by_text('Nenhum pedido em andamento',exact=True).count()
+ print('QA943 DOCUMENTAÇÃO: processo aberto sem estado vazio contraditório OK',flush=True)
+ qa_files(['doc_'+d['id'] for d in FQA['projectDocs']])
+ qa_go('engineering','projeto')
+ qa_handoff('project.approve')
+ qa_wait("x.view.done.projeto")
+ print('QA943 PROJETO: documentação e aprovação OK',flush=True)
+ qa_go('homologations','homologacao')
+ qa_modal('grid.send',{'protocol':'QA943-P1','utility':'Neoenergia PE'})
+ qa_wait("x.state.grid.protocol==='QA943-P1'")
+ qa_modal('grid.reject',{'reason':'Diagrama unifilar','note':'Simulação isolada'})
+ qa_wait("x.state.grid.rejected==='Diagrama unifilar'")
+ qa_modal('grid.send',{'protocol':'QA943-P2','utility':'Neoenergia PE'})
+ qa_wait("x.state.grid.rounds.length===2")
+ qa_seed('goods.add',{'name':'Módulo de teste','qty':2})
+ qa_go('purchases','materiais')
+ qa_modal('goods.order',{'supplier':'Fornecedor fictício','amount':'1000'},handoff=True)
+ qa_wait("!!x.state.goods.orderedAt")
+ qa_go('deliveries','materiais')
+ qa_modal('goods.ship',{'tracking':'QA943-ENVIO'})
+ qa_wait("x.state.goods.tracking==='QA943-ENVIO'")
+ qa_modal('goods.receive',handoff=True)
+ qa_wait("x.view.done.materiais")
+ print('QA943 COMPRAS/LOGÍSTICA: pedido, rastreio e recebimento OK',flush=True)
+ qa_go('installations','instalacao')
+ qa_modal('work.schedule',{'team':'Equipe fictícia'},handoff=True)
+ qa_wait("!!x.state.work.date")
+ page.wait_for_selector('.eng-body :text("Aguardando parecer aprovado da concessionária.")')
+ assert not page.locator('.eng-body [data-eng="work.start"],.eng-body [data-eng="work.route"]').count()
+ print('QA943 INSTALAÇÃO: agendamento permitido e início bloqueado sem parecer OK',flush=True)
+ qa_go('homologations','homologacao')
+ qa_modal('grid.approve',handoff=True)
+ qa_wait("x.view.done.parecer")
+ print('QA943 HOMOLOGAÇÃO: protocolo, reprovação, reenvio e aprovação OK',flush=True)
+ qa_go('installations','instalacao')
+ qa_button('work.start')
+ qa_wait("!!x.state.work.startedAt")
+ for check in FQA['installChecks']:
+  page.locator('.eng-body [data-eng="work.check"][data-id="'+check['id']+'"]').click()
+  qa_wait("x.state.work.checks.includes("+json.dumps(check['id'])+")")
+ qa_files([p['id'] for p in FQA['installPhotos']])
+ qa_go('installations','instalacao')
+ page.locator('.eng-body input[data-eng-work="serial"]').fill('QA943-SERIAL')
+ page.locator('.eng-body input[data-eng-work="serial"]').press('Tab')
+ qa_wait("x.state.work.serial==='QA943-SERIAL'")
+ qa_handoff('work.finish')
+ qa_wait("x.view.done.instalacao")
+ print('QA943 INSTALAÇÃO: agendamento, checklist, fotos, série e conclusão OK',flush=True)
+ qa_go('homologations','homologacao')
+ qa_modal('grid.ask',{'protocol':'QA943-V1'})
+ qa_wait("x.state.grid.inspectionProtocol==='QA943-V1'")
+ qa_modal('grid.inspect')
+ qa_wait("!!x.state.grid.inspectedAt")
+ qa_modal('grid.meter',{'meter':'QA943-M1'},handoff=True)
+ qa_wait("x.view.phase==='ligada'&&x.view.percent===100&&x.state.grid.meterNumber==='QA943-M1'")
+ assert qa_state()['state']['grid']['rounds'][0]['rejectedAt']
+ page.evaluate("location.hash='/homologations'")
+ page.wait_for_selector('[data-grid-filter]')
+ page.locator('[data-grid-filter]').select_option('concluida')
+ page.wait_for_selector('#eng-root article:has-text("Obra do teste"):has-text("Concluída")')
+ print('QA943 CONCLUSÃO: vistoria, medidor, 100% e filtro concluídas OK',flush=True)
  page.evaluate("location.hash='/files'");page.wait_for_selector('#v16-file');page.locator('#v16-file [name=file]').set_input_files({'name':'documento.txt','mimeType':'text/plain','buffer':b'arquivo de teste'});assert page.locator('#v16-file [name=name]').input_value()=='documento.txt';page.locator('#v16-file [type=submit]').click();page.locator('.ops415-file-row').filter(has_text='documento.txt').wait_for();assert page.locator('.ops415-file-row').filter(has_text='documento.txt').count()==1;print('Engineering pages, new site and file upload OK',flush=True)
  page.evaluate("location.hash='/dashboard'");page.wait_for_selector('.sv434-dashboard');assert not page.locator('.v23-cards').count();assert page.locator('.sv-nova-hero').is_visible();assert not page.locator('.sv354-overview,.v17-float').count();assert page.locator('details:has(> summary:has-text("INTELIGÊNCIA E CRESCIMENTO")) [data-nav=prospecting]').count()==1;assert not page.locator('details:has(> summary:has-text("COMERCIAL")) [data-nav=prospecting]').count();assert page.locator('.topbar [data-act=notif]').is_visible();assert not errors,errors;print('Dashboard restored, navigation and discreet notifications OK',flush=True)
  # Responsive-only regression: existing flows, same navigation and no viewport-wide overflow.
