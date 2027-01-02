@@ -220,7 +220,7 @@ def install(app,g):
         for r in rows:
             if r.kind=='leads':lead_owners[r.id]=serial(r).get('owner','')
         for r in rows:
-            if not start<=r.created.date()<=end:continue
+            if not start<=(r.created-timedelta(hours=3)).date()<=end:continue  # gravado em UTC, filtrado no horário de Brasília
             x=serial(r)
             owner=x.get('owner','') if r.kind=='leads' else lead_owners.get(x.get('leadId'),'')
             if seller and owner!=seller:continue

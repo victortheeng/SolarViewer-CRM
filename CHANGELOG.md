@@ -1,6 +1,7 @@
 # V942 — extensão Solfácil em Configurações (01/01/2027)
 
 - Configurações, Integrações: botão **Extensão Solfácil**, que mostra se ela está instalada neste navegador ou abre a instalação.
+- Relatório por período: registros criados depois das 21h caíam no dia seguinte. Agora seguem o horário de Brasília.
 
 # V941 — endereço obrigatório no contrato (01/01/2027)
 
